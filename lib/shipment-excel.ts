@@ -28,6 +28,35 @@ export interface ShipmentExcelLedgerRow {
   unit: string
 }
 
+/** 진행현황 한 줄 (입고 건 하나의 출고 진행) */
+export interface ShipmentExcelFlowRow {
+  issueDate: string
+  company: string
+  product: string
+  floor: string
+  lot: string
+  quantity: number
+  shipped: number
+  remaining: number
+  unit: string
+  stage: string
+  lastShipDate: string
+}
+
+/** 작업일보 한 줄 */
+export interface ShipmentExcelWorkRow {
+  workDate: string
+  company: string
+  product: string
+  floor: string
+  workQuantity: number
+  defectQuantity: number
+  sampleQuantity: number
+  totalQuantity: number
+  unit: string
+  createdBy: string
+}
+
 interface ColumnSpec {
   header: string
   key: string
@@ -93,6 +122,33 @@ const LEDGER_COLUMNS: ColumnSpec[] = [
   { header: '단위', key: 'unit', width: 10, align: 'center' },
 ]
 
+const FLOW_COLUMNS: ColumnSpec[] = [
+  { header: '입고일', key: 'issueDate', width: 14, align: 'center' },
+  { header: '업체명', key: 'company', width: 22, align: 'left' },
+  { header: '품목', key: 'product', width: 28, align: 'left' },
+  { header: '층', key: 'floor', width: 10, align: 'center' },
+  { header: '로트', key: 'lot', width: 20, align: 'left' },
+  { header: '입고수량', key: 'quantity', width: 14, align: 'right', numeric: true },
+  { header: '출고수량', key: 'shipped', width: 14, align: 'right', numeric: true },
+  { header: '잔량', key: 'remaining', width: 14, align: 'right', numeric: true },
+  { header: '단위', key: 'unit', width: 10, align: 'center' },
+  { header: '진행', key: 'stage', width: 12, align: 'center' },
+  { header: '최근 출고일', key: 'lastShipDate', width: 14, align: 'center' },
+]
+
+const WORK_COLUMNS: ColumnSpec[] = [
+  { header: '작업일', key: 'workDate', width: 14, align: 'center' },
+  { header: '업체명', key: 'company', width: 22, align: 'left' },
+  { header: '품목', key: 'product', width: 28, align: 'left' },
+  { header: '층', key: 'floor', width: 10, align: 'center' },
+  { header: '작업수량', key: 'workQuantity', width: 14, align: 'right', numeric: true },
+  { header: '불량', key: 'defectQuantity', width: 12, align: 'right', numeric: true },
+  { header: '검사시료', key: 'sampleQuantity', width: 12, align: 'right', numeric: true },
+  { header: '합계', key: 'totalQuantity', width: 14, align: 'right', numeric: true },
+  { header: '단위', key: 'unit', width: 10, align: 'center' },
+  { header: '작성자', key: 'createdBy', width: 14, align: 'center' },
+]
+
 function columnLetter(index: number) {
   let n = index
   let letters = ''
@@ -112,7 +168,7 @@ function paintRow(row: ExcelJS.Row, columnCount: number, fill: string, bottom?: 
   }
 }
 
-type SheetRow = ShipmentExcelStockRow | ShipmentExcelLedgerRow
+type SheetRow = ShipmentExcelStockRow | ShipmentExcelLedgerRow | ShipmentExcelFlowRow | ShipmentExcelWorkRow
 
 function writeSheet(
   workbook: ExcelJS.Workbook,
@@ -187,7 +243,7 @@ function writeSheet(
     const zebra = rowIndex % 2 === 1
     columns.forEach((column, columnIndex) => {
       const cell = row.getCell(columnIndex + 1)
-      const raw = data[column.key as keyof SheetRow]
+      const raw = (data as unknown as Record<string, unknown>)[column.key]
       const value = typeof raw === 'string' || typeof raw === 'number' ? raw : undefined
       const display = value === '' || value == null ? '-' : value
       cell.value = display
@@ -226,8 +282,13 @@ function writeSheet(
   return sheet
 }
 
+/** 재고 관리 엑셀: 화면 탭과 같은 순서로 진행현황 · 재고현황 · 입고내역 · 출고내역 · 작업일보 · 수불부 시트를 만든다. */
 export async function buildShipmentWorkbook(input: {
+  flow: ShipmentExcelFlowRow[]
   stock: ShipmentExcelStockRow[]
+  inbound: ShipmentExcelLedgerRow[]
+  outbound: ShipmentExcelLedgerRow[]
+  work: ShipmentExcelWorkRow[]
   ledger: ShipmentExcelLedgerRow[]
   floor3?: boolean
   includeOpening?: boolean
@@ -239,6 +300,7 @@ export async function buildShipmentWorkbook(input: {
   workbook.created = exportedAt
   workbook.modified = exportedAt
 
+  writeSheet(workbook, '진행현황', '입/출고 관리  ·  진행현황', FLOW_COLUMNS, input.flow, 'FFF59E0B', exportedAt)
   writeSheet(
     workbook,
     '재고현황',
@@ -252,6 +314,9 @@ export async function buildShipmentWorkbook(input: {
     TEAL,
     exportedAt,
   )
+  writeSheet(workbook, '입고내역', '입/출고 관리  ·  입고내역', LEDGER_COLUMNS, input.inbound, 'FF0284C7', exportedAt)
+  writeSheet(workbook, '출고내역', '입/출고 관리  ·  출고내역', LEDGER_COLUMNS, input.outbound, 'FFEA580C', exportedAt)
+  writeSheet(workbook, '작업일보', '입/출고 관리  ·  작업일보', WORK_COLUMNS, input.work, 'FF7C3AED', exportedAt)
   writeSheet(workbook, '수불부', '입/출고 관리  ·  수불부', LEDGER_COLUMNS, input.ledger, 'FF0369A1', exportedAt)
 
   return workbook.xlsx.writeBuffer()

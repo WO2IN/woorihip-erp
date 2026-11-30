@@ -190,9 +190,7 @@ export default async function DailyCheckDetailPage({
           managerMarks={(sheet as any).managerMarks ?? []}
         />
 
-        <div className="no-print">
-          <EmergencyActionCard equipmentId={equipId} equipment={equip} guides={guides} histories={histories} canManage={canManage} />
-        </div>
+        <EmergencyActionCard equipmentId={equipId} equipment={equip} guides={guides} histories={histories} canManage={canManage} />
       </main>
     </div>
   )

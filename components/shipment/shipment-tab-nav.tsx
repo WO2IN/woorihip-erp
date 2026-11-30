@@ -14,8 +14,7 @@ import { cn } from '@/lib/utils'
 const TABS = [
   ['flow', '진행현황'],
   ['stock', '재고현황'],
-  ['in', '입고내역'],
-  ['out', '출고내역'],
+  ['moves', '입/출고 내역'],
   ['work', '작업일보'],
 ] as const
 type TabKey = (typeof TABS)[number][0]
@@ -23,16 +22,30 @@ type TabKey = (typeof TABS)[number][0]
 const ACTIVE =
   'bg-slate-800 text-white shadow-sm hover:bg-slate-700 hover:text-white dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white dark:hover:text-slate-900'
 
+type Counts = Partial<Record<TabKey, number>>
+
+/**
+ * 서류 화면 사이를 옮겨 다닐 때마다 전체 데이터를 다시 받지 않도록, 계산한 숫자를 잠깐(1분) 기억해 둔다.
+ * (페이지를 옮겨도 앱이 새로 뜨는 게 아니라서 이 변수는 남아 있다.)
+ */
+const COUNTS_TTL = 60_000
+let cachedCounts: { floor: string; at: number; counts: Counts } | null = null
+
 /**
  * 탭 숫자: 재고 관리 화면에서 필터를 걸지 않았을 때와 같은 계산.
  * (담당 층이 정해진 계정은 그 층만 센다 — 재고 관리 화면도 처음에 그 층으로 걸러져 열린다.)
  */
-function useTabCounts(): Partial<Record<TabKey, number>> {
+function useTabCounts(): Counts {
   const { user } = useAuth()
   const floor = homeFloor(user)
-  const [counts, setCounts] = useState<Partial<Record<TabKey, number>>>({})
+  const floorKey = String(floor ?? 'all')
+  const [counts, setCounts] = useState<Counts>(() => (cachedCounts?.floor === floorKey ? cachedCounts.counts : {}))
 
   useEffect(() => {
+    if (cachedCounts?.floor === floorKey && Date.now() - cachedCounts.at < COUNTS_TTL) {
+      setCounts(cachedCounts.counts)
+      return
+    }
     let stop = false
     const headers = getAuthHeaders()
     const get = async <T,>(path: string): Promise<T[]> => {
@@ -48,17 +61,18 @@ function useTabCounts(): Partial<Record<TabKey, number>> {
         const returned = collectMovements([], inventory, { includeReturned: true }).filter((item) => item.returned && onFloor(item.floor))
         const logs = workLogs.filter((item) => onFloor(item.floor ?? 3))
         const flow = buildLotFlow(movements)
-        setCounts({
+        const next: Counts = {
           flow: flow.lots.filter((lot) => lot.stage !== 'done').length,
           stock: applyFloor3WorkLogs(buildStockGroups(movements, '', ''), logs, '', '').length,
-          in: movements.filter((item) => item.kind === '입고').length + returned.length,
-          out: movements.filter((item) => item.kind === '출고').length,
+          moves: movements.length + returned.length,
           work: logs.length,
-        })
+        }
+        cachedCounts = { floor: floorKey, at: Date.now(), counts: next }
+        setCounts(next)
       })
       .catch(() => undefined)
     return () => { stop = true }
-  }, [floor])
+  }, [floor, floorKey])
 
   return counts
 }

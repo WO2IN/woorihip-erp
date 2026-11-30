@@ -48,7 +48,8 @@ async function suitabilityOwner(personId: string, step: SuitabilityStampStep) {
   return book[personId]?.signs[step] ?? ''
 }
 
-async function examRows(target: Extract<ApprovalTarget, { kind: 'exam' }>) {
+// 반환 타입을 적어 두지 않으면 두 결과가 하나로 합쳐져 'error' in found 로 갈라도 error 가 string | undefined 로 남는다.
+async function examRows(target: Extract<ApprovalTarget, { kind: 'exam' }>): Promise<{ error: string } | { collection: string; rows: InternalAuditorExamRecord[] }> {
   const collection = target.examKind === 'auditor' ? INTERNAL_AUDITOR_EXAM_COLLECTION : INSPECTOR_EXAM_COLLECTION
   const records = await listRecords<InternalAuditorExamRecord>(collection)
   const targetRow = records.find((row) => row.id === target.recordId)

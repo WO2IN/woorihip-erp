@@ -3,6 +3,7 @@ import { canOperateFloor } from '@/lib/access'
 import { canEdit, getUserFromHeaders } from '@/lib/auth'
 import { findRecords, patchRecord } from '@/lib/records'
 import { linesOf, lineName } from '@/lib/production-lines'
+import { pushNotification, WORK_RECIPIENTS } from '@/lib/notifications'
 import { appendAuditLog, updateInventory } from '@/lib/storage'
 import { findTraceBarcode, stageForStatus, TRACE_BARCODE_COLLECTION } from '@/lib/trace-barcode'
 import { type BarcodeStatus, type TraceBarcode } from '@/lib/trace'
@@ -102,6 +103,15 @@ export async function POST(request: NextRequest) {
       if (record.inventoryId) await updateInventory(record.inventoryId, { workStage: stageForStatus(next) })
     }
   }
+
+  // 현장 작업 알림 (시작·완료·취소)
+  const cardFloor = Number(card.floor ?? 1)
+  const line = lineName(cardFloor, Number(card.workLine ?? 0))
+  await pushNotification({
+    title: `${ACTION_LABEL[action]} · ${user.displayName}`,
+    body: [[str(card.partner), str(card.product) || str(card.spec)].filter(Boolean).join(' · '), [`${cardFloor}층`, line, `LOT ${str(card.lotNo) || '-'}`].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+    recipients: WORK_RECIPIENTS,
+  }).catch(() => undefined)
 
   await appendAuditLog({
     action: 'UPDATE',

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { canManageQualityRecords, getUserFromHeaders } from '@/lib/auth'
-import { appendAuditLog, readConfig, readCustomerNonconformities, readFloor3WorkLogs, readInventory, readMetadata } from '@/lib/storage'
+import { appendAuditLog, readConfig, readCustomerNonconformities, readFloor3WorkLogs, readInventory, readMetadata, readProcessNonconformities } from '@/lib/storage'
 import { getSetting, setSetting } from '@/lib/records'
 import { DEFAULT_TARGET, KPI_KINDS, kpiKind, lotsFromCertificates, lotsFromCustomerNonconformities, normalizeState, shipmentCountIndex, type KpiState } from '@/lib/incoming-kpi'
 import type { UserRole } from '@/lib/types'
@@ -30,11 +30,15 @@ async function loadCustomerLots() {
 }
 
 async function loadCatalog() {
-  const [companies, csv, docs, inventory] = await Promise.all([
+  const [companies, csv, docs, inventory, customerNcs, incomingNcs, outgoingNcs, processNcs] = await Promise.all([
     readConfig('companies'),
     getSetting<string>('platingInfoCsv', ''),
     readMetadata(),
     readInventory(),
+    readCustomerNonconformities(),
+    readCustomerNonconformities('incoming'),
+    readCustomerNonconformities('outgoing'),
+    readProcessNonconformities(),
   ])
   const products = new Map<string, Set<string>>()
   const add = (company: unknown, product: unknown) => {
@@ -51,6 +55,9 @@ async function loadCatalog() {
   }
   for (const doc of docs) add(doc.company, doc.product)
   for (const row of inventory) add(row.company, row.product)
+  // 부적합 등록 때 직접 추가한 품번도 다음부터 그 업체 품번 목록에 나오게 한다.
+  for (const row of [...customerNcs, ...incomingNcs, ...outgoingNcs]) add(row.occurrenceCompany, row.partNo)
+  for (const row of processNcs) add(row.customerCompany, row.partNo)
 
   const names = [...new Set(companies.map((name) => name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'))
   const productsByCompany: Record<string, string[]> = {}

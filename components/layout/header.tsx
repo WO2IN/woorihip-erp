@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Sun, Moon, Menu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Image from "next/image"
-import { ApprovalHeaderActions } from '@/components/approvals/approval-bell'
+import { NotificationBell } from '@/components/layout/notification-bell'
 import { BarcodeScanButton } from '@/components/dashboard/barcode-scan'
 import { UserMenu } from '@/components/auth/user-menu'
 
@@ -71,7 +71,7 @@ export function Header({ currentPage, onMenuToggle }: HeaderProps) {
 
       <div className="flex-1" />
       <BarcodeScanButton variant="header" />
-      <ApprovalHeaderActions />
+      <NotificationBell />
       {/* Dark mode toggle */}
       <Button
         variant="ghost"

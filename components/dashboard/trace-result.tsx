@@ -219,9 +219,11 @@ function SheetFrame({ doc, zoom, active, onZoom }: { doc: PreviewDoc; zoom: numb
   }, [])
 
   // 세로는 서류 화면(iframe) 안쪽이 스크롤되므로 그쪽을 움직인다. 배율만큼 나눠야 손 움직임과 맞는다.
+  // 스크롤 칸은 찾는 데 화면 전체를 훑으므로 한 번 찾은 것을 기억해 두고, 서류 화면에서 떨어져 나갔을 때만 다시 찾는다.
+  const scroller = useRef<Element | null>(null)
   const pan = useDragPan(box, (dy) => {
-    const scroller = frameScroller(frame.current)
-    if (scroller) scroller.scrollTop += dy / scale
+    if (!scroller.current?.isConnected) scroller.current = frameScroller(frame.current)
+    if (scroller.current) scroller.current.scrollTop += dy / scale
   }, onZoom)
   const scale = size.width > 0 ? Math.min(1, size.width / doc.baseWidth) * zoom : 1
   const frameWidth = Math.max(doc.baseWidth, size.width / scale)

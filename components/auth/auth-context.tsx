@@ -50,6 +50,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (!session && pathname !== '/login') {
+      // 로그인 뒤 원래 화면(예: 폰 앱 /m)으로 돌아가게 기억해 둔다.
+      window.sessionStorage.setItem('login-next', window.location.pathname)
       window.location.replace('/login')
     }
   }, [pathname, router])

@@ -1,4 +1,5 @@
 export type UserRole = 'viewer' | 'editor' | 'admin'
+export type UserDuty = 'worker'
 
 export interface User {
   id: string
@@ -8,6 +9,8 @@ export interface User {
   role: UserRole
   /** 조직 직급 (예: 대리, 과장) */
   jobTitle?: string
+  /** 현장 담당. 'worker' = 작업자 (진행현황에서 제품을 누르면 작업 창이 뜬다). 없으면 검사원. */
+  duty?: UserDuty
   floor?: 1 | 2 | 3
   /** 회원가입 직후 'pending'. 값이 없으면 승인된 계정. */
   status?: 'pending'
@@ -29,6 +32,7 @@ export interface SessionUser {
   navOrder?: string[] | null
   hasSignature?: boolean
   jobTitle?: string
+  duty?: UserDuty
 }
 
 export interface DocumentMetadata {

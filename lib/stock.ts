@@ -11,6 +11,7 @@ type InventoryLike = Pick<
   barcode?: string
   line?: number
   returned?: boolean
+  returnedQuantity?: number
 }
 
 export type StockKind = '입고' | '출고'
@@ -37,8 +38,11 @@ export interface StockMovement {
   line?: number
   /** 1층 출고를 특정 입고 재고 행에 붙인 경우. 없으면 오래된 입고부터 채운다. */
   consumedInboundId?: string
-  /** 반품 처리한 입고 (재고 계산에서 뺀다) */
+  /** 전량 반품한 입고 (재고 계산에서 뺀다) */
   returned?: boolean
+  /** 반품 수량. 일부 반품이면 quantity 는 반품을 뺀 수량, grossQuantity 는 원래 입고 수량 */
+  returnedQuantity?: number
+  grossQuantity?: number
 }
 
 export interface StockGroup {
@@ -87,8 +91,13 @@ export function formatQuantity(quantity: number, unit?: string) {
 }
 
 function asMovementFromInventory(record: InventoryLike): StockMovement | null {
-  const quantity = Number(record.quantity ?? 0)
-  if (!Number.isFinite(quantity)) return null
+  const gross = Number(record.quantity ?? 0)
+  if (!Number.isFinite(gross)) return null
+  // 반품: returnedQuantity 만큼 뺀다. 예전 기록(returned: true)은 전량 반품.
+  const returnedQuantity = Math.min(gross, record.returnedQuantity != null ? nonNegative(record.returnedQuantity) : record.returned ? gross : 0)
+  const fullyReturned = gross > 0 && returnedQuantity >= gross
+  // 전량 반품은 수량을 그대로 두고 목록에서 빼고, 일부 반품은 남은 수량으로 센다.
+  const quantity = fullyReturned ? gross : roundQty(gross - returnedQuantity)
   return {
     id: record.id,
     kind: '입고',
@@ -105,7 +114,8 @@ function asMovementFromInventory(record: InventoryLike): StockMovement | null {
     workStage: record.workStage === 'working' || record.workStage === 'ready' ? record.workStage : undefined,
     ...(record.barcode ? { barcode: record.barcode } : {}),
     ...(record.line ? { line: record.line } : {}),
-    ...(record.returned ? { returned: true } : {}),
+    ...(fullyReturned ? { returned: true } : {}),
+    ...(returnedQuantity > 0 ? { returnedQuantity, grossQuantity: gross } : {}),
   }
 }
 
@@ -214,7 +224,8 @@ export function buildStockGroups(
     const floor3Deduction = movement.floor === '3' && movement.kind === '입고'
       ? movement.defect + movement.sample
       : 0
-    if (movement.kind === '입고' && !calc.seenInbound) {
+    // 3층은 첫 입고 전 출고도 마이너스로 그대로 남긴다 (settleStock 참고).
+    if (movement.kind === '입고' && !calc.seenInbound && movement.floor !== '3') {
       if (beforeRange) current.opening = 0
       else current.balanceAdjust = roundQty(current.balanceAdjust - calc.running)
       calc.running = 0
@@ -240,21 +251,26 @@ export function buildStockGroups(
   }
 
   return [...grouped.values()]
-    .map((group) => {
-      // 입고 등록이 다 들어오기 전까지는 모자란 입고를 출고에 맞춰 채워 재고가 마이너스가 되지 않게 한다.
-      const raw = roundQty(group.opening + group.incoming - group.outgoing + group.balanceAdjust)
-      const fill = raw < 0 ? -raw : 0
-      const stock = roundQty(raw + fill)
-      return {
-        ...group,
-        incoming: roundQty(group.incoming + fill),
-        stock,
-        finalStock: Math.max(0, roundQty(stock - group.defect - group.sample)),
-      }
-    })
+    .map(settleStock)
     .sort((a, b) =>
       `${a.company}${a.product}${a.floor}`.localeCompare(`${b.company}${b.product}${b.floor}`, 'ko'),
     )
+}
+
+/**
+ * 재고 마무리 계산.
+ * 3층은 마이너스를 그대로 보여 준다 (보정·채움 없음).
+ * 다른 층은 입고 등록이 다 들어오기 전까지 모자란 입고를 출고에 맞춰 채워 재고가 마이너스가 되지 않게 한다.
+ */
+function settleStock(group: StockGroup): StockGroup {
+  if (group.floor === '3') {
+    const stock = roundQty(group.opening + group.incoming - group.outgoing)
+    return { ...group, balanceAdjust: 0, stock, finalStock: roundQty(stock - group.defect - group.sample) }
+  }
+  const raw = roundQty(group.opening + group.incoming - group.outgoing + (group.balanceAdjust || 0))
+  const fill = raw < 0 ? -raw : 0
+  const stock = roundQty(raw + fill)
+  return { ...group, incoming: roundQty(group.incoming + fill), stock, finalStock: Math.max(0, roundQty(stock - group.defect - group.sample)) }
 }
 
 export interface Floor3WorkLogInput {
@@ -266,6 +282,7 @@ export interface Floor3WorkLogInput {
   workQuantity?: number
   defectQuantity?: number
   sampleQuantity?: number
+  returnedInventoryId?: string
 }
 
 export function applyFloor3WorkLogs(
@@ -279,6 +296,8 @@ export function applyFloor3WorkLogs(
   const grouped = new Map(groups.map((group) => [group.key, { ...group, workQuantity: group.workQuantity || 0 }]))
 
   for (const log of logs) {
+    // 자재와 함께 반품된 작업분은 재고에서 이미 빠졌으므로 불량·시료를 다시 빼지 않는다.
+    if (log.returnedInventoryId) continue
     const date = compactDate(log.workDate)
     if (end && date && date > end) continue
     const company = log.company?.trim() || '-'
@@ -319,13 +338,7 @@ export function applyFloor3WorkLogs(
   }
 
   return [...grouped.values()]
-    .map((group) => {
-      // 입고 등록이 다 들어오기 전까지는 모자란 입고를 출고에 맞춰 채워 재고가 마이너스가 되지 않게 한다.
-      const raw = roundQty(group.opening + group.incoming - group.outgoing + (group.balanceAdjust || 0))
-      const fill = raw < 0 ? -raw : 0
-      const stock = roundQty(raw + fill)
-      return { ...group, incoming: roundQty(group.incoming + fill), stock, finalStock: Math.max(0, roundQty(stock - group.defect - group.sample)) }
-    })
+    .map(settleStock)
     .sort((a, b) =>
       `${a.company}${a.product}${a.floor}`.localeCompare(`${b.company}${b.product}${b.floor}`, 'ko'),
     )

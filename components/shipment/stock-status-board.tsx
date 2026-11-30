@@ -135,8 +135,8 @@ function MonthTick({
   payload,
   marks,
 }: {
-  x?: number
-  y?: number
+  x?: number | string
+  y?: number | string
   payload?: { value?: string }
   marks: Set<string>
 }) {

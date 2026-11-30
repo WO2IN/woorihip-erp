@@ -34,6 +34,30 @@ export function parseOccurrenceDate(value: unknown, fallbackIso?: string): strin
   return todayOccurrenceDate()
 }
 
+/**
+ * 고객 부적합과 같은 양식으로 기록하는 부적합 구분. 각자 따로 저장된다.
+ * (고객 부적합만 KPI·대시보드 미결 수에 들어간다.)
+ */
+export const NC_VARIANTS = {
+  customer: { label: '고객 부적합', short: '고객부적합', collection: 'customerNonconformities' },
+  incoming: { label: '입고 부적합', short: '입고부적합', collection: 'incomingNonconformities' },
+  outgoing: { label: '출고 부적합', short: '출고부적합', collection: 'outgoingNonconformities' },
+} as const
+export type NcVariant = keyof typeof NC_VARIANTS
+
+export function ncVariantOf(value: unknown): NcVariant {
+  return typeof value === 'string' && value in NC_VARIANTS ? (value as NcVariant) : 'customer'
+}
+
+/** 부적합 건에 붙이는 서류 칸 */
+export const NC_DOC_SLOTS = {
+  countermeasure: { field: 'countermeasureFile', label: '대책서' },
+  car: { field: 'carFile', label: 'CAR' },
+  reply: { field: 'replyFile', label: '고객 회신서' },
+  validity: { field: 'validityFile', label: '유효성 확인 기록' },
+} as const
+export type NcDocSlot = keyof typeof NC_DOC_SLOTS
+
 export interface CountermeasureFile {
   id: string
   name: string
@@ -59,6 +83,10 @@ export interface CustomerNonconformity {
   remarks?: string
   /** 대책서 PDF */
   countermeasureFile?: CountermeasureFile | null
+  /** CAR · 고객 회신서 · 유효성 확인 기록 파일 (대책서와 같은 방식으로 올린다) */
+  carFile?: CountermeasureFile | null
+  replyFile?: CountermeasureFile | null
+  validityFile?: CountermeasureFile | null
   createdAt: string
   updatedAt?: string
   createdBy?: string
@@ -139,13 +167,14 @@ export function customerNcDefectType(row: Pick<CustomerNonconformity, 'defectTyp
   return '기타'
 }
 
-export type ProcessNcActionKey = 'specialAcceptance' | 'quarantine' | 'rework' | 'scrap'
+export type ProcessNcActionKey = 'specialAcceptance' | 'quarantine' | 'rework' | 'scrap' | 'return'
 
 export const PROCESS_NC_ACTIONS: { key: ProcessNcActionKey; label: string }[] = [
   { key: 'specialAcceptance', label: '특채' },
   { key: 'quarantine', label: '격리' },
   { key: 'rework', label: '재작업' },
   { key: 'scrap', label: '폐기' },
+  { key: 'return', label: '반품' },
 ]
 
 export function emptyProcessNcActions(): Record<ProcessNcActionKey, boolean> {
@@ -154,6 +183,7 @@ export function emptyProcessNcActions(): Record<ProcessNcActionKey, boolean> {
     quarantine: false,
     rework: false,
     scrap: false,
+    return: false,
   }
 }
 
@@ -180,6 +210,10 @@ export interface ProcessNonconformity {
   remarks?: string
   /** 대책서 PDF */
   countermeasureFile?: CountermeasureFile | null
+  /** CAR · 고객 회신서 · 유효성 확인 기록 파일 (대책서와 같은 방식으로 올린다) */
+  carFile?: CountermeasureFile | null
+  replyFile?: CountermeasureFile | null
+  validityFile?: CountermeasureFile | null
   assignee?: string
   responsible?: string
   /** 없으면 처리결과만으로 단계를 잡는다 */

@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
     hasSignature: Boolean(u.hasSignature),
     lastSeenAt: u.lastSeenAt ?? null,
     jobTitle: u.jobTitle ?? null,
+    duty: u.duty ?? null,
     createdAt: u.createdAt,
   }))
 

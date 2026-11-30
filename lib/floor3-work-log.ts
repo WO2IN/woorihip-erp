@@ -13,4 +13,6 @@ export interface Floor3WorkLog {
   createdBy?: string
   createdById?: string
   updatedAt?: string
+  /** 이 작업에 쓴 자재(입고 id)가 반품돼 작업분까지 같이 반품됨. 재고 계산에서 뺀다. */
+  returnedInventoryId?: string
 }

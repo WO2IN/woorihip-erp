@@ -36,8 +36,6 @@ function judgeOf(value: unknown): Judge {
   if (value === 'NG' || value === '불합격') return '불합격'
   return value === '특채' ? '특채' : ''
 }
-type Bath = { v: string; a: string }
-type Measure = { left: string; right: string }
 
 type PlatedItem = { name: string; value: string }
 
@@ -71,15 +69,10 @@ type Card = {
   /** 분리 NO (원래 종이 양식 항목) */
   splitNo?: string
   barcode: string
-  incoming: Measure[]
-  incomingFullWidth: string
-  incomingGap: string
-  incomingPlateWidth: string
   incomingDate: string
   incomingJudge: Judge
   niSpec: string
   niDate: string
-  niBaths: Bath[]
   niFirst: string
   niLast: string
   niJudge: Judge
@@ -119,13 +112,11 @@ type Card = {
   snStrip?: string
   auDate: string
   auSpec: string
-  auBaths: Bath[]
   auFirst: string
   auLast: string
   auJudge: Judge
   snDate: string
   snSpec: string
-  snBaths: Bath[]
   snFirst: string
   snLast: string
   snJudge: Judge
@@ -139,10 +130,6 @@ type Card = {
   shipJudge: Judge
 }
 
-function baths(count: number): Bath[] {
-  return Array.from({ length: count }, () => ({ v: '', a: '' }))
-}
-
 function emptyCard(): Card {
   return {
     id: crypto.randomUUID(),
@@ -153,13 +140,12 @@ function emptyCard(): Card {
     partner: '', product: '', spec: '', material: '', sourceIncomingId: '',
     lotNo: '', receivedAt: '', seqNo: '', rollCount: '', quantity: '', rollWeight: '', customerLot: '', platedQuantity: '', materialVendor: '',
     barcode: '',
-    incoming: [{ left: '', right: '' }, { left: '', right: '' }],
-    incomingFullWidth: '', incomingGap: '', incomingPlateWidth: '', incomingDate: '',
+    incomingDate: '',
     incomingJudge: '',
-    niSpec: '', niDate: '', niBaths: baths(5), niFirst: '', niLast: '', niJudge: '',
+    niSpec: '', niDate: '', niFirst: '', niLast: '', niJudge: '',
     maskDate: '', workDate: '', maskFullWidth: '', maskGap: '', maskPlateWidth: '', platedFullWidth: '', platedGap: '', platedPlateWidth: '', platedDate: '', platedJudge: '', maskJudge: '',
-    auDate: '', auSpec: '', auBaths: baths(5), auFirst: '', auLast: '', auJudge: '',
-    snDate: '', snSpec: '', snBaths: baths(5), snFirst: '', snLast: '', snJudge: '',
+    auDate: '', auSpec: '', auFirst: '', auLast: '', auJudge: '',
+    snDate: '', snSpec: '', snFirst: '', snLast: '', snJudge: '',
     shipDate: '', niThickness: '', auThickness: '', snThickness: '', adhesion: '', solder: '', salt: '', shipJudge: '',
   }
 }
@@ -195,10 +181,6 @@ function normalizeCard(saved: (Partial<Card> & { rollSeq?: string }) | null, fal
     shipJudge: judgeOf(saved?.shipJudge),
     seqNo: saved?.seqNo ?? legacySeq ?? '',
     rollCount: saved?.rollCount ?? legacyRoll.join('/') ?? '',
-    incoming: base.incoming.map((row, index) => ({ ...row, ...saved?.incoming?.[index] })),
-    niBaths: base.niBaths.map((row, index) => ({ ...row, ...saved?.niBaths?.[index] })),
-    auBaths: base.auBaths.map((row, index) => ({ ...row, ...saved?.auBaths?.[index] })),
-    snBaths: base.snBaths.map((row, index) => ({ ...row, ...saved?.snBaths?.[index] })),
   }
 }
 
@@ -1019,10 +1001,6 @@ export function LotCardView() {
       sortOrder: undefined,
       createdAt: now,
       updatedAt: now,
-      incoming: card.incoming.map((row) => ({ ...row })),
-      niBaths: card.niBaths.map((row) => ({ ...row })),
-      auBaths: card.auBaths.map((row) => ({ ...row })),
-      snBaths: card.snBaths.map((row) => ({ ...row })),
       maskItems: card.maskItems?.map((row) => ({ ...row })),
       platedItems: card.platedItems?.map((row) => ({ ...row })),
     }

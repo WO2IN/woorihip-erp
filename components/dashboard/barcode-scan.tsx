@@ -1,27 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Camera, CameraOff, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Plus, ScanBarcode } from 'lucide-react'
+import { Camera, CameraOff, ChevronLeft, ChevronRight, Plus, ScanBarcode } from 'lucide-react'
 import { useAuth } from '@/components/auth/auth-context'
 import { BarcodeRegisterDialog } from '@/components/shared/barcode-register-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { TraceResultView } from '@/components/dashboard/trace-result'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
-import { BARCODE_STATUS_LABEL, type BarcodeStatus, type StatusChangeResult, type TraceBarcodeOption, type TraceResult } from '@/lib/trace'
+import { getAuthHeaders } from '@/lib/auth-client'
+import { BARCODE_STATUS_LABEL, type BarcodeStatus, type TraceBarcodeOption, type TraceResult } from '@/lib/trace'
 import { chosungSearch } from '@/lib/korean'
 import { cn } from '@/lib/utils'
 
 type Status = { tone: 'info' | 'error'; text: string } | null
-type ScanMode = 'view' | BarcodeStatus
-
-/** 상태 변경 모드로 찍은 결과를 화면 아래에 쌓아 두는 한 줄 */
-interface ChangeEntry {
-  key: number
-  tone: 'changed' | 'same' | 'error'
-  text: string
-}
 
 /** 목록의 상태 뱃지 색 (흰 바탕용). 제품 이력 화면의 상태 색(노랑·하늘·보라·초록)과 같은 계열. */
 const LIST_STATUS_TONE: Record<BarcodeStatus, string> = {
@@ -36,16 +28,6 @@ const LIST_STATUS_TONE: Record<BarcodeStatus, string> = {
 /** 바코드 목록 한 페이지에 보이는 개수 */
 const LIST_PAGE_SIZE = 3
 
-const MODE_HINT: Record<ScanMode, string> = {
-  view: '제품 라벨의 바코드를 화면 가운데 칸에 맞추면 제품 이력이 나타납니다.',
-  received: '',
-  paused: '',
-  working: '작업을 시작하는 제품의 바코드를 찍으면 "작업중"으로 바뀝니다. 계속 찍어서 여러 개를 처리할 수 있습니다.',
-  done: '작업이 끝난 제품의 바코드를 찍으면 "작업완료"로 바뀝니다. 계속 찍어서 여러 개를 처리할 수 있습니다.',
-  shipReady: '출하성적서가 나온 제품의 바코드를 찍으면 "출하대기"로 바뀝니다. 출하성적서가 없으면 바뀌지 않습니다.',
-  shipped: '출하된 제품의 바코드를 찍으면 "출하완료"로 바뀝니다. 계속 찍어서 여러 개를 처리할 수 있습니다.',
-}
-
 /**
  * 바코드 스캔 버튼 + 창. 읽은 제품의 정보·작업 이력·관련 서류를 같은 창에 보여 준다.
  * - 카메라(기본): 창을 열면 바로 카메라가 켜지고 바코드를 비추면 읽는다(HTTPS 또는 localhost 에서만 브라우저가 카메라를 허용).
@@ -59,18 +41,12 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
   const [cameraOn, setCameraOn] = useState(false)
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const [result, setResult] = useState<TraceResult | null>(null)
-  const [mode, setModeState] = useState<ScanMode>('view')
-  const [changes, setChanges] = useState<ChangeEntry[]>([])
   const [registerOpen, setRegisterOpen] = useState(false)
   const [barcodes, setBarcodes] = useState<TraceBarcodeOption[] | null>(null)
   const [page, setPage] = useState(0)
   const { user } = useAuth()
   const canWrite = user?.role === 'editor' || user?.role === 'admin'
   const lookingUp = useRef(false)
-  // 카메라 읽기 콜백은 한 번만 만들어 두므로, 모드는 ref 로 최신값을 읽는다.
-  const modeRef = useRef<ScanMode>('view')
-  const lastScan = useRef({ code: '', at: 0 })
-  const changeKey = useRef(0)
 
   // 번호 입력칸을 열면 바코드 목록을 불러와, 칸 아래에 목록으로 보여 준다.
   useEffect(() => {
@@ -94,55 +70,9 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
 
   const cameraSupported = typeof window !== 'undefined' && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia
 
-  const pushChange = useCallback((entry: Omit<ChangeEntry, 'key'>) => {
-    changeKey.current += 1
-    setChanges((current) => [{ ...entry, key: changeKey.current }, ...current].slice(0, 6))
-  }, [])
-
-  /** 상태 변경 모드: 바코드를 찍으면 모드에 맞는 상태로 바꾸고, 화면은 그대로 둬서 이어서 찍을 수 있게 한다. */
-  const changeStatus = useCallback(async (value: string, target: BarcodeStatus) => {
-    setBusy(true)
-    setStatus(null)
-    try {
-      const response = await fetch('/api/trace/status', {
-        method: 'POST',
-        headers: getJsonAuthHeaders(),
-        body: JSON.stringify({ code: value, status: target }),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        navigator.vibrate?.([60, 40, 60])
-        pushChange({ tone: 'error', text: `${value} — ${body?.error ?? '상태를 바꾸지 못했습니다.'}` })
-        return
-      }
-      const data = body.data as StatusChangeResult
-      const name = [data.partner, data.product].filter(Boolean).join(' · ')
-      navigator.vibrate?.(80)
-      pushChange(data.changed
-        ? { tone: 'changed', text: `${data.barcode} · ${name} — ${BARCODE_STATUS_LABEL[data.previous]} → ${BARCODE_STATUS_LABEL[data.status]}` }
-        : { tone: 'same', text: `${data.barcode} · ${name} — 이미 ${BARCODE_STATUS_LABEL[data.status]} 상태입니다` })
-    } catch {
-      pushChange({ tone: 'error', text: `${value} — 상태를 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.` })
-    } finally {
-      setBusy(false)
-      setCode('')
-    }
-  }, [pushChange])
-
   const lookup = useCallback(async (raw: string) => {
     const value = raw.trim()
     if (!value || lookingUp.current) return
-    const target = modeRef.current
-    if (target !== 'view') {
-      // 카메라가 같은 바코드를 연달아 읽어도 한 번만 처리한다.
-      const now = Date.now()
-      if (lastScan.current.code === value && now - lastScan.current.at < 4000) return
-      lastScan.current = { code: value, at: now }
-      lookingUp.current = true
-      await changeStatus(value, target)
-      window.setTimeout(() => { lookingUp.current = false }, 800)
-      return
-    }
     lookingUp.current = true
     setBusy(true)
     setStatus({ tone: 'info', text: `${value} 조회 중…` })
@@ -166,7 +96,7 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
       // 같은 바코드를 연달아 읽어 중복 조회하지 않도록 잠깐 막는다.
       window.setTimeout(() => { lookingUp.current = false }, 1500)
     }
-  }, [changeStatus])
+  }, [])
 
   // 창을 열면 카메라를 바로 켠다.
   useEffect(() => {
@@ -179,10 +109,6 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
       setCode('')
       setStatus(null)
       setResult(null)
-      setChanges([])
-      modeRef.current = 'view'
-      setModeState('view')
-      lastScan.current = { code: '', at: 0 }
     }
   }, [open, cameraSupported])
 
@@ -279,7 +205,7 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
             <DialogTitle className="text-lg font-bold">{result ? '제품 이력' : '바코드 스캔'}</DialogTitle>
             {/* 화면에는 설명을 보이지 않고, 스크린 리더용으로만 남긴다 */}
             <DialogDescription className="sr-only">
-              {result ? '스캔한 제품의 정보와 작업 이력, 관련 서류입니다.' : MODE_HINT[mode]}
+              {result ? '스캔한 제품의 정보와 작업 이력, 관련 서류입니다.' : '제품 라벨의 바코드를 화면 가운데 칸에 맞추면 제품 이력이 나타납니다.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -353,7 +279,7 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
                         <div className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-rose-500/90" />
                       </div>
                       {busy && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/55 text-sm font-semibold text-white">{mode === 'view' ? '조회 중…' : '처리 중…'}</div>
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/55 text-sm font-semibold text-white">조회 중…</div>
                       )}
                     </div>
                   ) : (
@@ -390,7 +316,7 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
                       autoCapitalize="characters"
                       className="font-mono"
                     />
-                    <Button type="submit" disabled={busy || !code.trim()}>{mode === 'view' ? '조회' : '적용'}</Button>
+                    <Button type="submit" disabled={busy || !code.trim()}>조회</Button>
                   </div>
                 </form>
 
@@ -400,24 +326,6 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
                   </p>
                 )}
 
-                {changes.length > 0 && (
-                  <ul className="space-y-1.5" aria-live="polite">
-                    {changes.map((entry) => (
-                      <li
-                        key={entry.key}
-                        className={cn(
-                          'flex items-start gap-2 rounded-lg border px-3 py-2 text-sm font-medium',
-                          entry.tone === 'changed' && 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-100',
-                          entry.tone === 'same' && 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100',
-                          entry.tone === 'error' && 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-100',
-                        )}
-                      >
-                        {entry.tone === 'changed' ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />}
-                        <span className="min-w-0 break-words">{entry.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
               </div>
             </div>
             </>

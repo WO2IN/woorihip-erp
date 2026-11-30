@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { canOperateFloor } from '@/lib/access'
 import { normalizeProductName } from '@/lib/product-name'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+import { canEdit, isWorkerUser, getUserFromHeaders } from '@/lib/auth'
 import { deleteRecordsWhere, listRecords } from '@/lib/records'
 import { appendAuditLog, readInventory, updateInventory } from '@/lib/storage'
 import { canIssueTraceBarcode, findTraceBarcode, issueTraceBarcode, TRACE_BARCODE_COLLECTION } from '@/lib/trace-barcode'
@@ -127,8 +127,8 @@ export async function POST(request: NextRequest) {
  */
 export async function DELETE(request: NextRequest) {
   const user = await getUserFromHeaders(request.headers)
-  if (!user || !canEdit(user.role)) {
-    return NextResponse.json({ error: '바코드를 제거할 권한이 없습니다.' }, { status: 403 })
+  if (!user || !canEdit(user.role) || isWorkerUser(user)) {
+    return NextResponse.json({ error: isWorkerUser(user) ? '작업자 계정은 수정·삭제할 수 없습니다.' : '바코드를 제거할 권한이 없습니다.' }, { status: 403 })
   }
   const body = await request.json().catch(() => ({}))
   const inventoryId = str(body.inventoryId)

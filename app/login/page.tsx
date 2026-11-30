@@ -12,6 +12,13 @@ import { cn } from '@/lib/utils'
 import panelStyles from './login-panel.module.css'
 import glowStyles from './login-glow.module.css'
 
+/** 로그인 전에 있던 화면(예: 폰 앱 /m). 한 번 쓰고 지운다. */
+function takeLoginNext() {
+  const next = window.sessionStorage.getItem('login-next') || '/'
+  window.sessionStorage.removeItem('login-next')
+  return next.startsWith('/') && !next.startsWith('//') && next !== '/login' ? next : '/'
+}
+
 type Tab = 'login' | 'register'
 
 /** glow = 1번 가운데 카드, panel = 2번 분할 화면 */
@@ -41,7 +48,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     const session = getSession()
-    if (session) window.location.replace('/')
+    if (session) window.location.replace(takeLoginNext())
   }, [])
 
   useEffect(() => {
@@ -74,7 +81,7 @@ export default function LoginPage() {
       }
 
       setSession(data.user as SessionUser)
-      window.location.replace('/')
+      window.location.replace(takeLoginNext())
     } catch {
       setLoginError('서버와 연결할 수 없습니다. 잠시 후 다시 시도해주세요.')
     } finally {

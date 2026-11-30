@@ -11,6 +11,8 @@ const AUDIT_TARGET_LABELS: Record<string, string> = {
   'floor3-work-log': '작업일보',
   'process-nonconformity': '공정 부적합',
   'customer-nonconformity': '고객 부적합',
+  'incoming-nonconformity': '입고 부적합',
+  'outgoing-nonconformity': '출고 부적합',
   'development-change-requests': '4M 변경요청',
   'qualification-ledger': '자격인증 대장',
   'suitability-sheet': '적격성평가서',

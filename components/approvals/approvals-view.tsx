@@ -457,7 +457,6 @@ export function ApprovalsView() {
                   <div className="grid sm:grid-cols-2">
                     <DocCell label="문서번호" value={approvalDocNoOf(selected)} />
                     <DocCell label={selected.draft?.kind === 'paper' ? '작성일' : '기안일'} value={documentDate(selected)} />
-                    {selected.draft?.kind === 'proposal' ? <DocCell label="기안 부서" value={selected.draft.department} /> : null}
                     <DocCell label={selected.draft?.kind === 'paper' ? '작성자' : '기안자'} value={selected.requesterName} />
                     <DocCell label="제목" value={selected.title} className="sm:col-span-2" />
                   </div>

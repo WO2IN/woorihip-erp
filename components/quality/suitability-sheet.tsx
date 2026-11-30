@@ -582,7 +582,7 @@ export function SuitabilitySheet() {
 
   const persistRef = useRef(persistSuitability)
   persistRef.current = persistSuitability
-  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const persistTimerRef = useRef<number | null>(null)
 
   const schedulePersist = useCallback(() => {
     if (!hydrated || !canPersist) return

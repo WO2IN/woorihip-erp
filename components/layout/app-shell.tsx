@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { Header } from './header'
 import { Sidebar } from './sidebar'
 import { AuthProvider, useAuth } from '@/components/auth/auth-context'
@@ -17,6 +17,7 @@ interface AppShellProps {
 function ShellInner({ children, currentPage }: AppShellProps) {
   const { user, loading } = useAuth()
   const pathname = usePathname()
+  const router = useRouter()
   const { frames, activeId, openTab, activate } = useTabs()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -64,6 +65,11 @@ function ShellInner({ children, currentPage }: AppShellProps) {
   // No session — AuthProvider will redirect, just render nothing
   if (!user) return null
 
+  // 폰 앱 화면(/m)은 메뉴·머리글 없이 그 화면만 그린다
+  if (pathname === '/m' || pathname.startsWith('/m/')) {
+    return <>{children}</>
+  }
+
   // 탭 화면은 메뉴·머리글·탭 줄 없이 화면만 그린다
   if (framed) {
     return (
@@ -84,6 +90,13 @@ function ShellInner({ children, currentPage }: AppShellProps) {
     // 지금 보고 있는 화면(현재 화면 탭)과 같은 주소면 새 탭을 만들지 않고 그 탭으로 간다
     const [path, query] = href.split('?')
     if (!query && path === pathname) {
+      activate(MAIN_TAB)
+      return
+    }
+    // 로고(대시보드)는 새 탭을 만들지 않고 홈 탭처럼 움직인다: 지금 화면은 탭으로 남기고 대시보드로 간다.
+    if (path === '/' && !query) {
+      openTab(`${window.location.pathname}${window.location.search}`, currentPage || pageLabelFor(pathname) || '현재 화면')
+      router.push('/')
       activate(MAIN_TAB)
       return
     }

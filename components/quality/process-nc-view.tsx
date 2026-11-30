@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CountermeasurePdfButton } from '@/components/quality/countermeasure-pdf-button'
+import { NC_DOC_SLOTS } from '@/lib/non-conformity'
 import { LedgerPager } from '@/components/quality/ledger-pager'
 import { ProcessNcActionChecklist } from '@/components/quality/process-nc-action-chips'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
@@ -81,7 +82,6 @@ const STAGE_BADGE = [
   'bg-emerald-50 text-emerald-700',
 ]
 
-const DOC_ACTIONS = ['대책서', 'CAR', '유효성 확인 기록'] as const
 
 function yearStartIso() {
   return `${new Date().getFullYear()}-01-01`
@@ -537,6 +537,7 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
       scrap: actionQty('scrap'),
       special: actionQty('specialAcceptance'),
       rework: actionQty('rework'),
+      returned: actionQty('return'),
       open,
       overdue,
       closed,
@@ -698,7 +699,7 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
             label="불량수량"
             value={summary.hasQty ? summary.qty.toLocaleString('ko-KR') : '—'}
             unit={summary.hasQty ? 'EA' : ''}
-            hint={summary.hasQty ? `폐기 ${summary.scrap.toLocaleString('ko-KR')} · 특채 ${summary.special.toLocaleString('ko-KR')} · 재작업 ${summary.rework.toLocaleString('ko-KR')}` : '수량 미입력'}
+            hint={summary.hasQty ? `폐기 ${summary.scrap.toLocaleString('ko-KR')} · 특채 ${summary.special.toLocaleString('ko-KR')} · 재작업 ${summary.rework.toLocaleString('ko-KR')} · 반품 ${summary.returned.toLocaleString('ko-KR')}` : '수량 미입력'}
           />
           <SummaryCard label="처리 중" value={String(summary.open)} unit="건" hint={summary.recurred ? `재발 ${summary.recurred}건` : '재발 없음'} tone="amber" />
           <SummaryCard label="회신기한 초과" value={String(summary.overdue)} unit="건" hint={`접수 후 ${CUSTOMER_NC_RESPONSE_DAYS}일 · 미종결`} tone="rose" />
@@ -859,29 +860,24 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
                     )}
                   </DetailNote>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  등록 {selected.createdBy || '—'} · {formatDotDate(selected.createdAt.slice(0, 10))}
-                  {selected.assignee ? ` · 담당 ${selected.assignee}` : ''}
-                  {selected.responsible ? ` · 책임 ${selected.responsible}` : ''}
-                </p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <CountermeasurePdfButton
-                    kind="process"
-                    recordId={selected.id}
-                    file={selected.countermeasureFile}
-                    editable={editable}
-                    onChange={(countermeasureFile) => setRows((prev) => prev.map((row) => (row.id === selected.id ? { ...row, countermeasureFile } : row)))}
-                    className="text-[11px]"
-                  />
-                  {DOC_ACTIONS.filter((label) => label !== '대책서').map((label) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => toast.message(`${label} 양식은 아직 연결되어 있지 않습니다.`)}
-                      className="rounded-md border bg-white px-2 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:bg-background"
-                    >
-                      {label}
-                    </button>
+                {/* 등록·담당·책임: 이름표처럼 칸을 나눠 이름을 굵게 */}
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-white/5"><span className="text-muted-foreground">등록</span><span className="font-bold text-slate-900 dark:text-white">{selected.createdBy || '—'}</span><span className="ml-1 border-l border-slate-300 pl-2 font-medium tabular-nums text-muted-foreground dark:border-white/15">{formatDotDate(selected.createdAt.slice(0, 10))}</span></span>
+                  {selected.assignee ? <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-white/5"><span className="text-muted-foreground">담당</span><span className="font-bold text-slate-900 dark:text-white">{selected.assignee}</span></span> : null}
+                  {selected.responsible ? <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-white/5"><span className="text-muted-foreground">책임</span><span className="font-bold text-slate-900 dark:text-white">{selected.responsible}</span></span> : null}
+                </div>
+                <div className="flex gap-1.5">
+                  {(['countermeasure', 'car', 'validity'] as const).map((slot) => (
+                    <CountermeasurePdfButton
+                      key={slot}
+                      kind="process"
+                      slot={slot}
+                      recordId={selected.id}
+                      file={selected[NC_DOC_SLOTS[slot].field]}
+                      editable={editable}
+                      onChange={(file) => setRows((prev) => prev.map((row) => (row.id === selected.id ? { ...row, [NC_DOC_SLOTS[slot].field]: file } : row)))}
+                      className="flex-auto whitespace-nowrap px-3 py-2 text-[13px]"
+                    />
                   ))}
                 </div>
               </div>
@@ -1175,7 +1171,6 @@ function ProcessNcFormFields({
               configName="products"
               options={companyProducts}
               listAll
-              creatable={false}
               clearable
               disabled={!form.customerCompany.trim()}
               value={form.partNo}

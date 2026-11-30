@@ -3,6 +3,7 @@ import {
   appendAuditLog,
   deleteFloor3WorkLog,
   readFloor3WorkLogs,
+  recomputeFloor3WorkLogTotals,
   saveFloor3WorkLog,
 } from '@/lib/storage'
 import { Floor3WorkLog } from '@/lib/floor3-work-log'
@@ -13,17 +14,6 @@ import { normalizeIssueDate } from '@/lib/lot'
 function workFloor(value: unknown): 1 | 2 | 3 {
   const floor = Number(value)
   return floor === 1 || floor === 2 || floor === 3 ? floor : 3
-}
-
-async function recomputeTotals(company: string, product: string, unit: string, floor: 1 | 2 | 3) {
-  const group = (await readFloor3WorkLogs())
-    .filter((item) => item.company === company && item.product === product && item.unit === unit && (item.floor ?? 3) === floor)
-    .sort((a, b) => a.workDate.localeCompare(b.workDate) || a.id.localeCompare(b.id))
-  let sum = 0
-  for (const item of group) {
-    sum += item.workQuantity || 0
-    if (item.totalQuantity !== sum) await saveFloor3WorkLog({ ...item, totalQuantity: sum })
-  }
 }
 
 function parseNonNegative(value: unknown, label: string) {
@@ -93,11 +83,13 @@ export async function POST(req: NextRequest) {
     createdBy: existing?.createdBy || requestUser.displayName,
     createdById: existing?.createdById || requestUser.id,
     updatedAt: existing ? now : undefined,
+    // 반품 연결은 작업일보를 고쳐도 유지한다.
+    ...(existing?.returnedInventoryId ? { returnedInventoryId: existing.returnedInventoryId } : {}),
   }
   await saveFloor3WorkLog(record)
-  await recomputeTotals(company, product, unit, floor)
+  await recomputeFloor3WorkLogTotals(company, product, unit, floor)
   if (existing && (existing.company !== company || existing.product !== product || existing.unit !== unit || (existing.floor ?? 3) !== floor)) {
-    await recomputeTotals(existing.company, existing.product, existing.unit, existing.floor ?? 3)
+    await recomputeFloor3WorkLogTotals(existing.company, existing.product, existing.unit, existing.floor ?? 3)
   }
   const saved = (await readFloor3WorkLogs()).find((item) => item.id === record.id) || record
   await appendAuditLog({
@@ -128,7 +120,7 @@ export async function DELETE(req: NextRequest) {
   }
   const removed = await deleteFloor3WorkLog(id)
   if (!removed) return NextResponse.json({ error: '기록을 찾을 수 없습니다.' }, { status: 404 })
-  await recomputeTotals(removed.company, removed.product, removed.unit, removed.floor ?? 3)
+  await recomputeFloor3WorkLogTotals(removed.company, removed.product, removed.unit, removed.floor ?? 3)
   await appendAuditLog({
     action: 'DELETE',
     target: 'floor3-work-log',

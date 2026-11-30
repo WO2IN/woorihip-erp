@@ -5,7 +5,7 @@ import { PROCESS_NC_ACTIONS } from '@/lib/non-conformity'
 import { cn } from '@/lib/utils'
 import { Check } from 'lucide-react'
 
-/** 등록·수정 다이얼로그 — 2×2 체크 목록 */
+/** 등록·수정 다이얼로그 — 조치 체크 목록 (넓으면 한 줄 5칸, 좁으면 3칸씩) */
 export function ProcessNcActionChecklist({
   actions,
   onToggle,
@@ -14,7 +14,7 @@ export function ProcessNcActionChecklist({
   onToggle: (key: ProcessNcActionKey) => void
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
       {PROCESS_NC_ACTIONS.map(({ key, label }) => {
         const checked = actions[key]
         return (
@@ -25,7 +25,7 @@ export function ProcessNcActionChecklist({
             aria-checked={checked}
             onClick={() => onToggle(key)}
             className={cn(
-              'flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors',
+              'flex items-center justify-center gap-2 rounded-lg border px-2 py-2.5 text-sm transition-colors',
               checked ? 'border-primary/40 bg-primary/5' : 'border-border bg-background hover:bg-muted/50',
             )}
           >
@@ -39,7 +39,7 @@ export function ProcessNcActionChecklist({
             >
               {checked ? <Check className="h-3.5 w-3.5 stroke-[3]" aria-hidden /> : null}
             </span>
-            <span className={cn(checked && 'font-medium')}>{label}</span>
+            <span className={cn('whitespace-nowrap', checked && 'font-medium')}>{label}</span>
           </button>
         )
       })}

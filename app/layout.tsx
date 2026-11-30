@@ -9,7 +9,13 @@ export const metadata: Metadata = {
   description: 'WOORI-HIP 통합 업무 관리 시스템',
   icons: {
     icon: '/logo.png',
-    apple: '/logo.png',
+    apple: '/pwa/icon-180.png',
+  },
+  // 아이폰 '홈 화면에 추가'로 설치하면 주소창 없이 앱처럼 열린다.
+  appleWebApp: {
+    capable: true,
+    title: 'WOORI-HIP',
+    statusBarStyle: 'black-translucent',
   },
 }
 

@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Barcode, CheckCircle2, ChevronRight, ClipboardCheck, FileCheck, PackagePlus, Plus, RefreshCw, Search, type LucideIcon } from 'lucide-react'
+import { Barcode, CheckCircle2, ClipboardCheck, FileCheck, PackagePlus, Play, Plus, RefreshCw, Search, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { BarcodePrintButton } from '@/components/shared/barcode-print-button'
 import { BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { ShipmentDocFlowNav, type ShipmentDocState } from '@/components/shipment/shipment-doc-flow-nav'
+import { WorkDialog, type WorkDialogTarget } from '@/components/shipment/work-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -24,6 +25,7 @@ import { cn } from '@/lib/utils'
 import { confirmModal } from '@/components/shared/confirm-modal'
 
 const SELECTED_INBOUND_KEY = 'inbound-register:selected'
+const ADMIN_VIEW_KEY = 'inbound-register:admin-view'
 
 type Doc = {
   id: string
@@ -134,24 +136,84 @@ function Field({ label, required, children }: { label: string; required?: boolea
   )
 }
 
-function StepPill({ label, icon: Icon, docs, href }: { label: string; icon: LucideIcon; docs: Doc[]; href: string }) {
-  const state = stateOf(docs)
-  const body = (
-    <span
-      className={cn(
-        'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors',
-        state === 'done' && 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
-        state === 'wip' && 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
-        state === 'none' && 'border-dashed border-border text-muted-foreground/60',
-      )}
-    >
-      {state === 'done' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
-      {label}
-      {docs.length > 1 && <span className="tabular-nums">{docs.length}</span>}
-      <span className="font-normal opacity-80">{state === 'done' ? '완료' : state === 'wip' ? '작성중' : '대기'}</span>
-    </span>
+const STEP_TONE: Record<StepState, { node: string; label: string; state: string; text: string }> = {
+  done: { node: 'bg-emerald-500 text-white ring-emerald-500', label: 'text-slate-900 dark:text-white', state: 'text-emerald-600 dark:text-emerald-400', text: '완료' },
+  wip: { node: 'bg-amber-400 text-white ring-amber-400', label: 'text-slate-900 dark:text-white', state: 'text-amber-600 dark:text-amber-400', text: '작성중' },
+  none: { node: 'bg-white text-slate-400 ring-slate-300 dark:bg-slate-900 dark:ring-slate-600', label: 'text-slate-500 dark:text-slate-400', state: 'text-slate-400', text: '대기' },
+}
+
+/** 서류 진행: 수입검사 → 이력카드 → 출하성적서를 점과 선으로 잇는다. 서류가 있으면 눌러서 연다. */
+function DocStepper({ row }: { row: Row }) {
+  const steps = [
+    { label: '수입검사', icon: ClipboardCheck, docs: row.sheets, href: '/shipment/incoming-inspection' },
+    { label: '이력카드', icon: Barcode, docs: row.cards, href: '/shipment/lot-card' },
+    { label: '출하성적서', icon: FileCheck, docs: row.reports, href: '/shipment/outgoing-report' },
+  ]
+  return (
+    <ol className="flex min-w-0 items-center">
+      {steps.map((step, index) => {
+        const state = stateOf(step.docs)
+        const tone = STEP_TONE[state]
+        const Icon = state === 'done' ? CheckCircle2 : step.icon
+        const body = (
+          <span className="group/step flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/70 dark:hover:bg-white/5">
+            <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-2', tone.node)}>
+              <Icon className="h-3.5 w-3.5" />
+            </span>
+            <span className="leading-tight">
+              <span className={cn('block whitespace-nowrap text-[13px] font-bold', tone.label)}>
+                {step.label}
+                {step.docs.length > 1 && <span className="ml-1 text-[11px] font-semibold text-muted-foreground tabular-nums">×{step.docs.length}</span>}
+              </span>
+              <span className={cn('block text-[11px] font-semibold', tone.state)}>{tone.text}</span>
+            </span>
+          </span>
+        )
+        const prevDone = index > 0 && stateOf(steps[index - 1].docs) === 'done'
+        return (
+          <li key={step.label} className="flex min-w-0 items-center">
+            {index > 0 && <span className={cn('mx-1 h-0.5 w-5 shrink-0 rounded-full xl:w-8', prevDone ? 'bg-emerald-400' : 'bg-slate-200 dark:bg-white/10')} />}
+            {step.docs[0]
+              ? <Link href={`${step.href}?open=${encodeURIComponent(step.docs[0].id)}`} onClick={(event) => event.stopPropagation()}>{body}</Link>
+              : body}
+          </li>
+        )
+      })}
+    </ol>
   )
-  return docs[0] ? <Link href={`${href}?open=${encodeURIComponent(docs[0].id)}`}>{body}</Link> : body
+}
+
+/** 현장 작업 진행: 롤(이력카드) 중 작업 완료된 수 / 전체. 작업중인 롤은 주황으로 이어 붙인다. */
+function WorkGauge({ cards }: { cards: Doc[] }) {
+  const total = cards.length
+  const done = cards.filter((card) => card.workStatus === 'done').length
+  const working = cards.filter((card) => card.workStatus === 'working').length
+  const percent = total ? Math.round((done / total) * 100) : 0
+  const label = total === 0 ? '롤 없음' : done === total ? '작업 완료' : working > 0 ? '작업중' : done > 0 ? '대기' : '작업 전'
+  const badge =
+    label === '작업 완료' ? 'bg-emerald-600 text-white'
+      : label === '작업중' ? 'bg-amber-500 text-white'
+        : label === '대기' ? 'bg-sky-600 text-white'
+          : 'bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">현장 작업</span>
+        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold', badge)}>{label}</span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-2.5">
+        <div className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+          <div className="absolute inset-y-0 left-0 rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${percent}%` }} />
+          {working > 0 && (
+            <div className="absolute inset-y-0 animate-pulse rounded-full bg-amber-400" style={{ left: `${percent}%`, width: `${(working / total) * 100}%` }} />
+          )}
+        </div>
+        <span className="shrink-0 text-sm tabular-nums text-slate-500 dark:text-slate-400">
+          <span className="font-extrabold text-slate-900 dark:text-white">{done}</span>/{total} 롤
+        </span>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -163,7 +225,20 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
   const router = useRouter()
   const searchParams = useSearchParams()
   const { user, loading: authLoading } = useAuth()
+  // 관리자는 검사원 화면·작업자 화면을 버튼으로 바꿔 볼 수 있다 (이 브라우저에 기억).
+  const isAdmin = user?.role === 'admin'
+  const [adminView, setAdminView] = useState<'inspect' | 'work'>('inspect')
+  useEffect(() => {
+    if (window.localStorage.getItem(ADMIN_VIEW_KEY) === 'work') setAdminView('work')
+  }, [])
+  const switchAdminView = (next: 'inspect' | 'work') => {
+    window.localStorage.setItem(ADMIN_VIEW_KEY, next)
+    setAdminView(next)
+  }
+  const isWorker = isAdmin ? adminView === 'work' : user?.duty === 'worker'
   const canWrite = user?.role === 'editor' || user?.role === 'admin'
+  // 작업자(또는 관리자가 작업자 화면으로 볼 때)는 입고·바코드 수정·삭제 버튼을 감춘다.
+  const canManage = canWrite && !isWorker
   const lockedFloor = homeFloor(user)
   const defaultFloor = lockedFloor != null ? String(lockedFloor) : ['1', '2', '3'].includes(searchParams.get('floor') ?? '') ? (searchParams.get('floor') as string) : '1'
 
@@ -191,6 +266,8 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
   const [created, setCreated] = useState<Inbound | null>(null)
   // 목록의 검정 바코드를 눌러 연 바코드 창의 입고 id
   const [barcodeViewId, setBarcodeViewId] = useState('')
+  // 작업자 계정: 제품을 누르면 작업 시작·완료 창을 띄운다 (검사원은 지금처럼 서류 단계로).
+  const [workTarget, setWorkTarget] = useState<WorkDialogTarget | null>(null)
   // 수정 중인 입고 id (비어 있으면 새 입고 등록)
   const [editingId, setEditingId] = useState('')
   // 삭제를 기다리는 입고 한 건과 연결된 서류
@@ -586,6 +663,28 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
             <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="바코드 · 업체 · 품명 · LOT 검색" className="h-9 rounded-lg bg-white pl-9 dark:bg-background" />
           </div>
 
+          {isAdmin && (
+            <div className="flex h-9 shrink-0 items-center rounded-lg border bg-muted/40 p-0.5" role="group" aria-label="화면 전환 (관리자)" title="관리자: 검사원·작업자 화면 전환">
+              {([['inspect', '검사원 화면', ClipboardCheck], ['work', '작업자 화면', Wrench]] as const).map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={adminView === key}
+                  onClick={() => switchAdminView(key)}
+                  className={cn(
+                    'inline-flex h-full items-center gap-1.5 rounded-md px-3 text-[13px] font-semibold transition-colors',
+                    adminView === key
+                      ? key === 'work' ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-800 text-white shadow-sm dark:bg-slate-100 dark:text-slate-900'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => void load(true)} disabled={refreshing}>
             <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
             새로고침
@@ -609,86 +708,128 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
           )}
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-3">
           {shown.map((row) => {
             const { inbound } = row
             const meta = [
               ['입고', inbound.issueDate ? dot(inbound.issueDate) : ''],
               ['수량', `${inbound.quantity.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} ${inbound.quantityUnit}`],
               ['LOT', inbound.lotStart ?? ''],
-              ['층', `${inbound.floor}층`],
             ].filter(([, value]) => value)
+            const selected = selectedId === inbound.id
             return (
               <li
                 key={inbound.id}
                 onClick={() => setSelectedId(inbound.id)}
                 className={cn(
-                  'flex cursor-pointer flex-col gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm transition-colors lg:flex-row lg:items-center lg:gap-4',
-                  selectedId === inbound.id
-                    ? 'border-emerald-400 bg-emerald-50 ring-2 ring-emerald-300/60 dark:border-emerald-700 dark:bg-emerald-950/30 dark:ring-emerald-800/50'
-                    : 'border-border hover:bg-accent/40',
+                  'group relative cursor-pointer overflow-hidden rounded-2xl border bg-card shadow-sm transition-all',
+                  selected
+                    ? 'border-emerald-400 shadow-[0_6px_20px_-8px_rgba(16,185,129,0.45)] ring-1 ring-emerald-400 dark:border-emerald-600 dark:ring-emerald-600'
+                    : 'border-border hover:border-slate-300 hover:shadow-md dark:hover:border-white/20',
                 )}
               >
-                <div className="min-w-0 lg:w-[30%]">
-                  <p className="truncate text-sm font-bold text-foreground">{inbound.company}</p>
-                  <p className="truncate text-xs text-muted-foreground">{inbound.product}</p>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {meta.map(([label, value]) => (
-                      <span key={label} className="inline-flex max-w-full items-center gap-1 rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] leading-4">
-                        <span className="text-muted-foreground">{label}</span>
-                        <span className="truncate font-semibold text-foreground">{value}</span>
-                      </span>
-                    ))}
+                {/* 선택 표시: 왼쪽 띠 */}
+                <span className={cn('absolute inset-y-0 left-0 w-1 transition-colors', selected ? 'bg-emerald-500' : 'bg-transparent group-hover:bg-slate-200 dark:group-hover:bg-white/10')} />
+
+                {/* 윗줄: 층 · 업체/품목 · 정보 · 버튼 */}
+                <div className="flex flex-col gap-3 px-5 py-3.5 lg:flex-row lg:items-center">
+                  <span className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+                    <span className="text-base font-extrabold leading-none">{inbound.floor}</span>
+                    <span className="mt-0.5 text-[10px] font-semibold leading-none opacity-70">층</span>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex min-w-0 items-baseline gap-2">
+                      <span className="truncate text-base font-extrabold text-slate-900 dark:text-white">{inbound.company}</span>
+                      <span className="truncate text-sm font-medium text-slate-500 dark:text-slate-400">{inbound.product}</span>
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                      {inbound.barcode ? (
+                        <button
+                          type="button"
+                          title={isWorker ? undefined : '바코드 보기 · 수정 · 제거'}
+                          // 작업자는 바코드 창(출력·수정·제거)을 쓰지 않으니, 눌러도 줄 선택만 한다.
+                          onClick={(event) => { event.stopPropagation(); setSelectedId(inbound.id); if (!isWorker) setBarcodeViewId(inbound.id) }}
+                          className={cn('inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[12px] font-bold tracking-wider text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-slate-100', !isWorker && 'hover:border-slate-500')}
+                        >
+                          <Barcode className="h-3 w-3" />{inbound.barcode}
+                        </button>
+                      ) : (
+                        <span className="rounded-md border border-dashed px-1.5 py-0.5 text-[11px]">바코드 없음</span>
+                      )}
+                      {meta.map(([label, value]) => (
+                        <span key={label} className="whitespace-nowrap">
+                          {label} <span className="font-semibold text-slate-800 dark:text-slate-200">{value}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:justify-end">
+                    {isWorker && inbound.barcode && (
+                      <Button
+                        type="button"
+                        className={cn(
+                          'h-10 px-4 text-sm font-bold shadow-sm transition-all',
+                          selected ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-300',
+                        )}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setSelectedId(inbound.id)
+                          setWorkTarget({
+                            barcode: inbound.barcode ?? '',
+                            company: inbound.company,
+                            product: inbound.product,
+                            floor: inbound.floor,
+                            lotStart: inbound.lotStart,
+                            inboundQuantity: `${inbound.quantity} ${inbound.quantityUnit}`,
+                            steps: [
+                              { label: '수입검사', state: stateOf(row.sheets) },
+                              { label: '이력카드', state: stateOf(row.cards) },
+                              { label: '출하성적서', state: stateOf(row.reports) },
+                            ],
+                          })
+                        }}
+                      >
+                        <Play className="h-4 w-4" />작업하기
+                      </Button>
+                    )}
+                    {canManage && (
+                      <>
+                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px]" onClick={(event) => { event.stopPropagation(); openEdit(inbound) }}>
+                          수정
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px] text-destructive hover:text-destructive" onClick={(event) => { event.stopPropagation(); requestDelete(row) }}>
+                          삭제
+                        </Button>
+                      </>
+                    )}
+                    {/* 작업자 화면에는 바코드 출력 버튼을 두지 않는다. */}
+                    {inbound.barcode ? (isWorker ? null : (
+                      <BarcodePrintButton
+                        className="h-8 px-2.5 text-[13px]"
+                        label={{ barcode: inbound.barcode, partner: inbound.company, product: inbound.product, lotNo: inbound.lotStart, date: inbound.issueDate }}
+                      />
+                    )) : canWrite ? (
+                      <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px]" disabled={issuing === inbound.id} onClick={() => void issue(inbound)}>
+                        <Barcode className="h-3.5 w-3.5" />{issuing === inbound.id ? '발급 중…' : '바코드 발급'}
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
-                <div className="lg:w-44">
-                  {inbound.barcode ? (
-                    <button
-                      type="button"
-                      title="바코드 보기 · 수정 · 제거"
-                      onClick={(event) => { event.stopPropagation(); setSelectedId(inbound.id); setBarcodeViewId(inbound.id) }}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-2.5 py-1 font-mono text-[13px] font-bold tracking-[0.08em] text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900"
-                    >
-                      <Barcode className="h-3.5 w-3.5" />{inbound.barcode}
-                    </button>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">바코드 없음</span>
-                  )}
-                </div>
-                <div className="flex flex-1 flex-wrap items-center gap-1">
-                  <StepPill label="수입검사" icon={ClipboardCheck} docs={row.sheets} href="/shipment/incoming-inspection" />
-                  <ChevronRight className="h-4 w-4 text-muted-foreground/50" />
-                  <StepPill label="이력카드" icon={Barcode} docs={row.cards} href="/shipment/lot-card" />
-                  <ChevronRight className="h-4 w-4 text-muted-foreground/50" />
-                  <StepPill label="출하성적서" icon={FileCheck} docs={row.reports} href="/shipment/outgoing-report" />
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:justify-end">
-                  {canWrite && (
-                    <>
-                      <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px]" onClick={(event) => { event.stopPropagation(); openEdit(inbound) }}>
-                        수정
-                      </Button>
-                      <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px] text-destructive hover:text-destructive" onClick={(event) => { event.stopPropagation(); requestDelete(row) }}>
-                        삭제
-                      </Button>
-                    </>
-                  )}
-                  {inbound.barcode ? (
-                    <BarcodePrintButton
-                      className="h-8 px-2.5 text-[13px]"
-                      label={{ barcode: inbound.barcode, partner: inbound.company, product: inbound.product, lotNo: inbound.lotStart, date: inbound.issueDate }}
-                    />
-                  ) : canWrite ? (
-                    <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px]" disabled={issuing === inbound.id} onClick={() => void issue(inbound)}>
-                      <Barcode className="h-3.5 w-3.5" />{issuing === inbound.id ? '발급 중…' : '바코드 발급'}
-                    </Button>
-                  ) : null}
+
+                {/* 아랫줄: 서류 진행(검사원) · 현장 작업(작업자) */}
+                <div className={cn('grid gap-3 border-t px-5 py-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)] lg:items-center lg:gap-6', selected ? 'bg-emerald-50/60 dark:bg-emerald-950/20' : 'bg-slate-50/70 dark:bg-white/[0.02]')}>
+                  <div className="min-w-0 overflow-x-auto">
+                    <DocStepper row={row} />
+                  </div>
+                  <WorkGauge cards={row.cards} />
                 </div>
               </li>
             )
           })}
         </ul>
       )}
+
+      <WorkDialog target={workTarget} onClose={() => setWorkTarget(null)} onChanged={() => void load(true)} />
 
       <Dialog open={!!barcodeRow} onOpenChange={(next) => { if (!next) setBarcodeViewId('') }}>
         <DialogContent className="sm:max-w-[460px]">
@@ -700,11 +841,11 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
               </DialogHeader>
               <div className="space-y-3">{labelPreview(barcodeRow.inbound)}</div>
               <DialogFooter className="gap-2 sm:flex-wrap">
-                <BarcodePrintButton
+                {!isWorker && <BarcodePrintButton
                   label={{ barcode: barcodeRow.inbound.barcode ?? '', partner: barcodeRow.inbound.company, product: barcodeRow.inbound.product, lotNo: barcodeRow.inbound.lotStart, date: barcodeRow.inbound.issueDate }}
                   className="h-8 text-sm"
-                />
-                {canWrite && (
+                />}
+                {canManage && (
                   <>
                     <Button type="button" variant="outline" onClick={() => { const target = barcodeRow.inbound; setBarcodeViewId(''); openEdit(target) }}>
                       바코드 수정

@@ -138,7 +138,7 @@ export default async function FiveSPage({
           canManage={canManage}
         />
 
-        <div className="print-compact-box no-print border border-border bg-card p-4">
+        <div className="print-compact-box border border-border bg-card p-4">
           <RemarksField defaultValue={sheet.remarks ?? ''} onSave={saveRemarks} readOnly={!canManage} />
         </div>
       </main>

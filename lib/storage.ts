@@ -1,7 +1,7 @@
 import path from 'path'
 import { DocumentMetadata } from './types'
 import { ProcessCheckRecord, ProcessTemplate } from './process-checklist'
-import type { CustomerNonconformity, ProcessNonconformity } from './non-conformity'
+import { NC_VARIANTS, type CustomerNonconformity, type NcVariant, type ProcessNonconformity } from './non-conformity'
 import type { Floor3WorkLog } from './floor3-work-log'
 import type { WorkStage } from './stock'
 import {
@@ -36,8 +36,10 @@ export type InventoryRecord = Pick<DocumentMetadata, 'id' | 'company' | 'product
   barcode?: string
   /** 입고 등록 화면(입고→수입검사→이력카드→출하 흐름)에서 등록한 건 */
   flow?: boolean
-  /** 반품 처리한 입고. 입고내역에는 남기고 재고 계산에서는 뺀다. */
+  /** 반품 처리한 입고. 입고내역에는 남기고 재고 계산에서는 뺀다. (예전 기록: true 면 전량 반품) */
   returned?: boolean
+  /** 반품 수량. 입고 수량에서 이만큼 빼고 재고를 센다. 입고 수량과 같으면 전량 반품. */
+  returnedQuantity?: number
   returnedAt?: string
   returnedBy?: string
 }
@@ -79,6 +81,18 @@ export function readFloor3WorkLogs() {
 export async function saveFloor3WorkLog(record: Floor3WorkLog) {
   await putRecord('floor3WorkLogs', record)
   return record
+}
+
+/** 총 작업수량(누적)을 다시 계산한다. 자재와 같이 반품된 작업일보는 누적에 넣지 않는다. */
+export async function recomputeFloor3WorkLogTotals(company: string, product: string, unit: string, floor: 1 | 2 | 3) {
+  const group = (await readFloor3WorkLogs())
+    .filter((item) => item.company === company && item.product === product && item.unit === unit && (item.floor ?? 3) === floor)
+    .sort((a, b) => a.workDate.localeCompare(b.workDate) || a.id.localeCompare(b.id))
+  let sum = 0
+  for (const item of group) {
+    if (!item.returnedInventoryId) sum += item.workQuantity || 0
+    if (item.totalQuantity !== sum) await saveFloor3WorkLog({ ...item, totalQuantity: sum })
+  }
 }
 
 export function deleteFloor3WorkLog(id: string) {
@@ -128,20 +142,21 @@ export async function hideProcessLine(id: string) {
 
 // ─── Nonconformities ─────────────────────────────────────────────────────────
 
-export function readCustomerNonconformities() {
-  return listRecords<CustomerNonconformity>('customerNonconformities')
+// variant: 고객(기본) · 입고 · 출고 부적합. 같은 양식이라 같은 함수로 각자의 목록을 읽고 쓴다.
+export function readCustomerNonconformities(variant: NcVariant = 'customer') {
+  return listRecords<CustomerNonconformity>(NC_VARIANTS[variant].collection)
 }
 
-export async function appendCustomerNonconformity(record: CustomerNonconformity) {
-  await insertRecord('customerNonconformities', record, 'first')
+export async function appendCustomerNonconformity(record: CustomerNonconformity, variant: NcVariant = 'customer') {
+  await insertRecord(NC_VARIANTS[variant].collection, record, 'first')
 }
 
-export function updateCustomerNonconformity(id: string, updates: Partial<CustomerNonconformity>) {
-  return patchRecord<CustomerNonconformity>('customerNonconformities', id, { ...updates, id })
+export function updateCustomerNonconformity(id: string, updates: Partial<CustomerNonconformity>, variant: NcVariant = 'customer') {
+  return patchRecord<CustomerNonconformity>(NC_VARIANTS[variant].collection, id, { ...updates, id })
 }
 
-export function deleteCustomerNonconformity(id: string) {
-  return deleteRecord<CustomerNonconformity>('customerNonconformities', id)
+export function deleteCustomerNonconformity(id: string, variant: NcVariant = 'customer') {
+  return deleteRecord<CustomerNonconformity>(NC_VARIANTS[variant].collection, id)
 }
 
 export function readProcessNonconformities() {

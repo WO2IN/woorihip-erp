@@ -15,9 +15,6 @@ export const BARCODE_STATUS_LABEL: Record<BarcodeStatus, string> = {
   shipped: '출하완료',
 }
 
-/** 스캔 화면에서 고르는 모드 → 바꿀 상태 */
-export const SCAN_STATUS_MODES = ['working', 'done', 'shipReady', 'shipped'] as const satisfies readonly BarcodeStatus[]
-
 export function isBarcodeStatus(value: unknown): value is BarcodeStatus {
   return typeof value === 'string' && (BARCODE_STATUSES as readonly string[]).includes(value)
 }

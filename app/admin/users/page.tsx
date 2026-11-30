@@ -46,6 +46,7 @@ interface UserRow {
   hasSignature?: boolean
   lastSeenAt?: string | null
   jobTitle?: string | null
+  duty?: 'worker' | null
   createdAt: string
 }
 
@@ -282,6 +283,42 @@ function JobTitleSelect({
   )
 }
 
+const DUTY_LABEL = { '': '검사원', worker: '작업자' } as const
+
+function DutySelect({
+  value,
+  onChange,
+}: {
+  value: '' | 'worker'
+  onChange: (next: '' | 'worker') => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={SELECT_MENU_TRIGGER}>
+        <span className="truncate">{DUTY_LABEL[value]}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" sideOffset={8} className={STYLED_SELECT_CONTENT}>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
+            현장 담당
+          </DropdownMenuLabel>
+          {(['', 'worker'] as const).map((duty) => (
+            <DropdownMenuItem
+              key={duty || 'inspector'}
+              className="flex cursor-pointer items-center justify-between gap-3 rounded-lg py-2 pl-2.5 font-medium"
+              onClick={() => onChange(duty)}
+            >
+              {DUTY_LABEL[duty]}
+              {value === duty ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function FloorSelect({
   value,
   onChange,
@@ -462,6 +499,7 @@ export default function AdminUsersPage() {
     role: 'viewer' as UserRole,
     password: '',
     floor: '',
+    duty: '' as '' | 'worker',
   })
   const [editing, setEditing] = useState(false)
   const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
@@ -659,6 +697,7 @@ export default function AdminUsersPage() {
       if (editForm.password) body.password = editForm.password
       body.floor = editForm.floor
       body.jobTitle = editForm.jobTitle.trim()
+      body.duty = editForm.duty
 
       const res = await fetch(`/api/users/${editTarget.id}`, {
         method: 'PATCH',
@@ -874,6 +913,9 @@ export default function AdminUsersPage() {
                         ) : null}
                       </span>
                       <AccountStatusBadge pending={u.status === 'pending'} />
+                      {u.duty === 'worker' && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">작업자</span>
+                      )}
                       <PresenceBadge lastSeenAt={u.lastSeenAt} />
                     </div>
                     <p className="mt-0.5 font-mono text-xs text-muted-foreground">@{u.username}</p>
@@ -904,6 +946,7 @@ export default function AdminUsersPage() {
                         role: u.role,
                         password: '',
                         floor: u.floor ? String(u.floor) : '',
+                        duty: u.duty === 'worker' ? 'worker' : '',
                       })
                     }}
                     title="수정"
@@ -1116,7 +1159,7 @@ export default function AdminUsersPage() {
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
               <div className="grid gap-2">
                 <Label className="text-sm font-medium">직급</Label>
                 <JobTitleSelect
@@ -1129,6 +1172,13 @@ export default function AdminUsersPage() {
                 <FloorSelect
                   value={editForm.floor}
                   onChange={(floor) => setEditForm((p) => ({ ...p, floor }))}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label className="text-sm font-medium">현장 담당</Label>
+                <DutySelect
+                  value={editForm.duty}
+                  onChange={(duty) => setEditForm((p) => ({ ...p, duty }))}
                 />
               </div>
               <div className="grid gap-2">

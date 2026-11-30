@@ -173,7 +173,8 @@ export function Floor3WorkLogPanel({
     [logs],
   )
 
-  const summary = useMemo(() => summarizeWorkLogs(rows), [rows])
+  // 자재와 같이 반품된 작업일보는 합계에서 뺀다.
+  const summary = useMemo(() => summarizeWorkLogs(rows.filter((row) => !row.returnedInventoryId)), [rows])
   const companyOptions = useMemo(() => {
     const values = new Set([...settingCompanies, ...catalog.map((item) => item.company)].filter(Boolean))
     return [...values].sort((a, b) => a.localeCompare(b, 'ko'))
@@ -294,9 +295,10 @@ export function Floor3WorkLogPanel({
               const rate = formatDefectRate(row.defectQuantity, row.workQuantity)
               const records = checksForWork(row, checks, templates)
               return (
-              <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.03]">
+              <tr key={row.id} className={cn('hover:bg-slate-50 dark:hover:bg-white/[0.03]', row.returnedInventoryId && 'bg-rose-50/60 text-muted-foreground dark:bg-rose-950/20 [&>td.text-right]:line-through [&>td.text-right]:opacity-60')}>
                 <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">
                   <span>{displayDate(row.workDate)}</span>
+                  {row.returnedInventoryId && <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" title="이 작업에 쓴 자재가 반품돼 작업분도 같이 반품됨 (재고 계산에서 제외)">반품</span>}
                   {records.length > 0 && (
                     <button
                       type="button"

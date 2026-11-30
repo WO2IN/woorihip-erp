@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { appendAuditLog, appendInventory, deleteInventory, readInventory, updateInventory, type InventoryRecord } from '@/lib/storage'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+import { appendAuditLog, appendInventory, deleteInventory, readFloor3WorkLogs, readInventory, recomputeFloor3WorkLogTotals, saveFloor3WorkLog, type Floor3WorkLog, updateInventory, type InventoryRecord } from '@/lib/storage'
+import { canEdit, isWorkerUser, getUserFromHeaders } from '@/lib/auth'
 import { canOperateFloor } from '@/lib/access'
 import { normalizeIssueDate } from '@/lib/lot'
 import { normalizeProductName } from '@/lib/product-name'
@@ -33,8 +33,30 @@ function inventoryChanges(before: InventoryRecord, after: InventoryRecord) {
   if ((before.sampleQuantity || 0) !== (after.sampleQuantity || 0)) {
     lines.push(`검사시료: ${before.sampleQuantity || 0} → ${after.sampleQuantity || 0}`)
   }
-  if (lines.length === 0) lines.push('저장했지만 바뀐 내용은 없습니다.')
   return lines
+}
+
+/** 반품된 입고(inventoryId)와 작업일보를 잇는다. ids 에 없는데 이 입고에 이어져 있던 작업일보는 연결을 푼다. 이어진 작업일 목록을 돌려준다. */
+async function linkReturnedWorkLogs(inventoryId: string, ids: string[]) {
+  const wanted = new Set(ids)
+  const linked: string[] = []
+  const touched = new Map<string, Floor3WorkLog>()
+  for (const log of await readFloor3WorkLogs()) {
+    if (wanted.has(log.id)) {
+      linked.push(log.workDate)
+      if (log.returnedInventoryId !== inventoryId) {
+        await saveFloor3WorkLog({ ...log, returnedInventoryId: inventoryId })
+        touched.set(`${log.company}|${log.product}|${log.unit}|${log.floor ?? 3}`, log)
+      }
+    } else if (log.returnedInventoryId === inventoryId) {
+      const { returnedInventoryId: _unlinked, ...rest } = log
+      await saveFloor3WorkLog(rest)
+      touched.set(`${log.company}|${log.product}|${log.unit}|${log.floor ?? 3}`, log)
+    }
+  }
+  // 반품된 작업분은 총 작업수량(누적)에서도 빠지므로 다시 계산한다.
+  for (const log of touched.values()) await recomputeFloor3WorkLogTotals(log.company, log.product, log.unit, log.floor ?? 3)
+  return linked.sort()
 }
 
 function parseNonNegative(value: unknown, label: string) {
@@ -61,8 +83,8 @@ export async function GET() {
 
 export async function DELETE(req: NextRequest) {
   const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '입고 삭제 권한이 없습니다.' }, { status: 403 })
+  if (!requestUser || !canEdit(requestUser.role) || isWorkerUser(requestUser)) {
+    return NextResponse.json({ error: isWorkerUser(requestUser) ? '작업자 계정은 수정·삭제할 수 없습니다.' : '입고 삭제 권한이 없습니다.' }, { status: 403 })
   }
 
   const { id } = await req.json().catch(() => ({}))
@@ -78,6 +100,8 @@ export async function DELETE(req: NextRequest) {
   if (!removed) {
     return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
   }
+  // 반품으로 이어 둔 작업일보는 연결만 푼다.
+  await linkReturnedWorkLogs(id, [])
   // 이 입고로 발급된 바코드도 바코드 대장에서 지운다.
   await deleteRecordsWhere<TraceBarcode>(TRACE_BARCODE_COLLECTION, (row) => row.source === 'inbound' && row.inventoryId === id)
 
@@ -97,8 +121,8 @@ export async function DELETE(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '입고 수정 권한이 없습니다.' }, { status: 403 })
+  if (!requestUser || !canEdit(requestUser.role) || isWorkerUser(requestUser)) {
+    return NextResponse.json({ error: isWorkerUser(requestUser) ? '작업자 계정은 수정·삭제할 수 없습니다.' : '입고 수정 권한이 없습니다.' }, { status: 403 })
   }
 
   const body = await req.json().catch(() => ({}))
@@ -107,20 +131,34 @@ export async function PATCH(req: NextRequest) {
   }
   const previous = (await readInventory()).find((item) => item.id === body.id)
   // 반품 처리 / 반품 취소: 입고내역에는 남기고 재고 계산에서만 뺀다.
-  if ('returned' in body && body.quantity == null) {
+  if (('returned' in body || 'returnedQuantity' in body) && body.quantity == null) {
     if (!previous) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
     if (!canOperateFloor(requestUser, previous.floor)) {
       return NextResponse.json({ error: '다른 층 입고는 반품 처리할 수 없습니다.' }, { status: 403 })
     }
-    const returned = body.returned === true
+    // returnedQuantity: 반품 수량 (0 = 반품 취소, 입고 수량과 같으면 전량). 예전 방식 returned: true 는 전량.
+    const total = Number(previous.quantity) || 0
+    const asked = 'returnedQuantity' in body ? Number(body.returnedQuantity) : body.returned === true ? total : 0
+    if (!Number.isFinite(asked) || asked < 0) return NextResponse.json({ error: '반품 수량이 올바르지 않습니다.' }, { status: 400 })
+    if (asked > total) return NextResponse.json({ error: `반품 수량은 입고 수량(${total.toLocaleString('ko-KR')})보다 많을 수 없습니다.` }, { status: 400 })
+    const returnedQuantity = Math.round(asked * 1000) / 1000
+    const returned = returnedQuantity > 0
     const updated = await updateInventory(body.id, returned
-      ? { returned: true, returnedAt: new Date().toISOString(), returnedBy: requestUser.displayName }
-      : { returned: false, returnedAt: '', returnedBy: '' })
+      ? { returned: returnedQuantity >= total, returnedQuantity, returnedAt: new Date().toISOString(), returnedBy: requestUser.displayName }
+      : { returned: false, returnedQuantity: 0, returnedAt: '', returnedBy: '' })
     if (!updated) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
+    // 이 자재로 한 작업일보도 같이 반품 처리 (반품 취소면 연결을 모두 푼다).
+    const linkedDates = Array.isArray(body.returnedWorkLogIds) || !returned
+      ? await linkReturnedWorkLogs(body.id, returned ? body.returnedWorkLogIds.map(String) : [])
+      : []
     await appendAuditLog({
       action: 'UPDATE',
       target: 'inventory',
-      detail: [`${updated.company} · ${updated.product}`, `${updated.floor}층 · ${updated.quantity}${updated.quantityUnit} ${returned ? '반품 처리' : '반품 취소'}`].join('\n'),
+      detail: [
+        `${updated.company} · ${updated.product}`,
+        `${updated.floor}층 · 입고 ${updated.quantity}${updated.quantityUnit} ${returned ? `중 ${returnedQuantity}${updated.quantityUnit} 반품` : '반품 취소'}`,
+        ...(linkedDates.length ? [`같이 반품한 작업일보: ${linkedDates.join(', ')}`] : []),
+      ].join('\n'),
       userId: requestUser.id,
       userName: requestUser.displayName,
     })
@@ -188,7 +226,8 @@ export async function PATCH(req: NextRequest) {
   if (!updated) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
 
   const changes = previous ? inventoryChanges(previous, updated) : [`수량 ${updated.quantity}${updated.quantityUnit}`]
-  await appendAuditLog({
+  // 바뀐 게 없으면 (예: 반품 수량만 바꿔 저장) 기록을 남기지 않는다. 반품은 따로 기록된다.
+  if (changes.length) await appendAuditLog({
     action: 'UPDATE',
     target: 'inventory',
     detail: [`${updated.company} · ${updated.product}`, ...changes].join('\n'),

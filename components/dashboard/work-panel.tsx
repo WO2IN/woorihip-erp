@@ -46,13 +46,15 @@ const kg = (value: number) => `${value.toLocaleString('ko-KR', { maximumFraction
  * 현장 작업: 이 바코드(입고)의 이력카드(롤) 목록. 롤마다 작업 시작 → 작업 완료를 누르고,
  * 완료한 롤 무게만큼 게이지가 찬다. 모든 롤이 완료되면 서버가 바코드를 출하대기로 넘긴다.
  */
-export function WorkPanel({ barcode, status, inboundQuantity, onChanged }: {
+export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedded = false }: {
   barcode: string
   status: BarcodeStatus
   /** 입고 수량 (예: '300 Kg'). 게이지 100% 기준 */
   inboundQuantity: string
   /** 상태가 바뀐 뒤 제품 이력을 다시 불러온다 */
   onChanged: () => void
+  /** 작업 창(모달) 안에 넣을 때: 바깥 테두리와 제목을 뺀다. */
+  embedded?: boolean
 }) {
   const { user } = useAuth()
   const canWrite = user?.role === 'editor' || user?.role === 'admin'
@@ -60,7 +62,7 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged }: {
   const [busyId, setBusyId] = useState('')
 
   const load = useCallback(async () => {
-    const response = await fetch('/api/lot-cards', { cache: 'no-store' })
+    const response = await fetch(`/api/lot-cards?barcode=${encodeURIComponent(barcode)}`, { cache: 'no-store' })
     const body = await response.json().catch(() => null)
     const rows = Array.isArray(body?.data) ? (body.data as WorkCard[]) : []
     const key = barcode.toUpperCase()
@@ -116,100 +118,122 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged }: {
   const allDone = list.length > 0 && doneCount === list.length
   const missingWeight = list.some((card) => !kgOf(card.rollWeight))
 
-  return (
-    <section className="min-w-0 rounded-2xl border bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-base font-extrabold text-slate-900 dark:text-white">현장 작업</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">작업할 롤의 이력카드에서 작업 시작 → 작업 완료를 누릅니다.</p>
-        </div>
-        {allDone && (
-          <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800 dark:bg-violet-500/25 dark:text-violet-200">
-            모든 롤 작업 완료 · {status === 'shipped' ? '출하완료' : '출하대기'}
-          </span>
-        )}
-      </div>
+  const workingCount = list.filter((card) => card.workStatus === 'working').length
+  const stats = [
+    { label: '완료', value: doneCount, tone: 'text-emerald-600 dark:text-emerald-400', dot: 'bg-emerald-500' },
+    { label: '작업중', value: workingCount, tone: 'text-amber-600 dark:text-amber-400', dot: 'bg-amber-400' },
+    { label: '남은 롤', value: list.length - doneCount - workingCount, tone: 'text-slate-700 dark:text-slate-200', dot: 'bg-slate-300 dark:bg-slate-600' },
+  ]
 
-      {/* 게이지: 완료한 롤 무게(초록) + 작업 중인 롤 무게(노랑) / 입고 무게 */}
-      <div className="mt-3">
-        <div className="flex items-baseline justify-between gap-2 text-sm">
-          <span className="font-bold tabular-nums text-slate-900 dark:text-white">
-            {total > 0 ? `${kg(doneKg)} / ${kg(total)}` : `${doneCount} / ${list.length} 롤`}
-          </span>
-          <span className="text-xs font-semibold tabular-nums text-muted-foreground">
-            완료 {doneCount} / {list.length} 롤 · {Math.round(percent)}%
-          </span>
+  return (
+    <section className={cn('min-w-0', !embedded && 'rounded-2xl border bg-card p-4')}>
+      {!embedded && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">현장 작업</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">작업할 롤의 이력카드에서 작업 시작 → 작업 완료를 누릅니다.</p>
+          </div>
         </div>
-        <div className="mt-1.5 flex h-5 overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
+      )}
+
+      {/* 요약: 완료 · 작업중 · 남은 롤 + 무게 게이지 */}
+      <div className="rounded-2xl border bg-gradient-to-br from-slate-50 to-white p-4 dark:from-white/[0.04] dark:to-transparent">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold text-muted-foreground">진행률</p>
+            <p className="mt-0.5 text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
+              {Math.round(percent)}<span className="ml-0.5 text-lg font-bold text-muted-foreground">%</span>
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {stats.map((item) => (
+              <div key={item.label} className="min-w-[4.5rem] rounded-xl border bg-white px-3 py-2 text-center dark:bg-white/5">
+                <p className="flex items-center justify-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                  <span className={cn('h-1.5 w-1.5 rounded-full', item.dot)} />{item.label}
+                </p>
+                <p className={cn('text-xl font-extrabold tabular-nums', item.tone)}>{item.value}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+        {/* 게이지: 완료한 롤 무게(초록) + 작업 중인 롤 무게(주황 줄무늬) / 입고 무게 */}
+        <div className="mt-3 flex h-3.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
           <div className="h-full bg-emerald-500 transition-all duration-500" style={{ width: `${percent}%` }} />
-          <div className="h-full bg-amber-300 bg-[repeating-linear-gradient(45deg,transparent_0_6px,rgba(255,255,255,0.45)_6px_12px)] transition-all duration-500" style={{ width: `${workingPercent}%` }} />
+          <div className="h-full bg-amber-400 bg-[repeating-linear-gradient(45deg,transparent_0_6px,rgba(255,255,255,0.4)_6px_12px)] transition-all duration-500" style={{ width: `${workingPercent}%` }} />
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+            {total > 0 ? <><span className="font-extrabold text-slate-900 dark:text-white">{kg(doneKg)}</span> / {kg(total)}</> : `${doneCount} / ${list.length} 롤`}
+          </span>
+          {allDone ? (
+            <span className="rounded-full bg-violet-600 px-2.5 py-0.5 font-bold text-white">모든 롤 작업 완료 · {status === 'shipped' ? '출하완료' : '출하대기'}</span>
+          ) : (
+            <span className="text-muted-foreground">완료 {doneCount} / {list.length} 롤</span>
+          )}
         </div>
         {missingWeight && list.length > 0 && (
-          <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">롤 무게가 비어 있는 이력카드가 있어 게이지가 정확하지 않을 수 있습니다. (이력카드의 '해당 롤 무게')</p>
+          <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+            롤 무게가 비어 있는 이력카드가 있어 게이지가 정확하지 않을 수 있습니다. (이력카드의 &apos;해당 롤 무게&apos;)
+          </p>
         )}
       </div>
 
       {/* 롤 목록 */}
-      <div className="mt-3 space-y-2">
+      <div className="mt-4 space-y-2">
         {cards === null ? (
-          <p className="rounded-xl border border-dashed px-3 py-3 text-sm text-muted-foreground">이력카드를 불러오는 중…</p>
+          <p className="rounded-xl border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">이력카드를 불러오는 중…</p>
         ) : list.length === 0 ? (
-          <p className="rounded-xl border border-dashed px-3 py-3 text-sm text-muted-foreground">아직 이력카드가 없습니다. 수입검사 성적서에서 이력카드를 만들면 여기에 롤 목록이 나옵니다.</p>
+          <p className="rounded-xl border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">아직 이력카드가 없습니다. 수입검사 성적서에서 이력카드를 만들면 여기에 롤 목록이 나옵니다.</p>
         ) : (
           list.map((card, index) => {
             const state = card.workStatus
             const busy = busyId === card.id
+            const tone = state === 'done'
+              ? { bar: 'bg-emerald-500', num: 'bg-emerald-500 text-white', row: 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-500/30 dark:bg-emerald-950/20', text: 'text-emerald-700 dark:text-emerald-300', label: '완료' }
+              : state === 'working'
+                ? { bar: 'bg-amber-400', num: 'bg-amber-400 text-white', row: 'border-amber-300 bg-amber-50/70 shadow-sm dark:border-amber-500/40 dark:bg-amber-950/25', text: 'text-amber-700 dark:text-amber-300', label: '작업중' }
+                : { bar: 'bg-transparent', num: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300', row: 'border-border bg-card', text: 'text-slate-400', label: '작업 전' }
+            const floor = Number(card.floor ?? 1)
+            const lines = linesOf(floor)
+            const current = card.workLine ?? 0
             return (
-              <div
-                key={card.id}
-                className={cn(
-                  'flex flex-wrap items-center gap-3 rounded-xl border px-3 py-2.5',
-                  state === 'working' && 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-950/30',
-                  state === 'done' && 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-950/20',
-                )}
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-base font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{index + 1}</span>
-                {/* 칸을 나눠 줄마다 같은 자리에 오게: LOT · 고객 LOT · 무게 · 상태 (각 칸 위에 작은 이름) */}
-                <div className="grid min-w-0 flex-1 grid-cols-[8.5rem_9.5rem_4.5rem_minmax(7rem,1fr)] items-center gap-x-5 gap-y-1">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-muted-foreground">LOT No.</p>
-                    <p className="truncate font-mono text-[15px] font-bold tracking-wide text-slate-900 dark:text-white">{card.lotNo || '-'}</p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-muted-foreground">고객 LOT No.</p>
-                    <p className="truncate font-mono text-[15px] font-semibold text-slate-700 dark:text-slate-200">{card.customerLot?.trim() || '-'}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-semibold text-muted-foreground">무게</p>
-                    <p className={cn('text-[15px] font-bold tabular-nums', kgOf(card.rollWeight) ? 'text-slate-900 dark:text-white' : 'text-amber-600')}>{kgOf(card.rollWeight) ? kg(kgOf(card.rollWeight)) : '미입력'}</p>
-                  </div>
-                  {/* 상태: 완료(초록) · 작업중(주황) · 작업 전(회색) + 시각·사람 */}
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-muted-foreground">상태</p>
-                    <p className={cn(
-                      'text-sm font-extrabold',
-                      state === 'done' ? 'text-emerald-700 dark:text-emerald-300' : state === 'working' ? 'text-amber-700 dark:text-amber-300' : 'text-slate-400',
-                    )}>
-                      {state === 'done' ? '● 완료' : state === 'working' ? '● 작업중' : '작업 전'}
-                    </p>
-                    {state && (
-                      <p className="truncate text-xs tabular-nums text-muted-foreground">
-                        {state === 'done'
-                          ? `${timeOf(card.workDoneAt)}${card.workDoneBy ? ` · ${card.workDoneBy}` : ''}`
-                          : `${timeOf(card.workStartedAt)} 시작${card.workStartedBy ? ` · ${card.workStartedBy}` : ''}`}
-                      </p>
-                    )}
+              <div key={card.id} className={cn('relative flex flex-col gap-3 overflow-hidden rounded-xl border py-3 pl-4 pr-3 md:flex-row md:items-center', tone.row)}>
+                <span className={cn('absolute inset-y-0 left-0 w-1', tone.bar)} />
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-extrabold', tone.num)}>
+                    {state === 'done' ? <Check className="h-5 w-5" /> : index + 1}
+                  </span>
+                  {/* 칸을 나눠 줄마다 같은 자리에 오게: LOT · 고객 LOT · 무게 · 상태 */}
+                  <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_4.5rem_minmax(0,1fr)]">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-muted-foreground">LOT No.</p>
+                      <p className="truncate font-mono text-[15px] font-bold tracking-wide text-slate-900 dark:text-white">{card.lotNo || '-'}</p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-muted-foreground">고객 LOT No.</p>
+                      <p className="truncate font-mono text-[15px] font-semibold text-slate-700 dark:text-slate-200">{card.customerLot?.trim() || '-'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-semibold text-muted-foreground">무게</p>
+                      <p className={cn('text-[15px] font-bold tabular-nums', kgOf(card.rollWeight) ? 'text-slate-900 dark:text-white' : 'text-amber-600')}>{kgOf(card.rollWeight) ? kg(kgOf(card.rollWeight)) : '미입력'}</p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-muted-foreground">상태</p>
+                      <p className={cn('text-sm font-extrabold', tone.text)}>{state ? `● ${tone.label}` : tone.label}</p>
+                      {state && (
+                        <p className="truncate text-[11px] tabular-nums text-muted-foreground">
+                          {state === 'done'
+                            ? `${timeOf(card.workDoneAt)}${card.workDoneBy ? ` · ${card.workDoneBy}` : ''}`
+                            : `${timeOf(card.workStartedAt)} 시작${card.workStartedBy ? ` · ${card.workStartedBy}` : ''}`}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
-                {(() => {
-                  const floor = Number(card.floor ?? 1)
-                  const lines = linesOf(floor)
-                  const current = card.workLine ?? 0
-                  if (lines.length === 0) return null
-                  if (!canWrite) return current ? <span className="shrink-0 text-sm font-semibold text-slate-600 dark:text-slate-300">{lineName(floor, current)}</span> : null
-                  return (
+                <div className="flex shrink-0 items-center justify-end gap-2 pl-[3.25rem] md:pl-0">
+                  {lines.length > 0 && (canWrite ? (
                     <Select value={current ? String(current) : 'none'} onValueChange={(value) => void chooseLine(card, !value || value === 'none' ? 0 : Number(value))}>
-                      <SelectTrigger aria-label="라인" className={cn('h-9 w-32 shrink-0 bg-white px-3 dark:bg-background', !current && 'border-dashed')}>
+                      <SelectTrigger aria-label="라인" className={cn('h-10 w-32 shrink-0 bg-white px-3 dark:bg-background', !current && 'border-dashed')}>
                         <span className={cn('truncate font-semibold', !current && 'font-normal text-muted-foreground')}>{current ? lineName(floor, current) : '라인 선택'}</span>
                       </SelectTrigger>
                       <SelectContent className="max-h-72">
@@ -223,30 +247,30 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged }: {
                         </SelectGroup>
                       </SelectContent>
                     </Select>
-                  )
-                })()}
-                {canWrite && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {!state && (
-                      <Button type="button" size="sm" disabled={busy} onClick={() => void act(card, 'start')} className="h-9 bg-amber-500 px-4 text-white hover:bg-amber-600">
-                        <Play className="h-4 w-4" />작업 시작
-                      </Button>
-                    )}
-                    {state === 'working' && (
-                      <>
-                        <Button type="button" size="sm" disabled={busy} onClick={() => void act(card, 'done')} className="h-9 bg-emerald-600 px-4 text-white hover:bg-emerald-700">
-                          <Check className="h-4 w-4" />작업 완료
+                  ) : current ? <span className="shrink-0 text-sm font-semibold text-slate-600 dark:text-slate-300">{lineName(floor, current)}</span> : null)}
+                  {canWrite && (
+                    <div className="flex w-[8.5rem] shrink-0 items-center justify-end gap-1">
+                      {!state && (
+                        <Button type="button" disabled={busy} onClick={() => void act(card, 'start')} className="h-10 w-full bg-amber-500 font-bold text-white shadow-sm hover:bg-amber-600">
+                          <Play className="h-4 w-4" />작업 시작
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void act(card, 'reset')} className="h-9 px-2 text-muted-foreground">취소</Button>
-                      </>
-                    )}
-                    {state === 'done' && status !== 'shipped' && (
-                      <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void act(card, 'reset')} className="h-9 px-2 text-muted-foreground">
-                        <RotateCcw className="h-3.5 w-3.5" />되돌리기
-                      </Button>
-                    )}
-                  </div>
-                )}
+                      )}
+                      {state === 'working' && (
+                        <>
+                          <Button type="button" disabled={busy} onClick={() => void act(card, 'done')} className="h-10 flex-1 bg-emerald-600 font-bold text-white shadow-sm hover:bg-emerald-700">
+                            <Check className="h-4 w-4" />완료
+                          </Button>
+                          <Button type="button" variant="ghost" disabled={busy} onClick={() => void act(card, 'reset')} className="h-10 px-2 text-muted-foreground">취소</Button>
+                        </>
+                      )}
+                      {state === 'done' && status !== 'shipped' && (
+                        <Button type="button" variant="ghost" disabled={busy} onClick={() => void act(card, 'reset')} className="h-10 w-full text-muted-foreground">
+                          <RotateCcw className="h-3.5 w-3.5" />되돌리기
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )
           })

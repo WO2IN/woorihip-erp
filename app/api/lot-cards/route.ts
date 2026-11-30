@@ -21,7 +21,11 @@ export async function GET(req: NextRequest) {
   if (!requestUser) {
     return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
   }
-  const data = await listRecords<LotCardRecord>(COLLECTION)
+  // ?barcode= 를 주면 그 바코드의 이력카드만 보낸다 (현장 작업 칸 등에서 전체 목록을 받지 않도록).
+  const barcode = (req.nextUrl.searchParams.get('barcode') ?? '').trim().toUpperCase()
+  const data = barcode
+    ? await findRecords<LotCardRecord & { barcode?: unknown }>(COLLECTION, (row) => String(row.barcode ?? '').trim().toUpperCase() === barcode)
+    : await listRecords<LotCardRecord>(COLLECTION)
   return NextResponse.json({ data })
 }
 

@@ -33,6 +33,7 @@ interface UserRow {
   has_signature: boolean
   last_seen_at: Date | null
   job_title: string | null
+  duty: string | null
   created_at: Date
 }
 
@@ -45,6 +46,7 @@ function fromRow(row: UserRow): User {
     passwordHash: row.password_hash,
     role: row.role,
     ...(row.job_title?.trim() ? { jobTitle: row.job_title.trim() } : {}),
+    ...(row.duty === 'worker' ? { duty: 'worker' as const } : {}),
     ...(row.floor ? { floor: row.floor as 1 | 2 | 3 } : {}),
     ...(row.status ? { status: row.status } : {}),
     ...(navOrder ? { navOrder } : {}),
@@ -106,10 +108,13 @@ async function usersReady() {
   await ensureSetup('users-job-title', async (client) => {
     await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title text')
   })
+  await ensureSetup('users-duty', async (client) => {
+    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS duty text')
+  })
 }
 
 const USER_COLUMNS =
-  'id, username, display_name, password_hash, role, floor, status, nav_order, (signature IS NOT NULL) AS has_signature, last_seen_at, job_title, created_at'
+  'id, username, display_name, password_hash, role, floor, status, nav_order, (signature IS NOT NULL) AS has_signature, last_seen_at, job_title, duty, created_at'
 
 const lastSeenTouchAt = new Map<string, number>()
 const LAST_SEEN_TOUCH_INTERVAL_MS = 60_000
@@ -181,6 +186,7 @@ export interface UserPatch {
   status?: 'pending' | null
   navOrder?: string[] | null
   jobTitle?: string | null
+  duty?: 'worker' | null
 }
 
 const PATCH_COLUMNS: Record<keyof UserPatch, string> = {
@@ -191,6 +197,7 @@ const PATCH_COLUMNS: Record<keyof UserPatch, string> = {
   status: 'status',
   navOrder: 'nav_order',
   jobTitle: 'job_title',
+  duty: 'duty',
 }
 
 export async function updateUser(id: string, patch: UserPatch): Promise<User | null> {
@@ -250,6 +257,7 @@ export function toPublicUser(user: User) {
     navOrder: user.navOrder ?? null,
     hasSignature: Boolean(user.hasSignature),
     ...(user.jobTitle ? { jobTitle: user.jobTitle } : {}),
+    ...(user.duty ? { duty: user.duty } : {}),
   }
 }
 
@@ -364,6 +372,11 @@ export function hasPermission(userRole: UserRole, required: UserRole): boolean {
   return ROLE_LEVEL[userRole] >= ROLE_LEVEL[required]
 }
 
+/** 작업자(현장 담당)는 입고·바코드를 고치거나 지울 수 없다. 작업 시작·완료는 된다. */
+export function isWorkerUser(user: { duty?: 'worker' } | null | undefined) {
+  return user?.duty === 'worker'
+}
+
 export function canEdit(role: UserRole): boolean {
   return hasPermission(role, 'editor')
 }
@@ -386,6 +399,7 @@ export async function getUserFromHeaders(headers: Headers): Promise<{
   role: UserRole
   floor?: 1 | 2 | 3
   jobTitle?: string
+  duty?: 'worker'
 } | null> {
   const user = await verifySessionToken(readCookie(headers.get('cookie'), SESSION_COOKIE))
   if (!user) return null
@@ -397,5 +411,6 @@ export async function getUserFromHeaders(headers: Headers): Promise<{
     role: user.role,
     floor: user.floor,
     ...(user.jobTitle ? { jobTitle: user.jobTitle } : {}),
+    ...(user.duty ? { duty: user.duty } : {}),
   }
 }

@@ -14,7 +14,7 @@ export async function PATCH(
 
   const { id } = await params
   const body = await req.json()
-  const { displayName, role, password, floor, jobTitle, approve } = body
+  const { displayName, role, password, floor, jobTitle, duty, approve } = body
 
   const targetUser = await findUserById(id)
   if (!targetUser) {
@@ -60,6 +60,13 @@ export async function PATCH(
       patch.jobTitle = next || null
     }
   }
+  if (duty !== undefined) {
+    const next = duty === 'worker' ? 'worker' : null
+    if (next !== (targetUser.duty ?? null)) {
+      changes.push(`담당 ${targetUser.duty === 'worker' ? '작업자' : '검사원'} -> ${next ? '작업자' : '검사원'}`)
+      patch.duty = next
+    }
+  }
   if (approve === true && targetUser.status === 'pending') {
     patch.status = null
     changes.push('가입 승인')
@@ -87,6 +94,7 @@ export async function PATCH(
       status: updated.status,
       hasSignature: Boolean(updated.hasSignature),
       jobTitle: updated.jobTitle ?? null,
+      duty: updated.duty ?? null,
       createdAt: updated.createdAt,
     },
   })

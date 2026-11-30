@@ -19,7 +19,7 @@ import {
   Trash2,
   TriangleAlert,
   X,
-  Undo2,
+  ArrowDownUp,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { canOperateFloor, homeFloor } from '@/lib/access'
@@ -72,11 +72,19 @@ import {
 import { cn } from '@/lib/utils'
 import { confirmModal } from '@/components/shared/confirm-modal'
 
-type TabKey = 'flow' | 'stock' | 'in' | 'out' | 'work'
+type TabKey = 'flow' | 'stock' | 'moves' | 'work'
+/** 입/출고 내역 탭 안의 구분 */
+type MoveKind = 'all' | 'in' | 'out'
+
+/** 진행현황 단계 이름 (엑셀) */
+const FLOW_STAGE_LABEL: Record<FlowLot['stage'], string> = { waiting: '입고 대기', working: '작업 중', ready: '출고 대기', done: '출고 완료' }
 
 const STOCK_TAB_ACCENT =
   'bg-slate-800 text-white shadow-sm hover:bg-slate-700 hover:text-white dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white dark:hover:text-slate-900'
-const isTabKey = (v: string | null): v is TabKey => v === 'flow' || v === 'stock' || v === 'in' || v === 'out' || v === 'work'
+const isTabKey = (v: string | null): v is TabKey => v === 'flow' || v === 'stock' || v === 'moves' || v === 'work'
+/** 주소의 tab 값 읽기. 예전 주소 ?tab=in / ?tab=out 은 입/출고 내역의 입고·출고 보기로 연다. */
+const tabFromParam = (v: string | null): { tab: TabKey; kind?: MoveKind } | null =>
+  v === 'in' || v === 'out' ? { tab: 'moves', kind: v } : isTabKey(v) ? { tab: v } : null
 const UNITS = ['EA', 'Kg', 'R']
 
 type InventoryForm = {
@@ -91,6 +99,12 @@ type InventoryForm = {
   lotStart: string
   defectQuantity: string
   sampleQuantity: string
+  /** 반품 수량 (수정 창에서만). 저장할 때 바뀌었으면 반품 수량도 함께 보낸다. 빈칸·0 = 반품 없음 */
+  returnedQuantity?: string
+  wasReturnedQuantity?: string
+  /** 이 자재로 작업해서 같이 반품한 작업일보 id */
+  returnedWorkLogIds?: string[]
+  wasReturnedWorkLogIds?: string[]
 }
 
 const emptyForm = (): InventoryForm => ({
@@ -127,9 +141,13 @@ export function ShipmentView() {
   const [refreshing, setRefreshing] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const tabParam = searchParams.get('tab')
-  const [tab, setTabState] = useState<TabKey>(isTabKey(tabParam) ? tabParam : 'flow')
+  const [tab, setTabState] = useState<TabKey>(tabFromParam(tabParam)?.tab ?? 'flow')
+  const [moveKind, setMoveKind] = useState<MoveKind>(tabFromParam(tabParam)?.kind ?? 'all')
   useEffect(() => {
-    if (isTabKey(tabParam)) setTabState(tabParam)
+    const parsed = tabFromParam(tabParam)
+    if (!parsed) return
+    setTabState(parsed.tab)
+    if (parsed.kind) setMoveKind(parsed.kind)
   }, [tabParam])
   // 입고 등록 창을 여는 신호. 누를 때마다 1씩 올린다.
   const [inboundFormSignal, setInboundFormSignal] = useState(0)
@@ -375,6 +393,7 @@ export function ShipmentView() {
   const workRows = useMemo(() => {
     const start = startDate.replace(/-/g, '')
     const end = endDate.replace(/-/g, '')
+    const q = query.trim().toLocaleLowerCase('ko-KR')
     return workLogs.filter((item) => {
       if (activeFloor !== 'all' && String(item.floor ?? 3) !== activeFloor) return false
       if (activeCompany !== 'all' && item.company !== activeCompany) return false
@@ -382,9 +401,10 @@ export function ShipmentView() {
       const date = item.workDate.replace(/-/g, '')
       if (start && date < start) return false
       if (end && date > end) return false
-      return true
+      if (!q) return true
+      return [item.company, item.product, String(item.floor ?? ''), item.unit].join(' ').toLocaleLowerCase('ko-KR').includes(q)
     })
-  }, [activeCompany, activeFloor, activeProduct, endDate, startDate, workLogs])
+  }, [activeCompany, activeFloor, activeProduct, endDate, query, startDate, workLogs])
   const workCatalog = useMemo(() => {
     const seen = new Set<string>()
     const catalog: { company: string; product: string }[] = []
@@ -414,38 +434,18 @@ export function ShipmentView() {
     [endDate, filteredMovements, startDate],
   )
 
+  // 입/출고 내역: 고른 구분(전체·입고·출고)의 목록. 전체는 날짜 최신순으로 섞는다.
+  const movesRows = useMemo(
+    () => (moveKind === 'in' ? inbound : moveKind === 'out' ? outbound : [...inbound, ...outbound].sort((a, b) => b.issueDate.localeCompare(a.issueDate))),
+    [inbound, moveKind, outbound],
+  )
+
   const units = uniqueUnits(groups)
   const workUnit = units.length === 1 ? units[0] : 'EA'
   const floor3 = activeFloor === '3'
   const unitOrder = [...units].sort((a, b) => unitRank(a) - unitRank(b) || a.localeCompare(b))
-  const monthPrefix = `${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}`
-  const inMonth = (issueDate: string) => issueDate.replace(/\D/g, '').startsWith(monthPrefix)
-  const sumByUnit = (pick: (row: StockGroup) => number) => unitOrder.map((unit) => ({
-    unit,
-    value: groups.filter((row) => row.unit === unit).reduce((sum, row) => sum + pick(row), 0),
-  }))
-  const movementByUnit = (kind: '입고' | '출고', monthOnly: boolean) => unitOrder.map((unit) => ({
-    unit,
-    value: filteredMovements
-      .filter((item) => item.kind === kind && (item.unit || 'EA') === unit && (!monthOnly || inMonth(item.issueDate)))
-      .reduce((sum, item) => sum + item.quantity, 0),
-  }))
-  const periodFiltered = Boolean(startDate || endDate)
-  const cardIncoming = periodFiltered ? sumByUnit((row) => row.incoming) : movementByUnit('입고', true)
-  const cardOutgoing = periodFiltered ? sumByUnit((row) => row.outgoing) : movementByUnit('출고', true)
-  const stockLines = sumByUnit((row) => row.stock)
-  const openingLines = sumByUnit((row) => row.opening)
   const negativeCount = groups.filter((row) => (floor3 ? row.finalStock : row.stock) < 0).length
   const activeUnit = unitOrder.includes(unitView) ? unitView : (unitOrder[0] || '')
-  const forUnit = (lines: { unit: string; value: number }[]) => {
-    const line = lines.find((item) => item.unit === activeUnit)
-    return line ? [line] : []
-  }
-  const openingLine = openingLines.find((line) => line.unit === activeUnit)
-  const stockHint = periodFiltered && openingLine
-    ? `기초 ${openingLine.value.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} ${openingLine.unit} 포함`
-    : '현재 보유 중인 재고 수량'
-  const negativeForUnit = groups.filter((row) => row.unit === activeUnit && (floor3 ? row.finalStock : row.stock) < 0).length
 
   const selectedMovements = useMemo(() => {
     if (!selectedGroup) return []
@@ -503,6 +503,10 @@ export function ShipmentView() {
       toast.error('업체명, 품목, 수량은 필수입니다.')
       return
     }
+    if (Number(form.returnedQuantity || 0) > Number(form.quantity)) {
+      toast.error('반품 수량은 입고 수량보다 많을 수 없습니다.')
+      return
+    }
     setSaving(true)
     try {
       const payload = {
@@ -523,7 +527,20 @@ export function ShipmentView() {
       })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(result.error || '입고 저장에 실패했습니다.')
-      toast.success(form.id ? '입고 내역을 수정했습니다.' : '입고 내역을 등록했습니다.')
+      // 반품 체크를 바꿨으면 반품 처리·취소도 저장한다 (재고 계산에서 빠지거나 다시 들어간다).
+      const returnedQuantity = Number(form.returnedQuantity || 0)
+      const returnedWorkLogIds = returnedQuantity > 0 ? form.returnedWorkLogIds ?? [] : []
+      const logsChanged = [...returnedWorkLogIds].sort().join() !== [...(form.wasReturnedWorkLogIds ?? [])].sort().join()
+      if (form.id && (returnedQuantity !== Number(form.wasReturnedQuantity || 0) || logsChanged)) {
+        const returnResponse = await fetch('/api/inventory', {
+          method: 'PATCH',
+          headers: getJsonAuthHeaders(),
+          body: JSON.stringify({ id: form.id, returnedQuantity, returnedWorkLogIds }),
+        })
+        const returnResult = await returnResponse.json().catch(() => ({}))
+        if (!returnResponse.ok) throw new Error(returnResult.error || '반품 처리에 실패했습니다.')
+      }
+      toast.success(form.id ? (returnedQuantity !== Number(form.wasReturnedQuantity || 0) && returnedQuantity > 0 ? `반품 ${returnedQuantity.toLocaleString('ko-KR')} ${form.quantityUnit}을(를) 재고에서 뺐습니다.` : '입고 내역을 수정했습니다.') : '입고 내역을 등록했습니다.')
       setFormOpen(false)
       setForm(emptyForm())
       await load(true)
@@ -552,6 +569,7 @@ export function ShipmentView() {
       setQuantityEditValue(String(row.quantity))
       return
     }
+    const linkedLogIds = workLogs.filter((log) => log.returnedInventoryId === row.id).map((log) => log.id)
     setForm({
       id: row.id,
       issueDate: row.issueDate.length === 8
@@ -561,33 +579,36 @@ export function ShipmentView() {
       product: row.product,
       floor: row.floor || '1',
       line: row.line ? String(row.line) : '',
-      quantity: String(row.quantity),
+      quantity: String(row.grossQuantity ?? row.quantity),
       quantityUnit: row.unit || 'EA',
       lotStart: row.lot === '-' ? '' : row.lot,
       defectQuantity: row.defect ? String(row.defect) : '',
       sampleQuantity: row.sample ? String(row.sample) : '',
+      returnedQuantity: row.returnedQuantity ? String(row.returnedQuantity) : '',
+      wasReturnedQuantity: row.returnedQuantity ? String(row.returnedQuantity) : '',
+      returnedWorkLogIds: linkedLogIds,
+      wasReturnedWorkLogIds: linkedLogIds,
     })
     setFormOpen(true)
   }
 
-  const toggleReturn = async (row: StockMovement) => {
-    const returning = !row.returned
-    const ok = await confirmModal(returning
-      ? { title: '이 입고를 반품 처리할까요?', description: `${row.company} · ${row.product} · ${formatQuantity(row.quantity, row.unit)} — 입고내역에는 남고 재고 수량에서 빠집니다.`, confirmLabel: '반품', destructive: true }
-      : { title: '반품을 취소할까요?', description: `${row.company} · ${row.product} · ${formatQuantity(row.quantity, row.unit)} — 다시 재고 수량에 들어갑니다.`, confirmLabel: '반품 취소' })
+  /** 출고 삭제 = 그 출고를 만든 성적서 문서 삭제. 문서탐색기에서도 사라지므로 한 번 더 묻는다. */
+  const deleteOutbound = async (row: StockMovement) => {
+    const ok = await confirmModal({
+      title: '이 출고를 삭제할까요?',
+      description: `${row.company} · ${row.product} · ${formatQuantity(row.quantity, row.unit)}\n\n출고는 성적서로 잡혀 있어서, 삭제하면 연결된 성적서 문서도 함께 삭제됩니다. 문서탐색기에서도 사라지고 되돌릴 수 없습니다.`,
+      confirmLabel: '성적서까지 삭제',
+      destructive: true,
+    })
     if (!ok) return
     try {
-      const response = await fetch('/api/inventory', {
-        method: 'PATCH',
-        headers: getJsonAuthHeaders(),
-        body: JSON.stringify({ id: row.id, returned: returning }),
-      })
+      const response = await fetch(`/api/documents/${encodeURIComponent(row.id)}`, { method: 'DELETE', headers: getJsonAuthHeaders() })
       const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || '반품 처리에 실패했습니다.')
-      toast.success(returning ? '반품 처리했습니다. 재고에서 뺐습니다.' : '반품을 취소했습니다.')
+      if (!response.ok) throw new Error(result.error || '출고 삭제에 실패했습니다.')
+      toast.success('출고와 성적서를 삭제했습니다.')
       await load(true)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '반품 처리에 실패했습니다.')
+      toast.error(error instanceof Error ? error.message : '출고 삭제에 실패했습니다.')
     }
   }
 
@@ -714,6 +735,17 @@ export function ShipmentView() {
     }
   }
 
+  const ledgerRow = (row: StockMovement) => ({
+    issueDate: displayDate(row.issueDate),
+    kind: row.returned ? '입고(반품)' : row.returnedQuantity ? `입고(반품 ${row.returnedQuantity})` : row.kind,
+    company: row.company,
+    product: row.product,
+    floor: row.floor ? `${row.floor}층` : '-',
+    lot: row.lot || '-',
+    quantity: row.quantity,
+    unit: row.unit,
+  })
+
   const downloadExcel = async () => {
     setDownloading(true)
     try {
@@ -736,18 +768,39 @@ export function ShipmentView() {
           defectRate: formatDefectRate(row.defect, row.incoming) || '-',
           lastDate: displayDate(row.lastDate),
         })),
+        // 화면의 각 탭과 같은 목록 (지금 걸어 둔 업체·품목·층·기간 필터가 그대로 적용된다)
+        flow: lotFlow.lots
+          .filter((lot) => lot.stage !== 'done')
+          .map((lot) => ({
+            issueDate: displayDate(lot.inbound.issueDate),
+            company: lot.inbound.company,
+            product: lot.inbound.product,
+            floor: lot.inbound.floor ? `${lot.inbound.floor}층` : '-',
+            lot: lot.inbound.lot || '-',
+            quantity: lot.inbound.quantity,
+            shipped: lot.shipped,
+            remaining: lot.remaining,
+            unit: lot.inbound.unit,
+            stage: FLOW_STAGE_LABEL[lot.stage],
+            lastShipDate: lot.lastShipDate ? displayDate(lot.lastShipDate) : '-',
+          })),
+        inbound: inbound.map(ledgerRow),
+        outbound: outbound.map(ledgerRow),
+        work: workRows.map((log) => ({
+          workDate: displayDate(log.workDate),
+          company: log.company,
+          product: log.product,
+          floor: `${log.floor ?? 3}층`,
+          workQuantity: log.workQuantity,
+          defectQuantity: log.defectQuantity,
+          sampleQuantity: log.sampleQuantity,
+          totalQuantity: log.totalQuantity,
+          unit: log.unit,
+          createdBy: log.createdBy ?? '',
+        })),
         ledger: [...inbound, ...outbound]
           .sort((a, b) => a.issueDate.localeCompare(b.issueDate))
-          .map((row) => ({
-            issueDate: displayDate(row.issueDate),
-            kind: row.kind,
-            company: row.company,
-            product: row.product,
-            floor: row.floor ? `${row.floor}층` : '-',
-            lot: row.lot || '-',
-            quantity: row.quantity,
-            unit: row.unit,
-          })),
+          .map(ledgerRow),
       })
       const blob = new Blob([buffer], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -791,8 +844,7 @@ export function ShipmentView() {
               [
                 ['flow', '진행현황', inProgressLots],
                 ['stock', '재고현황', groups.length],
-                ['in', '입고내역', inbound.length],
-                ['out', '출고내역', outbound.length],
+                ['moves', '입/출고 내역', inbound.length + outbound.length],
                 ['work', '작업일보', workRows.length],
               ] as const
             ).map(([key, label, count]) => (
@@ -929,11 +981,8 @@ export function ShipmentView() {
               {groups.length.toLocaleString('ko-KR')}종
             </span>
           )}
-          {tab === 'in' && (
-            <span className="hidden text-sm text-muted-foreground tabular-nums lg:inline">{inbound.length.toLocaleString('ko-KR')}건</span>
-          )}
-          {tab === 'out' && (
-            <span className="hidden text-sm text-muted-foreground tabular-nums lg:inline">{outbound.length.toLocaleString('ko-KR')}건</span>
+          {tab === 'moves' && (
+            <span className="hidden text-sm text-muted-foreground tabular-nums lg:inline">{movesRows.length.toLocaleString('ko-KR')}건</span>
           )}
         </div>
 
@@ -982,15 +1031,6 @@ export function ShipmentView() {
       </section>
       )}
 
-      {tab !== 'flow' && (
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StockKpi label="입고" lines={forUnit(cardIncoming)} hint={periodFiltered ? '선택한 기간 입고 수량' : '이번 달 총 입고 수량'} />
-          <StockKpi label="출고" lines={forUnit(cardOutgoing)} hint={periodFiltered ? '선택한 기간 출고 수량' : '이번 달 총 출고 수량'} />
-          <StockKpi label="현재 재고" lines={forUnit(stockLines)} hint={stockHint} />
-          <StockKpi label="재고 마이너스" lines={[{ unit: '종', value: negativeForUnit }]} hint="입고 미등록·과출고 등" warn />
-        </section>
-      )}
-
       {/* 입고 등록 창이 어느 탭에서든 열리도록 진행현황은 늘 띄워 두고, 다른 탭에서는 숨긴다. */}
       <div hidden={tab !== 'flow'}>
         <InboundRegisterView embedded openFormSignal={inboundFormSignal} onChanged={() => void load(true)} />
@@ -1008,30 +1048,50 @@ export function ShipmentView() {
           }}
         />
       )}
-      {tab === 'in' && (
-        <MovementTable
-          loading={loading}
-          rows={inbound}
-          empty="등록된 입고 내역이 없습니다."
-          canManage={editable}
-          editFloor={editFloor}
-          onEdit={openEdit}
-          onDelete={deleteInventory}
-          onReturn={toggleReturn}
-          onOpenLot={setSelectedLot}
-        />
-      )}
-      {tab === 'out' && (
-        <MovementTable
-          loading={loading}
-          rows={outbound}
-          empty="출고로 잡힌 성적서가 없습니다."
-          note="출고 수량을 수정하면 연결된 성적서 수량도 함께 바뀝니다."
-          canManage={editable}
-          editFloor={editFloor}
-          onEdit={openEdit}
-          onOpenLot={setSelectedLot}
-        />
+      {tab === 'moves' && (
+        <div className="space-y-3">
+          {/* 전체 · 입고 · 출고 나눠 보기: 입고는 하늘색, 출고는 주황색 (구분 뱃지와 같은 색) */}
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="입/출고 구분">
+            {([
+              ['all', '전체', inbound.length + outbound.length, ArrowDownUp, 'border-slate-800 bg-slate-800 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900', 'text-slate-500'],
+              ['in', '입고', inbound.length, ArrowDown, 'border-sky-600 bg-sky-600 text-white', 'text-sky-600 dark:text-sky-300'],
+              ['out', '출고', outbound.length, ArrowUp, 'border-orange-500 bg-orange-500 text-white', 'text-orange-600 dark:text-orange-300'],
+            ] as const).map(([key, label, count, Icon, active, tone]) => {
+              const selected = moveKind === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setMoveKind(key)}
+                  className={cn(
+                    'inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-bold shadow-sm transition-colors',
+                    selected ? active : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-card dark:text-slate-200 dark:hover:bg-white/5',
+                  )}
+                >
+                  <Icon className={cn('h-4 w-4', !selected && tone)} />
+                  {label}
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs tabular-nums', selected ? 'bg-white/20' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300')}>
+                    {count.toLocaleString('ko-KR')}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <MovementTable
+            loading={loading}
+            rows={movesRows}
+            empty={moveKind === 'out' ? '출고로 잡힌 성적서가 없습니다.' : moveKind === 'in' ? '등록된 입고 내역이 없습니다.' : '입/출고 내역이 없습니다.'}
+            note={moveKind === 'in' ? undefined : '출고 수량을 수정하면 연결된 성적서 수량도 함께 바뀝니다.'}
+            canManage={editable && user?.duty !== 'worker'}
+            editFloor={editFloor}
+            onEdit={openEdit}
+            onDelete={deleteInventory}
+            onDeleteOutbound={deleteOutbound}
+            onOpenLot={setSelectedLot}
+          />
+        </div>
       )}
       {tab === 'work' && (
         <Floor3WorkLogPanel
@@ -1144,6 +1204,34 @@ export function ShipmentView() {
                 </Select>
               </div>
             </Field>
+            {form.id && (() => {
+              const returnedQty = Number(form.returnedQuantity || 0)
+              const total = Number(form.quantity || 0)
+              const over = returnedQty > total
+              return (
+                <div className={cn('space-y-2 rounded-lg border px-3 py-2.5', returnedQty > 0 ? 'border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-950/30' : '')}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={cn('text-sm font-semibold', returnedQty > 0 && 'text-rose-700 dark:text-rose-300')}>반품 수량</span>
+                    <div className="flex gap-1">
+                      <Button type="button" size="sm" className="h-7 rounded-full border-0 bg-rose-600 px-3 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600" onClick={() => setForm({ ...form, returnedQuantity: form.quantity })}>전량 반품</Button>
+                      {returnedQty > 0 && <Button type="button" size="sm" variant="outline" className="h-7 rounded-full border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-500/40 dark:bg-transparent dark:text-rose-300 dark:hover:bg-rose-500/10" onClick={() => setForm({ ...form, returnedQuantity: '' })}>반품 취소</Button>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input type="number" min="0" step="any" value={form.returnedQuantity ?? ''} onChange={(event) => setForm({ ...form, returnedQuantity: event.target.value })} placeholder="0" className="h-10" />
+                    <span className="shrink-0 text-sm font-medium text-muted-foreground">{form.quantityUnit}</span>
+                  </div>
+                  <p className={cn('text-xs', over ? 'font-semibold text-rose-600' : 'text-muted-foreground')}>
+                    {over
+                      ? '반품 수량이 입고 수량보다 많습니다.'
+                      : returnedQty > 0
+                        ? `입고 ${total.toLocaleString('ko-KR')} 중 ${returnedQty.toLocaleString('ko-KR')} 반품 → 재고에는 ${(total - returnedQty).toLocaleString('ko-KR')} ${form.quantityUnit}만 잡힙니다.`
+                        : '반품한 수량을 적으면 그만큼 재고에서 빠집니다. 입고내역에는 남습니다.'}
+                  </p>
+                  {returnedQty > 0 && <ReturnedWorkLogPicker form={form} workLogs={workLogs} onChange={(ids) => setForm({ ...form, returnedWorkLogIds: ids })} />}
+                </div>
+              )
+            })()}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)} disabled={saving}>취소</Button>
               <Button type="submit" disabled={saving}>{saving ? '저장 중…' : '저장'}</Button>
@@ -1547,11 +1635,64 @@ function quantityTone(kind: '입고' | '출고') {
     : 'font-semibold text-[oklch(0.46_0.14_55)] dark:text-[oklch(0.82_0.12_55)]'
 }
 
+/**
+ * 반품한 자재로 이미 작업한 작업일보를 골라 같이 반품 처리한다.
+ * 자재별 작업 기록이 아직 없어서 자동으로 고르지 않고, 같은 업체·품목·층 작업일보 목록에서 직접 고른다.
+ * (다른 입고에 이미 이어진 작업일보는 목록에서 뺀다.)
+ */
+function ReturnedWorkLogPicker({ form, workLogs, onChange }: { form: InventoryForm; workLogs: Floor3WorkLog[]; onChange: (ids: string[]) => void }) {
+  const chosenIds = form.returnedWorkLogIds ?? []
+  const options = workLogs
+    .filter((log) =>
+      log.company === form.company && log.product === form.product && String(log.floor ?? 3) === form.floor &&
+      (!log.returnedInventoryId || log.returnedInventoryId === form.id),
+    )
+    .sort((a, b) => b.workDate.localeCompare(a.workDate))
+  const chosen = options.filter((log) => chosenIds.includes(log.id))
+  const rest = options.filter((log) => !chosenIds.includes(log.id))
+  const summary = (log: Floor3WorkLog) =>
+    `작업 ${log.workQuantity.toLocaleString('ko-KR')} · 불량 ${log.defectQuantity.toLocaleString('ko-KR')} · 시료 ${log.sampleQuantity.toLocaleString('ko-KR')}`
+  return (
+    <div className="space-y-1.5 border-t border-rose-200 pt-2 dark:border-rose-500/30">
+      <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">이 자재로 작업한 작업일보도 같이 반품</p>
+      {chosen.map((log) => (
+        <div key={log.id} className="flex items-center gap-2 rounded-md border border-rose-300 bg-white px-2.5 py-1.5 text-xs dark:bg-transparent">
+          <span className="font-semibold tabular-nums">{displayDate(log.workDate)}</span>
+          <span className="tabular-nums text-muted-foreground">{summary(log)}</span>
+          <button type="button" aria-label="빼기" className="ml-auto rounded-full p-0.5 text-rose-500 hover:bg-rose-100 hover:text-rose-700" onClick={() => onChange(chosenIds.filter((id) => id !== log.id))}>
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ))}
+      {rest.length > 0 ? (
+        <Select value="" onValueChange={(value) => value && onChange([...chosenIds, String(value)])}>
+          <SelectTrigger aria-label="작업일보 고르기" className="h-9 w-full bg-white px-3 text-xs dark:bg-transparent">
+            <span className="text-muted-foreground">작업일보 고르기 ({rest.length}건)</span>
+          </SelectTrigger>
+          <SelectContent className="max-h-72">
+            <SelectGroup>
+              {rest.map((log) => (
+                <SelectItem key={log.id} value={log.id} className="py-2 text-xs">
+                  <span className="font-semibold tabular-nums">{displayDate(log.workDate)}</span>
+                  <span className="ml-2 tabular-nums text-muted-foreground">{summary(log)}</span>
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      ) : chosen.length === 0 ? (
+        <p className="text-xs text-muted-foreground">고를 수 있는 작업일보가 없습니다.</p>
+      ) : null}
+      <p className="text-[11px] text-muted-foreground">고른 작업일보의 불량·시료는 재고에서 다시 빼지 않습니다. 작업일보에는 반품으로 표시됩니다.</p>
+    </div>
+  )
+}
+
 function KindBadge({ kind }: { kind: '입고' | '출고' }) {
   const inbound = kind === '입고'
   return (
     <span
-      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+      className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${
         inbound
           ? 'bg-[oklch(0.52_0.19_258/0.12)] text-[oklch(0.42_0.19_258)] dark:text-[oklch(0.78_0.12_258)]'
           : 'bg-[oklch(0.68_0.17_55/0.16)] text-[oklch(0.46_0.14_55)] dark:text-[oklch(0.82_0.12_55)]'
@@ -1559,43 +1700,6 @@ function KindBadge({ kind }: { kind: '입고' | '출고' }) {
     >
       {kind}
     </span>
-  )
-}
-
-function StockKpi({
-  label,
-  lines,
-  hint,
-  warn = false,
-}: {
-  label: string
-  lines: { unit: string; value: number }[]
-  hint: string
-  warn?: boolean
-}) {
-  return (
-    <div className="rounded-2xl border bg-card px-4 py-3.5 shadow-sm">
-      <p className="text-xs font-semibold text-muted-foreground">{label}</p>
-      {lines.length === 0 ? (
-        <p className="mt-1 text-[28px] font-extrabold leading-none tabular-nums tracking-tight">—</p>
-      ) : (
-        <div className="mt-1 space-y-0.5">
-          {lines.map((line) => (
-            <p
-              key={line.unit}
-              className={cn(
-                'whitespace-nowrap text-[28px] font-extrabold leading-none tabular-nums tracking-tight',
-                warn && line.value > 0 && 'text-rose-600 dark:text-rose-400',
-              )}
-            >
-              {line.value.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}
-              <span className="ml-0.5 text-xs font-medium text-muted-foreground">{line.unit}</span>
-            </p>
-          ))}
-        </div>
-      )}
-      <p className="mt-1.5 truncate text-[11px] text-muted-foreground">{hint}</p>
-    </div>
   )
 }
 
@@ -1787,7 +1891,7 @@ function MovementTable({
   editFloor,
   onEdit,
   onDelete,
-  onReturn,
+  onDeleteOutbound,
   onOpenLot,
 }: {
   loading: boolean
@@ -1799,7 +1903,8 @@ function MovementTable({
   editFloor?: 1 | 2 | 3 | null
   onEdit?: (row: StockMovement) => void
   onDelete?: (id: string) => void
-  onReturn?: (row: StockMovement) => void
+  /** 출고(성적서) 줄 삭제 */
+  onDeleteOutbound?: (row: StockMovement) => void
   onOpenLot?: (row: StockMovement) => void
 }) {
   const canEditRow = (row: StockMovement) => Boolean(canManage) && (editFloor == null || String(editFloor) === row.floor)
@@ -1807,7 +1912,24 @@ function MovementTable({
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
       {note && <p className="border-b px-5 py-3 text-xs text-muted-foreground">{note}</p>}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[800px] text-sm">
+        {/* 칸 폭을 고정해 전체·입고·출고 어느 목록이든 칸 위치가 같게 한다. 업체명·품목이 남는 폭을 나눈다. */}
+        <table className="w-full min-w-[960px] table-fixed text-sm">
+          <colgroup>
+            <col className="w-28" />
+            <col className="w-36" />
+            <col />
+            <col />
+            <col className="w-16" />
+            <col className="w-40" />
+            <col className="w-44" />
+            {showQuality && (
+              <>
+                <col className="w-24" />
+                <col className="w-24" />
+              </>
+            )}
+            {canManage && <col className="w-48" />}
+          </colgroup>
           <thead className="bg-muted/50 text-xs text-muted-foreground">
             <tr>
               {['일자', '구분', '업체명', '품목', '층', '로트', '수량', ...(showQuality ? ['불량', '검사시료'] : []), ...(canManage ? ['관리'] : [])].map((head) => (
@@ -1839,14 +1961,20 @@ function MovementTable({
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1">
                       <KindBadge kind={row.kind} />
-                      {row.returned && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">반품</span>}
+                      {row.returnedQuantity ? <span className="shrink-0 whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">{row.returned ? '반품' : '일부 반품'}</span> : null}
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-medium">{row.company}</td>
-                  <td className="px-4 py-3">{row.product}</td>
+                  <td className="truncate px-4 py-3 font-medium" title={row.company}>{row.company}</td>
+                  <td className="truncate px-4 py-3" title={row.product}>{row.product}</td>
                   <td className="px-4 py-3">{row.floor ? `${row.floor}층` : '-'}</td>
-                  <td className="px-4 py-3">{lotLabel(row.kind, row.lot)}</td>
-                  <td className={cn('px-4 py-3 text-right tabular-nums', row.returned ? 'text-muted-foreground line-through' : quantityTone(row.kind))}>{formatQuantity(row.quantity, row.unit)}</td>
+                  <td className="truncate px-4 py-3" title={lotLabel(row.kind, row.lot)}>{lotLabel(row.kind, row.lot)}</td>
+                  <td className={cn('px-4 py-3 text-right tabular-nums', row.returned ? 'text-muted-foreground line-through' : quantityTone(row.kind))}>
+                    {formatQuantity(row.returned ? row.grossQuantity ?? row.quantity : row.quantity, row.unit)}
+                    {/* 일부 반품: 원래 입고 수량과 반품 수량을 아래에 작게 */}
+                    {row.returnedQuantity && !row.returned ? (
+                      <span className="block whitespace-nowrap text-[11px] font-medium text-rose-600 no-underline dark:text-rose-300">입고 {formatQuantity(row.grossQuantity ?? 0)} · 반품 {formatQuantity(row.returnedQuantity)}</span>
+                    ) : null}
+                  </td>
                   {showQuality && (
                     <>
                       <td className="px-4 py-3 text-right">
@@ -1865,15 +1993,15 @@ function MovementTable({
                         <Button type="button" size="sm" variant="outline" onClick={() => onEdit?.(row)}>
                           <Pencil className="mr-1 h-3.5 w-3.5" /> 수정
                         </Button>
-                        {row.source === 'inventory' && onReturn ? (
+                        {row.source === 'document' && row.kind === '출고' && onDeleteOutbound ? (
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            className={row.returned ? undefined : 'border-rose-300 text-rose-600 hover:bg-rose-50'}
-                            onClick={() => onReturn(row)}
+                            className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                            onClick={() => onDeleteOutbound(row)}
                           >
-                            <Undo2 className="mr-1 h-3.5 w-3.5" /> {row.returned ? '반품 취소' : '반품'}
+                            <Trash2 className="mr-1 h-3.5 w-3.5" /> 삭제
                           </Button>
                         ) : null}
                         {row.source === 'inventory' && onDelete ? (
@@ -1895,6 +2023,42 @@ function MovementTable({
               ))
             )}
           </tbody>
+          {!loading && rows.length > 0 && (() => {
+            // 합계: 전량 반품된 줄은 빼고, 일부 반품은 남은 수량으로 센다. 단위가 섞이면 단위별로.
+            const counted = rows.filter((row) => !row.returned)
+            const kinds = (['입고', '출고'] as const)
+              .map((kind) => {
+                const byUnit = new Map<string, number>()
+                for (const row of counted) if (row.kind === kind) byUnit.set(row.unit || 'EA', (byUnit.get(row.unit || 'EA') ?? 0) + row.quantity)
+                return { kind, text: [...byUnit].map(([unit, qty]) => formatQuantity(qty, unit)).join(' · ') }
+              })
+              .filter((item) => item.text)
+            const sum = (pick: (row: StockMovement) => number) => counted.reduce((total, row) => total + (pick(row) || 0), 0)
+            return (
+              <tfoot className="border-t bg-muted/50 text-sm">
+                <tr>
+                  <td colSpan={6} className="px-4 py-3 font-semibold">
+                    합계 <span className="font-normal tabular-nums text-muted-foreground">{counted.length}건</span>
+                  </td>
+                  <td className="px-4 py-3 text-right font-bold tabular-nums">
+                    {kinds.map((item) => (
+                      <div key={item.kind} className={cn('whitespace-nowrap', kinds.length > 1 && quantityTone(item.kind))}>
+                        {kinds.length > 1 && <span className="mr-1 text-[11px] font-semibold">{item.kind}</span>}
+                        {item.text}
+                      </div>
+                    ))}
+                  </td>
+                  {showQuality && (
+                    <>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatQuantity(sum((row) => row.defect))}</td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatQuantity(sum((row) => row.sample))}</td>
+                    </>
+                  )}
+                  {canManage && <td />}
+                </tr>
+              </tfoot>
+            )
+          })()}
         </table>
       </div>
     </section>

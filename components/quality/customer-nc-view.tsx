@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { CountermeasurePdfButton } from '@/components/quality/countermeasure-pdf-button'
+import { NC_DOC_SLOTS, NC_VARIANTS, type NcVariant } from '@/lib/non-conformity'
 import { LedgerPager } from '@/components/quality/ledger-pager'
 import { WorkflowStatusPicker } from '@/components/quality/workflow-status-dot'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
@@ -75,7 +76,6 @@ const STAGE_BADGE = [
   'bg-emerald-50 text-emerald-700',
 ]
 
-const DOC_ACTIONS = ['대책서', 'CAR', '고객 회신서', '유효성 확인 기록'] as const
 
 function yearStartIso() {
   return `${new Date().getFullYear()}-01-01`
@@ -212,7 +212,6 @@ function formPayload(form: CustomerNcForm) {
   }
 }
 
-const API = '/api/quality/customer-nonconformities'
 
 function sortByOccurrence(rows: CustomerNonconformity[]) {
   return [...rows].sort(
@@ -221,8 +220,13 @@ function sortByOccurrence(rows: CustomerNonconformity[]) {
   )
 }
 
-export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
+/**
+ * 고객 부적합 대장. variant 로 입고·출고 부적합도 같은 양식으로 따로 기록한다.
+ */
+export function CustomerNcView({ embedded = false, variant = 'customer' }: { embedded?: boolean; variant?: NcVariant }) {
   void embedded
+  const API = `/api/quality/customer-nonconformities${variant === 'customer' ? '' : `?variant=${variant}`}`
+  const { label: ncLabel, short: ncShort } = NC_VARIANTS[variant]
   const { user } = useAuth()
   const editable = user?.role === 'admin'
   const [rows, setRows] = useState<CustomerNonconformity[]>([])
@@ -240,7 +244,7 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
     const json = await res.json()
     setRows(sortByOccurrence(json.data ?? []))
     setLoading(false)
-  }, [])
+  }, [API])
 
   useEffect(() => {
     load()
@@ -293,7 +297,7 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
     setForm(emptyCustomerNcForm())
     setOpen(false)
     setSelectedId(json.data.id)
-    toast.success('고객 부적합 항목을 등록했습니다.')
+    toast.success(`${ncLabel} 항목을 등록했습니다.`)
   }
 
   async function remove(id: string) {
@@ -530,7 +534,7 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `고객부적합_${today.replace(/-/g, '')}.xlsx`
+      link.download = `${ncShort}_${today.replace(/-/g, '')}.xlsx`
       link.click()
       URL.revokeObjectURL(url)
       toast.success('엑셀 파일을 다운로드했습니다.')
@@ -551,11 +555,11 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
     >
       <DialogTrigger render={<Button variant="outline" className="h-9 shrink-0 rounded-lg bg-white px-3 dark:bg-background" />}>
         <Plus className="mr-1 h-4 w-4" />
-        고객 부적합 등록
+        {ncLabel} 등록
       </DialogTrigger>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>고객 부적합 등록</DialogTitle>
+          <DialogTitle>{ncLabel} 등록</DialogTitle>
         </DialogHeader>
         <div className="max-h-[min(70vh,36rem)] space-y-4 overflow-y-auto pr-1">
           <CustomerNcFields
@@ -664,8 +668,8 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
         </div>
 
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
-          <SummaryCard label="고객 부적합 발생" value={String(periodFiltered.length)} unit="건" hint={summary.monthLabel} />
-          <SummaryCard label="불량수량" value={summary.hasQty ? summary.qty.toLocaleString('ko-KR') : '—'} unit={summary.hasQty ? 'EA' : ''} hint="고객 불량 수량 합계" />
+          <SummaryCard label={`${ncLabel} 발생`} value={String(periodFiltered.length)} unit="건" hint={summary.monthLabel} />
+          <SummaryCard label="불량수량" value={summary.hasQty ? summary.qty.toLocaleString('ko-KR') : '—'} unit={summary.hasQty ? 'EA' : ''} hint="불량 수량 합계" />
           <SummaryCard label="처리 중" value={String(summary.open)} unit="건" hint="미종결 · 대책·유효성 확인" tone="amber" />
           <SummaryCard label="회신기한 초과" value={String(statusCounts.overdue)} unit="건" hint={`접수 후 ${CUSTOMER_NC_RESPONSE_DAYS}일 · 미종결`} tone="rose" />
           <SummaryCard
@@ -681,7 +685,7 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
           <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
             <header className="flex items-baseline justify-between gap-3 border-b px-4 py-3">
               <div>
-                <h3 className="text-[15px] font-bold tracking-tight">고객 부적합 대장</h3>
+                <h3 className="text-[15px] font-bold tracking-tight">{ncLabel} 대장</h3>
                 <p className="mt-0.5 text-xs text-muted-foreground">{visible.length}건 · 행을 누르면 오른쪽에 상세가 열립니다</p>
               </div>
             </header>
@@ -834,28 +838,23 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
                     )}
                   </DetailNote>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  등록 {selected.createdBy || '—'} · {formatDotDate(selected.createdAt.slice(0, 10))}
-                  {selected.updatedAt && selected.updatedAt !== selected.createdAt ? ` · 수정 ${formatDotDate(selected.updatedAt.slice(0, 10))}` : ''}
-                </p>
-                <div className="grid grid-cols-4 gap-1.5">
-                  <CountermeasurePdfButton
-                    kind="customer"
-                    recordId={selected.id}
-                    file={selected.countermeasureFile}
-                    editable={editable}
-                    onChange={(countermeasureFile) => setRows((prev) => prev.map((row) => (row.id === selected.id ? { ...row, countermeasureFile } : row)))}
-                    className="text-xs"
-                  />
-                  {DOC_ACTIONS.filter((label) => label !== '대책서').map((label) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => toast.message(`${label} 양식은 아직 연결되어 있지 않습니다.`)}
-                      className="rounded-md border bg-white px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:bg-background"
-                    >
-                      {label}
-                    </button>
+                {/* 등록·수정: 이름표처럼 칸을 나눠 이름·날짜를 굵게 */}
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-white/5"><span className="text-muted-foreground">등록</span><span className="font-bold text-slate-900 dark:text-white">{selected.createdBy || '—'}</span><span className="ml-1 border-l border-slate-300 pl-2 font-medium tabular-nums text-muted-foreground dark:border-white/15">{formatDotDate(selected.createdAt.slice(0, 10))}</span></span>
+                  {selected.updatedAt && selected.updatedAt !== selected.createdAt ? <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-white/5"><span className="text-muted-foreground">수정</span><span className="font-bold text-slate-900 dark:text-white"><span className="tabular-nums">{formatDotDate(selected.updatedAt.slice(0, 10))}</span></span></span> : null}
+                </div>
+                <div className="flex gap-1.5">
+                  {(['countermeasure', 'car', 'reply', 'validity'] as const).map((slot) => (
+                    <CountermeasurePdfButton
+                      key={slot}
+                      kind={variant}
+                      slot={slot}
+                      recordId={selected.id}
+                      file={selected[NC_DOC_SLOTS[slot].field]}
+                      editable={editable}
+                      onChange={(file) => setRows((prev) => prev.map((row) => (row.id === selected.id ? { ...row, [NC_DOC_SLOTS[slot].field]: file } : row)))}
+                      className="flex-auto whitespace-nowrap px-3 py-2 text-sm"
+                    />
                   ))}
                 </div>
               </div>
@@ -875,7 +874,7 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
       >
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>고객 부적합 수정</DialogTitle>
+            <DialogTitle>{ncLabel} 수정</DialogTitle>
           </DialogHeader>
           <div className="max-h-[min(70vh,36rem)] overflow-y-auto pr-1">
             <CustomerNcFields
@@ -901,7 +900,7 @@ export function CustomerNcView({ embedded = false }: { embedded?: boolean }) {
       <AlertDialog open={pendingDelete != null} onOpenChange={(next) => { if (!next) setPendingDelete(null) }}>
         <AlertDialogContent className="sm:max-w-sm">
           <AlertDialogHeader className="w-full place-items-stretch text-left">
-            <AlertDialogTitle className="text-left">고객 부적합을 삭제할까요?</AlertDialogTitle>
+            <AlertDialogTitle className="text-left">{ncLabel}을 삭제할까요?</AlertDialogTitle>
             {pendingDelete && (
               <dl className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
                 <dt className="text-muted-foreground">접수일</dt>
@@ -1141,7 +1140,6 @@ function CustomerNcFields({
               configName="products"
               options={companyProducts}
               listAll
-              creatable={false}
               clearable
               disabled={!form.occurrenceCompany.trim()}
               value={form.partNo}

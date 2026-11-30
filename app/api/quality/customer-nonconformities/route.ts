@@ -9,7 +9,17 @@ import {
 } from '@/lib/storage'
 import { canManageQualityRecords, getUserFromHeaders } from '@/lib/auth'
 import type { CustomerNonconformity, WorkflowStatus } from '@/lib/non-conformity'
-import { parseOccurrenceDate, parseOptionalIsoDate, WORKFLOW_STATUS_ORDER } from '@/lib/non-conformity'
+import { NC_VARIANTS, ncVariantOf, parseOccurrenceDate, parseOptionalIsoDate, WORKFLOW_STATUS_ORDER } from '@/lib/non-conformity'
+
+/** ?variant=incoming|outgoing 이면 입고·출고 부적합 목록을 다룬다 (없으면 고객 부적합). */
+function variantOf(req: NextRequest) {
+  return ncVariantOf(req.nextUrl.searchParams.get('variant'))
+}
+
+/** 시스템 로그 대상: 고객은 예전 그대로 'customer-nonconformity' */
+function auditTarget(variant: ReturnType<typeof variantOf>) {
+  return `${variant}-nonconformity`
+}
 
 function normalizeCustomerRow(row: CustomerNonconformity): CustomerNonconformity {
   return {
@@ -42,9 +52,9 @@ function parseStatus(value: unknown, fallback: WorkflowStatus = 'not_started'): 
     : fallback
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   return NextResponse.json({
-    data: sortByOccurrenceDate((await readCustomerNonconformities()).map(normalizeCustomerRow)),
+    data: sortByOccurrenceDate((await readCustomerNonconformities(variantOf(req))).map(normalizeCustomerRow)),
   })
 }
 
@@ -84,11 +94,12 @@ export async function POST(req: NextRequest) {
     createdBy: user.displayName,
     createdById: user.id,
   }
-  await appendCustomerNonconformity(record)
+  const variant = variantOf(req)
+  await appendCustomerNonconformity(record, variant)
   await appendAuditLog({
     action: 'CREATE',
-    target: 'customer-nonconformity',
-    detail: `고객 부적합 등록 (${occurrenceCompany})`,
+    target: auditTarget(variant),
+    detail: `${NC_VARIANTS[variant].label} 등록 (${occurrenceCompany})`,
     userId: user.id,
     userName: user.displayName,
   })
@@ -129,7 +140,7 @@ export async function PATCH(req: NextRequest) {
     updates.effectivenessVerification = parseStatus(body.effectivenessVerification)
   }
 
-  const updated = await updateCustomerNonconformity(id, updates)
+  const updated = await updateCustomerNonconformity(id, updates, variantOf(req))
   if (!updated) return NextResponse.json({ error: '항목을 찾을 수 없습니다.' }, { status: 404 })
   return NextResponse.json({ data: normalizeCustomerRow(updated) })
 }
@@ -143,12 +154,13 @@ export async function DELETE(req: NextRequest) {
   if (!id || typeof id !== 'string') {
     return NextResponse.json({ error: 'ID가 필요합니다.' }, { status: 400 })
   }
-  const removed = await deleteCustomerNonconformity(id)
+  const variant = variantOf(req)
+  const removed = await deleteCustomerNonconformity(id, variant)
   if (!removed) return NextResponse.json({ error: '항목을 찾을 수 없습니다.' }, { status: 404 })
   await appendAuditLog({
     action: 'DELETE',
-    target: 'customer-nonconformity',
-    detail: `고객 부적합 삭제 (${removed.occurrenceCompany})`,
+    target: auditTarget(variant),
+    detail: `${NC_VARIANTS[variant].label} 삭제 (${removed.occurrenceCompany})`,
     userId: user.id,
     userName: user.displayName,
   })
