@@ -312,7 +312,6 @@ export interface ApprovalPerson {
 
 const RANK = new Map<string, number>(JOB_TITLES.map((title, index) => [title, index]))
 const SENIOR_RANK = RANK.get('차장') ?? 4
-const EXECUTIVE_RANK = RANK.get('상무') ?? 6
 
 export function jobRank(title: string) {
   return RANK.get(title) ?? -1
@@ -321,10 +320,6 @@ export function jobRank(title: string) {
 export function isHigherTitle(title: string, requesterTitle: string) {
   const rank = jobRank(title)
   return rank >= 0 && rank > jobRank(requesterTitle)
-}
-
-export function isExecutiveTitle(title: string) {
-  return jobRank(title) >= EXECUTIVE_RANK
 }
 
 export function isTeamLeadTitle(title: string) {
@@ -350,30 +345,12 @@ export function teamLeadReviewers(
     .sort((a, b) => jobRank(a.jobTitle) - jobRank(b.jobTitle) || a.name.localeCompare(b.name, 'ko'))
 }
 
-/** 임원이 결재선에 있으면 그 앞 직급은 검토다. */
-export function approvalLineRole(title: string, titles: string[]): 'review' | 'approval' {
-  return titles.some((item) => isExecutiveTitle(item)) && !isExecutiveTitle(title) ? 'review' : 'approval'
-}
-
-/** 직급이 낮은 사람이 먼저 서명하도록 같은 직급의 상대 순서는 유지한다. */
-export function orderApprovalIds(ids: string[], people: { id: string; jobTitle: string }[]) {
-  const ranks = new Map(people.map((person) => [person.id, jobRank(person.jobTitle)]))
-  return [...ids].sort((a, b) => (ranks.get(a) ?? -1) - (ranks.get(b) ?? -1))
-}
-
 export function approvalStepRole(index: number, total: number, role?: 'review' | 'approval') {
   if (role === 'review') return '검토'
   if (role === 'approval') return '결재'
   if (total <= 1) return '결재'
   if (index === total - 1) return '최종'
   return `${index + 1}차`
-}
-
-export function approvalLadderError(approvers: { jobTitle: string }[], requesterTitle: string) {
-  if (approvers.some((person) => !isHigherTitle(person.jobTitle, requesterTitle))) {
-    return '본인보다 높은 직급만 결재선에 넣을 수 있습니다.'
-  }
-  return ''
 }
 
 export function sortApprovalPeople(people: ApprovalPerson[]) {
@@ -403,10 +380,6 @@ export function visibleApproval(request: ApprovalRequest, userId: string) {
 
 export function pendingFor(request: ApprovalRequest, userId: string) {
   return request.status === 'pending' && request.steps.some((step) => step.status === 'pending' && stepIncludes(step, userId))
-}
-
-export function countPending(requests: ApprovalRequest[], userId: string) {
-  return requests.filter((request) => pendingFor(request, userId)).length
 }
 
 export function activityToken(request: ApprovalRequest) {

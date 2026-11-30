@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { BarcodePrintButton } from '@/components/shared/barcode-print-button'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import type { TraceBarcode } from '@/lib/trace'
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
@@ -76,7 +76,7 @@ export function BarcodeRegisterDialog({
     try {
       const response = await fetch('/api/trace-barcodes', {
         method: 'POST',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ company, product, quantity, quantityUnit: unit, receivedAt, floor: Number(floor), note }),
       })
       const body = await response.json().catch(() => null)

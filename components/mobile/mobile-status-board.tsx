@@ -5,7 +5,6 @@ import { ArrowDownToLine, ArrowUpFromLine, CheckCircle2, Loader2, LogOut, Play, 
 import { WorkDialog, type WorkDialogTarget } from '@/components/shipment/work-dialog'
 import { NotificationBell } from '@/components/layout/notification-bell'
 import { useAuth } from '@/components/auth/auth-context'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { BARCODE_STATUS_LABEL, type BarcodeStatus, type StatusLogEntry, type TraceBarcodeOption } from '@/lib/trace'
 import { cn } from '@/lib/utils'
 
@@ -69,10 +68,9 @@ export function MobileStatusBoard() {
   const load = useCallback(async () => {
     setRefreshing(true)
     try {
-      const headers = getAuthHeaders()
       const [barcodes, lotCards] = await Promise.all([
-        fetch('/api/trace-barcodes', { cache: 'no-store', headers }).then((response) => response.json()),
-        fetch('/api/lot-cards', { cache: 'no-store', headers }).then((response) => response.json()),
+        fetch('/api/trace-barcodes', { cache: 'no-store' }).then((response) => response.json()),
+        fetch('/api/lot-cards', { cache: 'no-store' }).then((response) => response.json()),
       ])
       setRows(Array.isArray(barcodes?.data) ? barcodes.data : [])
       setCards(Array.isArray(lotCards?.data) ? lotCards.data : [])

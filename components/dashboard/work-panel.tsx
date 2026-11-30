@@ -7,7 +7,7 @@ import { useAuth } from '@/components/auth/auth-context'
 import { confirmModal } from '@/components/shared/confirm-modal'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { lineName, linesOf } from '@/lib/production-lines'
 import { type BarcodeStatus } from '@/lib/trace'
 import { cn } from '@/lib/utils'
@@ -75,7 +75,7 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedde
 
   async function chooseLine(card: WorkCard, line: number) {
     setCards((current) => current?.map((item) => (item.id === card.id ? { ...item, workLine: line } : item)) ?? null)
-    const response = await fetch('/api/lot-cards/work', { method: 'POST', headers: getJsonAuthHeaders(user), body: JSON.stringify({ id: card.id, action: 'line', line }) })
+    const response = await fetch('/api/lot-cards/work', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ id: card.id, action: 'line', line }) })
     if (!response.ok) {
       const body = await response.json().catch(() => null)
       toast.error(body?.error ?? '라인을 저장하지 못했습니다.')
@@ -94,7 +94,7 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedde
     }
     setBusyId(card.id)
     try {
-      const response = await fetch('/api/lot-cards/work', { method: 'POST', headers: getJsonAuthHeaders(user), body: JSON.stringify({ id: card.id, action }) })
+      const response = await fetch('/api/lot-cards/work', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ id: card.id, action }) })
       const body = await response.json().catch(() => null)
       if (!response.ok) throw new Error(body?.error ?? '작업 상태를 바꾸지 못했습니다.')
       setCards((current) => current?.map((item) => (item.id === card.id ? { ...item, ...body.data } : item)) ?? null)

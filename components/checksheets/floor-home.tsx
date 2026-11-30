@@ -31,7 +31,7 @@ import { toast } from 'sonner'
 import { TargetCreateDialog } from '@/components/shared/target-create-dialog'
 import { useAuth } from '@/components/auth/auth-context'
 import { canOperateFloor } from '@/lib/access'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { createEquipment, deleteEquipment } from '@/app/actions/equipment'
 import { createFiveSTarget, deleteFiveSTarget } from '@/app/actions/five-s'
 import { createTempHumidityTarget, deleteTempHumidityTarget } from '@/app/actions/temp-humidity'
@@ -253,7 +253,7 @@ function RowDelete({ icon, id, name }: { icon: SummaryCard['icon']; id: number |
       if (icon === 'factory') {
         const response = await fetch('/api/process-templates', {
           method: 'DELETE',
-          headers: getJsonAuthHeaders(),
+          headers: JSON_HEADERS,
           body: JSON.stringify({ id }),
         })
         const result = await response.json().catch(() => ({}))

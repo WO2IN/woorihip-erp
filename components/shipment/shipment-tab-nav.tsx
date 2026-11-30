@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/components/auth/auth-context'
 import { homeFloor } from '@/lib/access'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { type Floor3WorkLog } from '@/lib/floor3-work-log'
 import { applyFloor3WorkLogs, buildLotFlow, buildStockGroups, collectMovements } from '@/lib/stock'
 import { type DocumentMetadata } from '@/lib/types'
@@ -47,9 +46,8 @@ function useTabCounts(): Counts {
       return
     }
     let stop = false
-    const headers = getAuthHeaders()
     const get = async <T,>(path: string): Promise<T[]> => {
-      const response = await fetch(path, { cache: 'no-store', headers })
+      const response = await fetch(path, { cache: 'no-store' })
       const body = response.ok ? await response.json().catch(() => null) : null
       return Array.isArray(body?.data) ? body.data : []
     }

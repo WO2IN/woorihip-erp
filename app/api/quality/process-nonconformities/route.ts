@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'node:crypto'
 import {
   appendAuditLog,
   appendProcessNonconformity,
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   }
   const now = new Date().toISOString()
   const record: ProcessNonconformity = {
-    id: uuidv4(),
+    id: randomUUID(),
     occurrenceDate: parseOccurrenceDate(body.occurrenceDate, now),
     occurrenceLine,
     lineName: optionalText(body.lineName),

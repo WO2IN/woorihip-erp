@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'node:crypto'
 import {
   appendAuditLog,
   appendCustomerNonconformity,
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: '불량 수량은 0 이상의 숫자로 입력하세요.' }, { status: 400 })
   }
   const record: CustomerNonconformity = {
-    id: uuidv4(),
+    id: randomUUID(),
     occurrenceDate: parseOccurrenceDate(body.occurrenceDate, now),
     occurrenceCompany,
     defectType: defectType || undefined,

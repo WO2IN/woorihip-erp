@@ -12,7 +12,6 @@ import {
   ChevronRight,
   ClipboardCheck,
   Filter,
-  ImagePlus,
   List,
   Pencil,
   Plus,
@@ -45,7 +44,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import {
   allocateNextQualificationCertNo,
   createQualificationLedgerRowDraft,
@@ -651,7 +650,7 @@ function QualificationLedgerTab() {
     try {
       const response = await fetch('/api/quality/qualifications', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ rows: nextRows, detail }),
       })
       const result = await response.json().catch(() => ({}))

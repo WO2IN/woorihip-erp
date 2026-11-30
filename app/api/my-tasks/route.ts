@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUserFromHeaders } from '@/lib/auth'
 import { canOperateFloor } from '@/lib/access'
-import { localDate } from '@/lib/dashboard-stats'
+import { localIsoDate } from '@/lib/date-nav'
 import { writeMyTaskCheck } from '@/lib/my-tasks'
 
 const TASK_KEY = /^[123]:(daily|5s|temp|process|worklog)$/
@@ -19,6 +19,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: '담당 층의 업무만 완료 처리할 수 있습니다.' }, { status: 403 })
   }
 
-  await writeMyTaskCheck(user.id, localDate(), key, Boolean(body.done))
+  await writeMyTaskCheck(user.id, localIsoDate(), key, Boolean(body.done))
   return NextResponse.json({ ok: true })
 }

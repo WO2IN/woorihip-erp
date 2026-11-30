@@ -5,7 +5,7 @@ import { CircleAlert, CloudUpload, FileText, Frame, ImagePlus, Printer, Stamp, X
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { QualificationLedgerRow } from '@/lib/qualification-ledger'
@@ -213,7 +213,7 @@ export function RecognitionCertificateDraft() {
     try {
       const response = await fetch('/api/quality/qualifications', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ rows: nextRows, detail: '자격인정서 저장' }),
       })
       const body = await response.json().catch(() => ({}))

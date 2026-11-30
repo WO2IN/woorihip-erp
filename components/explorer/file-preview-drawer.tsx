@@ -10,7 +10,6 @@ import { format } from 'date-fns'
 import { ko } from 'date-fns/locale'
 import { toast } from 'sonner'
 import { notifyDataChanged } from '@/lib/data-events'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { formatBytes } from '@/lib/format'
 import { useAuth } from '@/components/auth/auth-context'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
@@ -88,7 +87,6 @@ export function FilePreviewDrawer({ document, open, onClose, onDelete, onUpdate 
     try {
       const res = await fetch(`/api/documents/${document.id}`, {
         method: 'DELETE',
-        headers: getAuthHeaders(),
       })
       if (!res.ok) throw new Error()
       toast.success('문서가 삭제되었습니다.')

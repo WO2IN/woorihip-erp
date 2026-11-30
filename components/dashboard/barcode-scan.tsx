@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { TraceResultView } from '@/components/dashboard/trace-result'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { BARCODE_STATUS_LABEL, type BarcodeStatus, type TraceBarcodeOption, type TraceResult } from '@/lib/trace'
 import { chosungSearch } from '@/lib/korean'
 import { cn } from '@/lib/utils'
@@ -52,7 +51,7 @@ export function BarcodeScanButton({ variant = 'card' }: { variant?: 'card' | 'he
   useEffect(() => {
     if (!open || barcodes) return
     let cancelled = false
-    fetch('/api/trace-barcodes', { cache: 'no-store', headers: getAuthHeaders() })
+    fetch('/api/trace-barcodes', { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('barcodes'))))
       .then((body) => { if (!cancelled) setBarcodes(Array.isArray(body?.data) ? body.data : []) })
       .catch(() => { if (!cancelled) setBarcodes([]) })

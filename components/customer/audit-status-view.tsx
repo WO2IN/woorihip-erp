@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
 import { asKind, openOf, rateOf, statusOf, type AuditKind as Kind, type AuditRow } from '@/lib/customer-audit'
 import { chosungSearch } from '@/lib/korean'
@@ -187,7 +187,7 @@ export function AuditStatusView() {
     try {
       const response = await fetch('/api/customer/audits', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ rows: next, detail }),
       })
       const result = await response.json().catch(() => ({}))
@@ -450,8 +450,7 @@ function AuditFormDialog({ open, onOpenChange, initial, saving, onSubmit }: {
 
   useEffect(() => {
     if (!open) return
-    const headers = getAuthHeaders()
-    fetch('/api/config?name=companies', { headers, cache: 'no-store' })
+    fetch('/api/config?name=companies', { cache: 'no-store' })
       .then((response) => response.json())
       .then((result) => setCompanies(Array.isArray(result.data) ? result.data : []))
       .catch(() => setCompanies([]))

@@ -7,7 +7,7 @@ import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { Button } from '@/components/ui/button'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { useAuth } from '@/components/auth/auth-context'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import type { ReliabilityPeriodStats } from '@/lib/equipment-reliability'
 import { cn } from '@/lib/utils'
 import {
@@ -66,7 +66,7 @@ export function MtbfMttrView() {
     setSearching(true)
     try {
       const response = await fetch(`/api/equipment/mtbf-mttr?year=${REPORT_YEAR}`, {
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
       })
       const payload = await response.json().catch(() => null)
       if (!response.ok) {

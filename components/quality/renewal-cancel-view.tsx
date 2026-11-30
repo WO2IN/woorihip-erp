@@ -8,11 +8,10 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import {
   deriveQualificationStatus,
   qualificationExamKind,
-  todayIso,
   type QualificationLedgerRow,
 } from '@/lib/qualification-ledger'
 import {
@@ -23,6 +22,7 @@ import {
   type SuitabilitySheetPersisted,
 } from '@/lib/suitability-ledger-bridge'
 import { cn } from '@/lib/utils'
+import { localIsoDate } from '@/lib/date-nav'
 
 const RENEWAL_KINDS = ['정기', '수시', '복귀'] as const
 type RenewalKind = (typeof RENEWAL_KINDS)[number]
@@ -150,12 +150,6 @@ function passLine(qualification: string) {
   return qualification === '내부품질감사' ? 80 : 60
 }
 
-function basisDocument(qualification: string) {
-  if (qualification === '내부품질감사') return 'WR-MP-1001 [부표2] 자격 유지 (연 1회 심사 참여 + 연 1회 역량 재평가)'
-  if (qualification === '품질검사원' || qualification === '수입·신뢰성 검사' || qualification === '출하공정목시검사') return 'WR-MP-1002 [부표3] 연 1회 정기 재평가'
-  return '별도 자격 기준'
-}
-
 function addYears(iso: string, years: number) {
   const date = parseIso(iso)
   if (!date) return ''
@@ -230,7 +224,7 @@ function YearPicker({ year, years, onChange }: { year: string; years: string[]; 
 
 export function RenewalCancelView() {
   const { user } = useAuth()
-  const today = todayIso()
+  const today = localIsoDate()
   const defaultYear = String(Number(today.slice(0, 4)) + 1)
   const [rows, setRows] = useState<QualificationLedgerRow[]>([])
   const [exams, setExams] = useState<ExamHit[]>([])
@@ -405,7 +399,7 @@ export function RenewalCancelView() {
     try {
       const response = await fetch('/api/quality/qualifications', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ rows: nextRows, detail }),
       })
       const body = await response.json().catch(() => ({}))

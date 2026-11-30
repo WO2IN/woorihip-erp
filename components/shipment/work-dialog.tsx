@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Barcode, CheckCircle2, ClipboardCheck, FileCheck, Layers, Package } from 'lucide-react'
 import { WorkPanel } from '@/components/dashboard/work-panel'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { BARCODE_STATUS_LABEL, type BarcodeStatus } from '@/lib/trace'
 import { cn } from '@/lib/utils'
 
@@ -42,7 +41,7 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
 
   const loadStatus = useCallback(async () => {
     if (!code) return
-    const response = await fetch(`/api/trace?code=${encodeURIComponent(code)}`, { cache: 'no-store', headers: getAuthHeaders() })
+    const response = await fetch(`/api/trace?code=${encodeURIComponent(code)}`, { cache: 'no-store' })
     const body = await response.json().catch(() => null)
     setStatus((body?.data?.status as BarcodeStatus | undefined) ?? 'received')
   }, [code])

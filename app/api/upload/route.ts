@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'node:crypto'
 import { appendMetadata, appendAuditLog, deleteMetadata, readConfig, readMetadata, writeConfig } from '@/lib/storage'
 import { getStoredFile, putStoredFile, removeStoredFileObject, softDeleteStoredFile } from '@/lib/stored-files'
 import { removeDocumentFile } from '@/lib/object-storage'
@@ -121,10 +121,10 @@ export async function POST(req: NextRequest) {
 
   // 날짜 + 제품명 + LOT + UUID로 파일명 생성
   const generatedName =
-    `${dateStr}_${safeProduct}_${lotPart}_${uuidv4()}.${kind.ext}`
+    `${dateStr}_${safeProduct}_${lotPart}_${randomUUID()}.${kind.ext}`
 
   const year = effectiveDate.split('-')[0]
-  const docId = uuidv4()
+  const docId = randomUUID()
   const buffer = Buffer.from(await file.arrayBuffer())
   const stored = await putStoredFile({
     domain: 'quality',

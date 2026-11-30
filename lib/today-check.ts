@@ -19,12 +19,6 @@ export function statusFromSlots(slots: { due: boolean; filled: boolean }[]): Tod
   return due.every((slot) => slot.filled) ? 'done' : 'missing'
 }
 
-const STATUS_RANK: Record<TodayStatus, number> = { missing: 0, done: 1, off: 2 }
-
-export function compareTodayStatus(a: TodayStatus, b: TodayStatus): number {
-  return STATUS_RANK[a] - STATUS_RANK[b]
-}
-
 export function todayStatusLabel(status: TodayStatus, weekend: boolean): string {
   if (status === 'done') return '오늘 완료'
   if (status === 'missing') return '미점검'

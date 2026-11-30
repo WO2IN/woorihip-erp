@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Bell, BellOff, CheckCircle2, ChevronRight, PlayCircle, RotateCcw, Settings, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAuth } from '@/components/auth/auth-context'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import type { AppNotification } from '@/lib/notifications'
 import { cn } from '@/lib/utils'
 
@@ -225,7 +225,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
     const check = async () => {
       try {
         const first = !since.current
-        const response = await fetch(first ? '/api/notifications' : `/api/notifications?since=${encodeURIComponent(since.current)}`, { cache: 'no-store', headers: getAuthHeaders() })
+        const response = await fetch(first ? '/api/notifications' : `/api/notifications?since=${encodeURIComponent(since.current)}`, { cache: 'no-store' })
         if (!response.ok || stop) return
         const body = (await response.json()) as { data?: AppNotification[]; now?: string }
         const data = body.data ?? []
@@ -299,7 +299,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
   }
 
   const remove = async (id?: string) => {
-    const response = await fetch('/api/notifications', { method: 'DELETE', headers: getJsonAuthHeaders(), body: JSON.stringify(id ? { id } : { all: true }) })
+    const response = await fetch('/api/notifications', { method: 'DELETE', headers: JSON_HEADERS, body: JSON.stringify(id ? { id } : { all: true }) })
     if (!response.ok) {
       toast.error('알림을 지우지 못했습니다.')
       return

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { chosungSearch } from '@/lib/korean'
 import { toast } from 'sonner'
 import { notifyDataChanged } from '@/lib/data-events'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { confirmModal } from '@/components/shared/confirm-modal'
 
 /** 확인 모달에 보여 줄 설정 목록 이름 */
@@ -131,7 +131,7 @@ export function SearchableCombobox({
     try {
       const response = await fetch('/api/config', {
         method: 'POST',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ name: configName, value: trimmed }),
       })
       const data = await response.json()

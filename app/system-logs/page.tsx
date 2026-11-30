@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Activity, AlertCircle, CheckCircle2, Clock3, RefreshCw, Search, ShieldAlert, Trash2 } from 'lucide-react'
 import { useAuth } from '@/components/auth/auth-context'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { describeAuditDetail } from '@/lib/audit-detail'
 import { getAuditTargetLabel } from '@/lib/audit-target-labels'
 import { AuditLogEntry } from '@/lib/storage'
@@ -44,7 +44,7 @@ function LogDetail({ log }: { log: AuditLogEntry }) {
 async function deleteLog(id: string) {
   const response = await fetch('/api/audit-logs', {
     method: 'DELETE',
-    headers: getJsonAuthHeaders(),
+    headers: JSON_HEADERS,
     body: JSON.stringify({ id }),
   })
   if (!response.ok) {
@@ -103,7 +103,6 @@ export default function SystemLogsPage() {
     try {
       const response = await fetch('/api/audit-logs?limit=500', {
         cache: 'no-store',
-        headers: getAuthHeaders(),
       })
       if (!response.ok) throw new Error('로그를 불러오지 못했습니다.')
       const result = await response.json()

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'node:crypto'
 import { listUsers, insertUser, hashPassword, getUserFromHeaders, canManageUsers } from '@/lib/auth'
 import type { User } from '@/lib/types'
 import { isAllowedJobTitle, parseJobTitle } from '@/lib/user-job-titles'
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   const parsedJobTitle = parseJobTitle(jobTitle)
 
   const newUser: User = {
-    id: uuidv4(),
+    id: randomUUID(),
     username,
     displayName,
     passwordHash: await hashPassword(password),

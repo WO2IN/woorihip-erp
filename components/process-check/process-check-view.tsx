@@ -34,7 +34,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/components/auth/auth-context'
 import { useDragScroll } from '@/hooks/use-drag-scroll'
 import { useSecretToggle } from '@/hooks/use-secret-toggle'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { useDataChanged } from '@/lib/data-events'
 import { cn } from '@/lib/utils'
 import { ProcessTrend } from '@/components/process-check/process-trend'
@@ -162,7 +162,6 @@ export function ProcessCheckView() {
   const [screen, setScreen] = useState<Screen>('board')
   const [records, setRecords] = useState<ProcessCheckRecord[]>([])
   const [templates, setTemplates] = useState<ProcessTemplate[]>([])
-  const [hiddenLines, setHiddenLines] = useState<string[]>([])
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [viewing, setViewing] = useState<ProcessCheckRecord | null>(null)
@@ -201,19 +200,16 @@ export function ProcessCheckView() {
     try {
       const response = await fetch('/api/process-checks', {
         cache: 'no-store',
-        headers: getAuthHeaders(),
       })
       if (!response.ok) throw new Error('기록을 불러오지 못했습니다.')
       const result = await response.json()
       setRecords(result.data || [])
       const templatesResponse = await fetch('/api/process-templates', {
         cache: 'no-store',
-        headers: getAuthHeaders(),
       })
       if (templatesResponse.ok) {
         const templatesResult = await templatesResponse.json()
         setTemplates(templatesResult.data || [])
-        setHiddenLines(Array.isArray(templatesResult.hidden) ? templatesResult.hidden : [])
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '기록을 불러오지 못했습니다.')
@@ -238,7 +234,7 @@ export function ProcessCheckView() {
     try {
       const response = await fetch('/api/process-templates', {
         method: 'DELETE',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ id }),
       })
       const result = await response.json().catch(() => ({}))
@@ -259,7 +255,7 @@ export function ProcessCheckView() {
     try {
       const response = await fetch('/api/process-checks', {
         method: 'DELETE',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ id }),
       })
       const result = await response.json().catch(() => ({}))
@@ -1317,7 +1313,7 @@ function RecordForm({
     try {
       const response = await fetch('/api/process-checks', {
         method: editing ? 'PATCH' : 'POST',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({
           id: editing?.id,
           floor,
@@ -1876,7 +1872,7 @@ function TemplateEditor({
     try {
       const response = await fetch('/api/process-templates', {
         method: template ? 'PATCH' : 'POST',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ id: template?.id, floor, name: name.trim(), department: department.trim(), inspector: inspector.trim(), sections: cleaned }),
       })
       const result = await response.json().catch(() => ({}))
@@ -1896,7 +1892,7 @@ function TemplateEditor({
     try {
       const response = await fetch('/api/process-templates', {
         method: 'DELETE',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ id: template.id }),
       })
       const result = await response.json().catch(() => ({}))

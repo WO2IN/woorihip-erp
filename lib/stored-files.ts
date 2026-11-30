@@ -5,7 +5,6 @@ import {
   putObjectBytes,
   removeObjectBytes,
   type StorageScope,
-  scopeForObjectKey,
 } from '@/lib/object-storage'
 
 export type StoredFileRow = {
@@ -113,12 +112,6 @@ export function sanitizeStorageSegment(value: string, max = 120) {
   return (trimmed || 'unknown').slice(0, max)
 }
 
-export function parseLegacyCertificatePath(legacyKey: string) {
-  const match = legacyKey.match(/^([^/]+)\/성적서\/(\d{4})\/([^/]+)$/)
-  if (!match) return null
-  return { company: match[1], year: match[2], fileName: match[3] }
-}
-
 /** quality/certificate/{업체}/{년도}/{파일명} */
 export function buildCertificateObjectKey(company: string, year: string, fileName: string) {
   const safeYear = /^\d{4}$/.test(year) ? year : '0000'
@@ -169,20 +162,12 @@ export function resolveObjectKey(input: PutStoredFileInput): string {
   return buildObjectKey(input.domain, input.category, input.ext)
 }
 
-export function certificateObjectKeyMatchesLayout(objectKey: string) {
-  return /^quality\/certificate\/[^/]+\/\d{4}\/[^/]+$/.test(objectKey)
-}
-
 export function buildObjectKey(domain: string, category: string, ext: string, date = new Date()) {
   const { y, m } = yearMonth(date)
   const safeDomain = domain.replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'general'
   const safeCategory = category.replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'file'
   const safeExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin'
   return `${safeDomain}/${safeCategory}/${y}/${m}/${randomUUID()}.${safeExt}`
-}
-
-export function scopeForLegacyPath(key: string): StorageScope {
-  return scopeForObjectKey(key)
 }
 
 export async function readStoredFileBytes(row: Pick<StoredFileRow, 'bucket_scope' | 'object_key'>) {
@@ -227,65 +212,6 @@ export async function findStoredFileByOwnerName(
   return row ?? null
 }
 
-export async function registerLegacyFile(input: {
-  domain: string
-  category: string
-  legacyKey: string
-  originalName: string
-  ownerType?: string
-  ownerId?: string
-  mime?: string
-  sizeBytes?: number
-  company?: string
-  product?: string
-  lot?: string
-  meta?: Record<string, unknown>
-  uploadedBy?: string
-  uploadedByName?: string
-}) {
-  await ensureStoredFilesTable()
-  const scope = scopeForLegacyPath(input.legacyKey)
-  const existing = input.ownerType && input.ownerId
-    ? await findStoredFileByOwnerName(input.ownerType, input.ownerId, input.originalName, input.meta?.side as string | undefined)
-    : null
-  if (existing) return existing
-
-  const [dup] = await query<StoredFileRow>(
-    `SELECT * FROM stored_files WHERE legacy_key = $1 AND deleted_at IS NULL LIMIT 1`,
-    [input.legacyKey],
-  )
-  if (dup) return dup
-
-  const id = randomUUID()
-  await query(
-    `INSERT INTO stored_files (
-      id, bucket_scope, object_key, legacy_key, domain, category,
-      owner_type, owner_id, original_name, mime, size_bytes,
-      company, product, lot, meta, uploaded_by, uploaded_by_name
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-    [
-      id,
-      scope,
-      input.legacyKey,
-      input.legacyKey,
-      input.domain,
-      input.category,
-      input.ownerType ?? null,
-      input.ownerId ?? null,
-      input.originalName,
-      input.mime ?? null,
-      input.sizeBytes ?? null,
-      input.company ?? null,
-      input.product ?? null,
-      input.lot ?? null,
-      input.meta ? JSON.stringify(input.meta) : null,
-      input.uploadedBy ?? null,
-      input.uploadedByName ?? null,
-    ],
-  )
-  return (await getStoredFile(id))!
-}
-
 export async function putStoredFile(input: PutStoredFileInput) {
   await ensureStoredFilesTable()
   const objectKey = resolveObjectKey(input)
@@ -325,45 +251,6 @@ export async function putStoredFile(input: PutStoredFileInput) {
     ],
   )
   return { id, objectKey, scope }
-}
-
-/** 일회성 마이그레이션 스크립트용 */
-export function storedFileNeedsObjectMigration(row: Pick<StoredFileRow, 'bucket_scope' | 'object_key' | 'legacy_key' | 'category'>) {
-  const key = row.object_key
-  if (row.category === 'certificate' && certificateObjectKeyMatchesLayout(key) && row.bucket_scope === 'docs') {
-    return false
-  }
-  if (row.category === 'change-request' && key.startsWith('quality/change-request/') && row.bucket_scope === 'docs') {
-    return false
-  }
-  const uuidMonthLayout = /^(quality|engineering|office|equipment)\/[^/]+\/\d{4}\/\d{2}\/[0-9a-f-]{36}\./i.test(key)
-  if (uuidMonthLayout && (row.bucket_scope === 'docs' || row.bucket_scope === 'media')) {
-    return Boolean(row.legacy_key && row.legacy_key === key)
-  }
-  return row.bucket_scope !== 'docs' && row.bucket_scope !== 'media'
-}
-
-export function targetScopeForStoredFile(row: Pick<StoredFileRow, 'domain' | 'category'>) {
-  return row.domain === 'equipment' || row.category === 'photo' || row.category === 'qualification-id-photo'
-    ? ('media' as const)
-    : ('docs' as const)
-}
-
-export async function commitStoredFileMigration(
-  id: string,
-  scope: StorageScope,
-  objectKey: string,
-  legacyKey: string,
-  sha256: string,
-  sizeBytes: number,
-) {
-  await ensureStoredFilesTable()
-  await query(
-    `UPDATE stored_files
-     SET bucket_scope = $2, object_key = $3, legacy_key = $4, sha256 = $5, size_bytes = $6
-     WHERE id = $1 AND deleted_at IS NULL`,
-    [id, scope, objectKey, legacyKey, sha256, sizeBytes],
-  )
 }
 
 export async function softDeleteStoredFile(id: string) {

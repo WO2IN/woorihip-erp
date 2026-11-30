@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Check, Crown, FolderTree, GripVertical, Layers, Network, Pencil, Plus, Trash2, UserRound, Users } from "lucide-react"
 import { useAuth } from "@/components/auth/auth-context"
 import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from "@/components/shared/page-header"
-import { getJsonAuthHeaders } from "@/lib/auth-client"
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { cn } from "@/lib/utils"
 import { confirmModal } from '@/components/shared/confirm-modal'
 import { toast } from 'sonner'
@@ -56,7 +56,7 @@ export default function OrganizationPage() {
     try {
       const response = await fetch('/api/organization', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ executive, departments }),
       })
       if (!response.ok) throw new Error('저장하지 못했습니다.')

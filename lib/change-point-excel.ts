@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { columnLetter } from './excel-utils'
 
 export interface ChangePointExcelRow {
   no: number
@@ -60,17 +61,6 @@ const COLUMNS: ColumnSpec[] = [
   { header: '경과', key: 'elapsed', width: 10, align: 'center' },
   { header: '변경 사유', key: 'reason', width: 36, align: 'left', wrap: true },
 ]
-
-function columnLetter(index: number) {
-  let n = index
-  let letters = ''
-  while (n > 0) {
-    const rem = (n - 1) % 26
-    letters = String.fromCharCode(65 + rem) + letters
-    n = Math.floor((n - 1) / 26)
-  }
-  return letters
-}
 
 export async function buildChangePointWorkbook(input: {
   rows: ChangePointExcelRow[]

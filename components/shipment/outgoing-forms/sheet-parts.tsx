@@ -85,12 +85,6 @@ export type Report = {
   judgment: Judgment
 }
 
-function koDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return ''
-  const [year, month, day] = value.slice(0, 10).split('-')
-  return `${year}년${month}월${day}일`
-}
-
 export function JudgmentStamp({ judgment, date, className = 'h-[24mm] w-[24mm]' }: { judgment: string; date: string; className?: string }) {
   const fail = judgment === '불합격'
   const color = fail ? '#e11d48' : '#1d4ed8'

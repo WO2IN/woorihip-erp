@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
-import { Barcode, Check, Copy, FileText, Printer, Save, Search } from 'lucide-react'
+import { Barcode, Check, Copy, Printer, Save } from 'lucide-react'
 import { useAuth } from '@/components/auth/auth-context'
 import { SignatureOrName } from '@/components/shared/signature-or-name'
 import { Button } from '@/components/ui/button'
@@ -13,8 +13,7 @@ import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/comp
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
 import { DocSiblingList } from '@/components/shipment/doc-sibling-list'
-import { type ApprovalRequest, type ApprovalStep } from '@/lib/approval'
-import { getJsonAuthHeaders, getSession } from '@/lib/auth-client'
+import { getSession, JSON_HEADERS } from '@/lib/auth-client'
 import { withShipmentBundle } from '@/lib/shipment-bundle'
 import { saveSheetDocument } from '@/lib/sheet-document'
 import { LOT_CARD_TYPE } from '@/lib/file-types'
@@ -304,32 +303,6 @@ function ListSlot({
       />
     </div>
   )
-}
-
-function cardDate(value: string) {
-  if (!value) return ''
-  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
-}
-
-function CardMeta({ label, value, selected }: { label: string; value: string; selected: boolean }) {
-  return (
-    <span className="inline-flex min-w-0 items-baseline gap-1">
-      <span className={cn('shrink-0 text-[11px] font-semibold', selected ? 'text-white/50' : 'text-black')}>{label}</span>
-      <span className={cn('truncate', selected ? 'text-white/90' : 'text-black')}>{value}</span>
-    </span>
-  )
-}
-
-function signStep(approval: ApprovalRequest | null, slot: '작성' | '검토' | '승인') {
-  if (!approval) return undefined
-  if (slot === '작성') return approval.steps.find((step) => !step.role) ?? approval.steps[0]
-  if (slot === '검토') return approval.steps.find((step) => step.role === 'review')
-  return approval.steps.find((step) => step.role === 'approval')
 }
 
 function ApprovalBox({ name, jobTitle }: { name: string; jobTitle?: string }) {
@@ -713,12 +686,9 @@ export function LotCardView() {
   const canWrite = user?.role === 'editor' || user?.role === 'admin'
   const [cards, setCards] = useState<Card[]>([])
   const [activeId, setActiveId] = useState('')
-  const [floor, setFloor] = useState<Floor>('1')
   const [ready, setReady] = useState(false)
   const [companies, setCompanies] = useState<string[]>([])
   const [platingRows, setPlatingRows] = useState<{ company: string; product: string; gold: string; nickel: string; gap?: string; plateWidth?: string }[]>([])
-  const [approval, setApproval] = useState<ApprovalRequest | null>(null)
-  const [approvalTick, setApprovalTick] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<Card | null>(null)
   const [moving, setMoving] = useState(false)
   const openedQuery = useRef(false)
@@ -739,7 +709,6 @@ export function LotCardView() {
         const local = readLocalCards()
         setCards(local)
         setActiveId('')
-        setFloor('1')
         setReady(true)
         toast.error('이력카드를 데이터베이스에서 불러오지 못했습니다.')
         return
@@ -752,7 +721,7 @@ export function LotCardView() {
       if (canWriteLotCards() && localOnly.length > 0) {
         const uploaded = await Promise.all(localOnly.map((card) => fetch('/api/lot-cards', {
           method: 'PUT',
-          headers: getJsonAuthHeaders(),
+          headers: JSON_HEADERS,
           body: JSON.stringify(card),
         })))
         migrated = uploaded.every((item) => item.ok)
@@ -765,7 +734,6 @@ export function LotCardView() {
       savedSnapshot.current = new Map(merged.filter((card) => confirmed.has(card.id)).map((card) => [card.id, JSON.stringify(card)]))
       setCards(merged)
       setActiveId('')
-      setFloor('1')
       setReady(true)
     }
     void loadCards()
@@ -783,7 +751,6 @@ export function LotCardView() {
     if (!found) return
     openedQuery.current = true
     setActiveId(found.id)
-    setFloor(found.floor)
   }, [ready, cards, searchParams])
 
   useEffect(() => {
@@ -799,16 +766,6 @@ export function LotCardView() {
     }
     void loadLists()
     return () => { stop = true }
-  }, [])
-
-  const loadApproval = useCallback(async (cardId: string) => {
-    const response = await fetch('/api/approvals', { cache: 'no-store' })
-    const data = await response.json().catch(() => null)
-    if (!response.ok || !Array.isArray(data?.data)) return
-    const rows = (data.data as ApprovalRequest[])
-      .filter((item) => item.target?.kind === 'lot-card' && item.target.cardId === cardId && item.status !== 'cancelled')
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    setApproval(rows[0] ?? null)
   }, [])
 
   const card = cards.find((item) => item.id === activeId)
@@ -829,11 +786,6 @@ export function LotCardView() {
     patch({ lotNo: defaultLotNo() })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, canWrite, card?.id])
-
-  useEffect(() => {
-    if (!ready || !card?.id) return
-    void loadApproval(card.id)
-  }, [ready, card?.id, approvalTick, loadApproval])
 
   const partnerOptions = [...new Set((card?.spec
     ? platingRows.filter((row) => row.product === card.spec).map((row) => row.company)
@@ -901,12 +853,12 @@ export function LotCardView() {
         const results = await Promise.all([
           ...removed.map((id) => fetch('/api/lot-cards', {
             method: 'DELETE',
-            headers: getJsonAuthHeaders(),
+            headers: JSON_HEADERS,
             body: JSON.stringify({ id }),
           })),
           ...changed.map((card) => fetch('/api/lot-cards', {
             method: 'PUT',
-            headers: getJsonAuthHeaders(),
+            headers: JSON_HEADERS,
             body: JSON.stringify(card),
           })),
         ])
@@ -1008,7 +960,6 @@ export function LotCardView() {
     const work = next as Card & Record<string, unknown>
     for (const key of ['workStatus', 'workStartedAt', 'workStartedBy', 'workDoneAt', 'workDoneBy', 'workLine']) delete work[key]
     setCards((current) => [next, ...current])
-    setFloor(next.floor)
     setActiveId(next.id)
   }
 
@@ -1019,7 +970,6 @@ export function LotCardView() {
     if (activeId === id) {
       const sibling = siblings.find((item) => item.id !== id) ?? next.find((item) => item.floor === removed?.floor && !item.done) ?? next.find((item) => !item.done) ?? next[0]
       setActiveId(sibling?.id ?? '')
-      if (sibling) setFloor(sibling.floor)
     }
     setPendingDelete(null)
   }
@@ -1072,7 +1022,7 @@ export function LotCardView() {
       }
       const saved = await fetch('/api/outgoing-reports', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify(report),
       })
       if (!saved.ok) throw new Error('save')

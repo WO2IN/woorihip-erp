@@ -3,10 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { User, UserRole } from './types'
-import { readJsonFile } from './json-file'
 import { ensureSetup, query } from './db'
 
-const LEGACY_USERS_FILE = path.join(process.cwd(), 'data', 'users.json')
 const SESSION_SECRET_FILE = path.join(process.cwd(), 'data', '.session-secret')
 
 export const SESSION_COOKIE = 'wms_session'
@@ -84,17 +82,6 @@ async function usersReady() {
     `)
     await client.query('CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username))')
     await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS nav_order text')
-
-    const { rows } = await client.query<{ count: string }>('SELECT count(*) FROM users')
-    if (Number(rows[0].count) > 0) return
-    // DB 전환 전 data/users.json 계정을 처음 한 번만 옮긴다. 원본 파일은 백업으로 남겨 둔다.
-    for (const user of readJsonFile<User[]>(LEGACY_USERS_FILE, [])) {
-      await client.query(
-        `INSERT INTO users (id, username, display_name, password_hash, role, floor, status, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [user.id, user.username, user.displayName, user.passwordHash, user.role, user.floor ?? null, user.status ?? null, user.createdAt],
-      )
-    }
   })
   await ensureSetup('users-nav-order', async (client) => {
     await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS nav_order text')
@@ -272,23 +259,17 @@ export async function hashPassword(password: string): Promise<string> {
   return `${SCRYPT_PREFIX}${salt.toString('base64')}$${key.toString('base64')}`
 }
 
-function legacySha256(password: string) {
-  return crypto.createHash('sha256').update(password).digest('hex')
-}
-
 function safeEqual(a: Buffer, b: Buffer) {
   return a.length === b.length && crypto.timingSafeEqual(a, b)
 }
 
 async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  if (stored.startsWith(SCRYPT_PREFIX)) {
-    const [saltB64, keyB64] = stored.slice(SCRYPT_PREFIX.length).split('$')
-    if (!saltB64 || !keyB64) return false
-    const expected = Buffer.from(keyB64, 'base64')
-    const actual = await scrypt(password, Buffer.from(saltB64, 'base64'), expected.length)
-    return safeEqual(actual, expected)
-  }
-  return safeEqual(Buffer.from(legacySha256(password)), Buffer.from(stored))
+  if (!stored.startsWith(SCRYPT_PREFIX)) return false
+  const [saltB64, keyB64] = stored.slice(SCRYPT_PREFIX.length).split('$')
+  if (!saltB64 || !keyB64) return false
+  const expected = Buffer.from(keyB64, 'base64')
+  const actual = await scrypt(password, Buffer.from(saltB64, 'base64'), expected.length)
+  return safeEqual(actual, expected)
 }
 
 // ─── Authenticate ────────────────────────────────────────────────────────────

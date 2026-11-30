@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Check, ChevronDown, Copy, FileCheck, FileText, Info, Plus, Printer, Save, Search, Table2, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, FileCheck, Info, Plus, Printer, Save, Table2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { type ApprovalRequest } from '@/lib/approval'
@@ -13,10 +13,10 @@ import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
 import { DocSiblingList } from '@/components/shipment/doc-sibling-list'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { saveSheetDocument } from '@/lib/sheet-document'
 import { CERTIFICATE_TYPE } from '@/lib/file-types'
 import { useEmbedPreview } from '@/hooks/use-embed-preview'
@@ -24,7 +24,6 @@ import { cn } from '@/lib/utils'
 import {
   splitLotRange,
   type DimRow,
-  type Floor,
   type Form2Item,
   type Form2Row,
   type Mark,
@@ -33,17 +32,9 @@ import {
 } from '@/components/shipment/outgoing-forms/sheet-parts'
 import { OutgoingFormBasic } from '@/components/shipment/outgoing-forms/basic-form'
 import { form2ItemsOf, form2RowsOf, OutgoingForm2, platingParts } from '@/components/shipment/outgoing-forms/form-2'
-
-const FLOORS = ['1', '2', '3'] as const
+import { localIsoDate } from '@/lib/date-nav'
 
 const ADHESION_SPEC = '1.제품은 스카치 Tape에 완전\n밀착후 45도 각도로 순간적으로\n떼어낸다.(돌림 및 벗겨짐)\n2.테이프 시험이 안되는 제품은\n니퍼로 90도로 상,하측으로 도금면을\n깎아 벗겨짐이 없을것.'
-
-function todayKey() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
 
 function emptyDim(): DimRow[] {
   // 보통 전폭만 측정한다. 간격·도금폭은 필요할 때 치수검사 창에서 고른다.
@@ -636,11 +627,9 @@ export function OutgoingReportView() {
   const canWrite = user?.role === 'editor' || user?.role === 'admin'
   const [reports, setReports] = useState<Report[]>([])
   const [activeId, setActiveId] = useState('')
-  const [floor, setFloor] = useState<Floor>('1')
   const [ready, setReady] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<Report | null>(null)
   const [approval, setApproval] = useState<ApprovalRequest | null>(null)
-  const [approvalTick, setApprovalTick] = useState(0)
   const [companies, setCompanies] = useState<string[]>([])
   const [links, setLinks] = useState<PlatingLink[]>([])
   // 실제 배율 110%를 기본으로 하되 화면 표시는 100%로 보이게 한다.
@@ -675,7 +664,6 @@ export function OutgoingReportView() {
         : []
       savedSnapshot.current = new Map(loaded.map((item) => [item.id, JSON.stringify(item)]))
       setReports(loaded)
-      setFloor('1')
       setActiveId('')
       setReady(true)
       if (!response.ok) toast.error('출하성적서를 불러오지 못했습니다.')
@@ -696,7 +684,6 @@ export function OutgoingReportView() {
     if (!found) return
     openedQuery.current = true
     setActiveId(found.id)
-    setFloor(found.floor)
   }, [ready, reports, searchParams])
 
   useEffect(() => {
@@ -742,12 +729,12 @@ export function OutgoingReportView() {
         const results = await Promise.all([
           ...removed.map((id) => fetch('/api/outgoing-reports', {
             method: 'DELETE',
-            headers: getJsonAuthHeaders(),
+            headers: JSON_HEADERS,
             body: JSON.stringify({ id }),
           })),
           ...changed.map((item) => fetch('/api/outgoing-reports', {
             method: 'PUT',
-            headers: getJsonAuthHeaders(),
+            headers: JSON_HEADERS,
             body: JSON.stringify(item),
           })),
         ])
@@ -777,7 +764,7 @@ export function OutgoingReportView() {
 
   useEffect(() => {
     if (!ready) return
-    const today = todayKey()
+    const today = localIsoDate()
     setReports((current) => {
       let changed = false
       const next = current.map((item) => {
@@ -807,7 +794,7 @@ export function OutgoingReportView() {
     }
     void loadApproval()
     return () => { stop = true }
-  }, [ready, report?.id, approvalTick])
+  }, [ready, report?.id])
 
   // 로트 범위가 비어 있으면 같은 입고의 이력카드 LOT 번호들로 채운다.
   // 예) 이력카드 20261127-01 ~ 04 → 로트번호 20261127, 범위 01~04 → 머리칸 '20261127-01 ~ 04'
@@ -988,7 +975,6 @@ export function OutgoingReportView() {
     if (activeId === pendingDelete.id) {
       const sibling = siblings.find((item) => item.id !== pendingDelete.id) ?? next.find((item) => item.floor === pendingDelete.floor && !item.done) ?? next.find((item) => !item.done) ?? next[0]
       setActiveId(sibling?.id ?? '')
-      if (sibling) setFloor(sibling.floor)
     }
     setPendingDelete(null)
   }

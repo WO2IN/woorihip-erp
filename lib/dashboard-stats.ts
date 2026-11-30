@@ -23,6 +23,7 @@ import { TRACE_BARCODE_COLLECTION } from './trace-barcode'
 import type { WorkflowStatus } from './non-conformity'
 import type { FloorTask } from './my-tasks'
 import { MANUAL_ABSENCES_COLLECTION, type ManualAbsence } from '@/lib/manual-absences'
+import { localIsoDate } from './date-nav'
 
 export interface MissingCheck {
   kind: '설비' | '5S' | '온습도' | '공정'
@@ -38,13 +39,6 @@ export interface FloorCheck {
 }
 
 export type StatusCounts = Record<WorkflowStatus, number>
-
-export function localDate(date = new Date()) {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
 
 function isoDate(year: number, month: number, day: number) {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
@@ -222,7 +216,7 @@ export async function getDashboardStats(targetDate?: string) {
     closed: customerAudits.reduce((sum, row) => sum + (Number(row.done) || 0), 0),
   }
 
-  const todayIso = targetDate ?? localDate()
+  const todayIso = targetDate ?? localIsoDate()
   const todayCompact = todayIso.replace(/-/g, '')
   const todayCount = docs.filter((d) => d.createdAt?.startsWith(todayIso)).length
 

@@ -1,4 +1,3 @@
-import { getAuthHeaders } from '@/lib/auth-client'
 import type { TraceBarcode } from '@/lib/trace'
 
 /**
@@ -29,10 +28,9 @@ const floorOf = (value: unknown): InboundItem['floor'] => (String(value) === '2'
 
 /** 바코드 대장 + 입고등록을 합쳐 입고 목록(최신순)을 만든다. */
 export async function fetchInbounds(): Promise<InboundItem[]> {
-  const headers = getAuthHeaders()
   const [ledgerRes, inventoryRes] = await Promise.all([
-    fetch('/api/trace-barcodes', { cache: 'no-store', headers }),
-    fetch('/api/inventory', { cache: 'no-store', headers }),
+    fetch('/api/trace-barcodes', { cache: 'no-store' }),
+    fetch('/api/inventory', { cache: 'no-store' }),
   ])
   const ledgerBody = await ledgerRes.json().catch(() => null)
   if (!ledgerRes.ok || !Array.isArray(ledgerBody?.data)) throw new Error('inbound-load')

@@ -2,17 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Check, ClipboardCheck, FileText, Printer, Save, Search } from 'lucide-react'
+import { Check, ClipboardCheck, Printer, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
-import { type ApprovalRequest } from '@/lib/approval'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { InboundLink } from '@/components/shipment/inbound-link'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
 import { Button } from '@/components/ui/button'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { cardQuantityText, cleanBarcode, fetchInbounds, findInbound, sheetQuantityFields, type InboundItem } from '@/lib/inbound'
 import { withShipmentBundle } from '@/lib/shipment-bundle'
 import { saveSheetDocument } from '@/lib/sheet-document'
@@ -22,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { SignatureOrName } from '@/components/shared/signature-or-name'
 import { defaultLotNo } from '@/lib/lot'
+import { localIsoDate } from '@/lib/date-nav'
 
 const APPEARANCE_SPEC = '① 외관 변형이 없을 것\n② 스크래치가 없을 것\n③ 감김(Winding)이 균일할 것\n④ 제품 변형 및 REEL 파손이 없을 것'
 // 예전 기본 문구로 저장된 성적서는 열 때 새 문구로 바꾼다 (직접 고친 문구는 그대로 둔다)
@@ -48,7 +48,6 @@ async function shrinkPhoto(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.75)
 }
 type Floor = '1' | '2' | '3'
-const FLOORS = ['1', '2', '3'] as const
 
 type Sheet = {
   id: string
@@ -94,20 +93,6 @@ type Sheet = {
   remark: string
   /** 검사 시료 사진 (줄인 JPEG data URL). 없으면 빈칸 */
   samplePhoto: string
-}
-
-function todayKey() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
-
-function signStep(approval: ApprovalRequest | null, slot: '작성' | '검토' | '승인') {
-  if (!approval) return undefined
-  if (slot === '작성') return approval.steps.find((step) => !step.role) ?? approval.steps[0]
-  if (slot === '검토') return approval.steps.find((step) => step.role === 'review')
-  return approval.steps.find((step) => step.role === 'approval')
 }
 
 function emptySheet(): Sheet {
@@ -283,11 +268,9 @@ export function IncomingInspectionView() {
   const canWrite = user?.role === 'editor' || user?.role === 'admin'
   const [sheets, setSheets] = useState<Sheet[]>([])
   const [activeId, setActiveId] = useState('')
-  const [floor, setFloor] = useState<Floor>('1')
   const [ready, setReady] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<Sheet | null>(null)
   const [catalog, setCatalog] = useState<CatalogRow[]>([])
-  const [approval, setApproval] = useState<ApprovalRequest | null>(null)
   const [moving, setMoving] = useState(false)
   const openedQuery = useRef(false)
   const savedSnapshot = useRef<Map<string, string>>(new Map())
@@ -329,7 +312,6 @@ export function IncomingInspectionView() {
         : []
       savedSnapshot.current = new Map(loaded.map((item) => [item.id, JSON.stringify(item)]))
       setSheets(loaded)
-      setFloor('1')
       setActiveId('')
       setReady(true)
       if (!response.ok) toast.error('수입검사 성적서를 불러오지 못했습니다.')
@@ -346,20 +328,17 @@ export function IncomingInspectionView() {
       if (!found) return
       openedQuery.current = true
       setActiveId(found.id)
-      setFloor(found.floor)
       return
     }
     const requested = searchParams.get('floor')
     const nextFloor: Floor = requested === '2' || requested === '3' ? requested : '1'
-    if (requested === '1' || requested === '2' || requested === '3') setFloor(nextFloor)
     // 입고 등록 화면에서 바코드를 들고 넘어온 경우: 그 바코드로 쓰던 성적서가 있으면 열고, 없으면 새로 만들어 입고 정보를 채운다.
     const barcodeParam = cleanBarcode(searchParams.get('barcode') ?? '')
     const owner = barcodeParam ? sheets.find((item) => item.barcode.toUpperCase() === barcodeParam) : undefined
     if (owner) {
       setActiveId(owner.id)
-      setFloor(owner.floor)
     } else if ((searchParams.get('new') === '1' || barcodeParam) && canWrite) {
-      const next = { ...emptySheet(), floor: nextFloor, inspectedOn: todayKey(), inspector: user?.displayName ?? '', remark: '실물 보관' }
+      const next = { ...emptySheet(), floor: nextFloor, inspectedOn: localIsoDate(), inspector: user?.displayName ?? '', remark: '실물 보관' }
       setSheets((current) => [next, ...current])
       setActiveId(next.id)
       if (barcodeParam) void linkByCode(barcodeParam, next.id)
@@ -380,12 +359,12 @@ export function IncomingInspectionView() {
         const results = await Promise.all([
           ...removed.map((id) => fetch('/api/incoming-inspections', {
             method: 'DELETE',
-            headers: getJsonAuthHeaders(),
+            headers: JSON_HEADERS,
             body: JSON.stringify({ id }),
           })),
           ...changed.map((item) => fetch('/api/incoming-inspections', {
             method: 'PUT',
-            headers: getJsonAuthHeaders(),
+            headers: JSON_HEADERS,
             body: JSON.stringify(item),
           })),
         ])
@@ -415,7 +394,7 @@ export function IncomingInspectionView() {
 
   useEffect(() => {
     if (!ready || authLoading || !user?.displayName) return
-    const today = todayKey()
+    const today = localIsoDate()
     setSheets((current) => {
       let changed = false
       const next = current.map((item) => {
@@ -431,26 +410,6 @@ export function IncomingInspectionView() {
       return changed ? next : current
     })
   }, [ready, authLoading, user?.displayName])
-
-  useEffect(() => {
-    const sheetId = sheet?.id
-    if (!sheetId) {
-      setApproval(null)
-      return
-    }
-    let stop = false
-    async function loadApproval() {
-      const response = await fetch('/api/approvals', { cache: 'no-store' })
-      const data = await response.json().catch(() => null)
-      if (stop || !response.ok || !Array.isArray(data?.data)) return
-      const rows = (data.data as ApprovalRequest[])
-        .filter((item) => item.target?.kind === 'incoming-inspection' && item.target.sheetId === sheetId && item.status !== 'cancelled')
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      setApproval(rows[0] ?? null)
-    }
-    void loadApproval()
-    return () => { stop = true }
-  }, [sheet?.id])
 
   /** 완료는 상태(작성중 ↔ 완료)만 바꾼다. 문서탐색기 저장은 '저장' 버튼으로 따로 한다. */
   function toggleDone() {
@@ -491,7 +450,6 @@ export function IncomingInspectionView() {
   /** 입고 바코드를 성적서에 연동하고, 입고등록에 있는 값(업체·규격·수량·로트·입고일)을 채운다. */
   function applyInbound(item: InboundItem, id = activeId) {
     const parsed = parseSpec(item.product)
-    setFloor(item.floor)
     setSheets((current) => current.map((row) => {
       if (row.id !== id) return row
       const sameProduct = row.company === item.company && row.spec === item.product
@@ -604,7 +562,6 @@ export function IncomingInspectionView() {
     if (activeId === pendingDelete.id) {
       const sibling = next.find((item) => item.floor === pendingDelete.floor && !item.done) ?? next.find((item) => !item.done) ?? next[0]
       setActiveId(sibling?.id ?? '')
-      if (sibling) setFloor(sibling.floor)
     }
     setPendingDelete(null)
   }
@@ -648,7 +605,7 @@ export function IncomingInspectionView() {
       }
       const saved = await fetch('/api/lot-cards', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify(card),
       })
       if (!saved.ok) throw new Error('save')

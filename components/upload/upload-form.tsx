@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { notifyDataChanged, useDataChanged } from '@/lib/data-events'
 import { normalizeLot, normalizeRegisteredLot, normalizeIssueDate } from '@/lib/lot'
 import dynamic from 'next/dynamic'
-import { getAuthHeaders, getSession } from '@/lib/auth-client'
+import { getSession } from '@/lib/auth-client'
 import { formatBytes } from '@/lib/format'
 import {
   ACCEPT_ALL_FILES,
@@ -315,7 +315,6 @@ export function UploadForm() {
       formData.append('file', target)
       const response = await fetch('/api/ocr/certificate', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: formData,
       })
       const body = await response.json().catch(() => ({}))
@@ -509,7 +508,6 @@ export function UploadForm() {
 
       const res = await fetch('/api/upload', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: formData,
       })
 

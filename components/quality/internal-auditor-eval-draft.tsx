@@ -5,7 +5,7 @@ import { ClipboardCheck, Layers, Link2, ListChecks, PenLine, Printer, Target, Us
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { StampApprovalButton } from '@/components/approvals/stamp-approval-button'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { qualificationExamKind, type QualificationLedgerRow } from '@/lib/qualification-ledger'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -395,7 +395,7 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
     try {
       const response = await fetch(config.apiPath, {
         method: 'POST',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({
           examinee,
           examineeId: examineeId.startsWith('legacy:') ? '' : examineeId,

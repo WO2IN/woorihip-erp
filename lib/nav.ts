@@ -83,10 +83,6 @@ export const NAV: NavSection[] = [
   },
 ]
 
-export function navSection(id: string) {
-  return NAV.find((section) => section.id === id)
-}
-
 /** 사이드바 메뉴에 없는 화면의 이름 (서식·점검표 상세 등). 더 긴 주소가 먼저 맞는다. */
 const EXTRA_PAGE_LABELS: [string, string][] = [
   ['/approvals', '결재 현황'],

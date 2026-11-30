@@ -17,7 +17,7 @@ import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { homeFloor } from '@/lib/access'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { barcodeSvg } from '@/lib/barcode-label'
 import { lineName, linesOf } from '@/lib/production-lines'
 import { SHIPMENT_BUNDLE_QUERY, withShipmentBundle } from '@/lib/shipment-bundle'
@@ -76,7 +76,7 @@ function stateOf(docs: Doc[]): StepState {
 }
 
 async function loadList(path: string): Promise<Doc[]> {
-  const response = await fetch(path, { cache: 'no-store', headers: getAuthHeaders() })
+  const response = await fetch(path, { cache: 'no-store' })
   const body = await response.json().catch(() => null)
   if (!response.ok || !Array.isArray(body?.data)) throw new Error(path)
   return body.data as Doc[]
@@ -356,7 +356,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
     try {
       const response = await fetch('/api/inventory', {
         method: 'PATCH',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({
           id: editingId,
           issueDate: form.issueDate,
@@ -403,7 +403,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
       ]
       for (const [path, docs] of plan) {
         for (const doc of docs) {
-          const response = await fetch(path, { method: 'DELETE', headers: getJsonAuthHeaders(user), body: JSON.stringify({ id: doc.id }) })
+          const response = await fetch(path, { method: 'DELETE', headers: JSON_HEADERS, body: JSON.stringify({ id: doc.id }) })
           if (!response.ok) {
             const result = await response.json().catch(() => ({}))
             throw new Error(result.error || '삭제하지 못했습니다.')
@@ -439,7 +439,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
     try {
       const response = await fetch('/api/inventory', {
         method: 'POST',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({
           issueDate: form.issueDate,
           company: form.company,
@@ -479,7 +479,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
     try {
       const response = await fetch('/api/trace-barcodes', {
         method: 'DELETE',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ inventoryId: inbound.id }),
       })
       const result = await response.json().catch(() => ({}))
@@ -502,7 +502,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
     try {
       const response = await fetch('/api/trace-barcodes', {
         method: 'POST',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ inventoryId: inbound.id }),
       })
       const result = await response.json().catch(() => ({}))

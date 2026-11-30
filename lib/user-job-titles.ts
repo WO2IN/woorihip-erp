@@ -21,8 +21,6 @@ export function jobTitleHasCrown(title: string | null | undefined): boolean {
   return Boolean(trimmed && CROWN_JOB_TITLES.has(trimmed))
 }
 
-export type JobTitle = (typeof JOB_TITLES)[number]
-
 export function parseJobTitle(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null
   const trimmed = String(value).trim()

@@ -2,7 +2,8 @@ import { cookies } from 'next/headers'
 import { HomeBoard } from '@/components/dashboard/home-board'
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth'
 import { isIsoDate } from '@/lib/date-nav'
-import { getDashboardStats, localDate } from '@/lib/dashboard-stats'
+import { getDashboardStats } from '@/lib/dashboard-stats'
+import { localIsoDate } from '@/lib/date-nav'
 import { applyTaskChecks, readMyTaskChecks } from '@/lib/my-tasks'
 
 export const dynamic = 'force-dynamic'
@@ -13,7 +14,7 @@ export default async function DashboardPage({
   searchParams: Promise<{ date?: string | string[] }>
 }) {
   const { date: requested } = await searchParams
-  const today = localDate()
+  const today = localIsoDate()
   // 잘못된 값이나 미래 날짜는 오늘로 되돌린다.
   const targetDate = typeof requested === 'string' && isIsoDate(requested) && requested <= today ? requested : today
 

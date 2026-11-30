@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Barcode, Check, ChevronRight, ClipboardCheck, FileCheck, Loader2, PackagePlus } from 'lucide-react'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 
 export type ShipmentDocStep = 'inbound' | 'incoming' | 'lot-card' | 'outgoing'
@@ -74,7 +73,7 @@ type Rec = { id?: string; sourceIncomingId?: string; sourceLotCardId?: string; b
 
 async function loadRecords(path: string): Promise<Rec[]> {
   try {
-    const response = await fetch(path, { cache: 'no-store', headers: getAuthHeaders() })
+    const response = await fetch(path, { cache: 'no-store' })
     const body = await response.json().catch(() => null)
     return Array.isArray(body?.data) ? (body.data as Rec[]) : []
   } catch {

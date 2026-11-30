@@ -9,7 +9,7 @@ import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatNumber1 } from '@/lib/format'
 import type { Floor3WorkLog } from '@/lib/floor3-work-log'
 import {
@@ -154,7 +154,7 @@ export function KpiView({ kind = 'incoming' }: { kind?: KpiKind }) {
     try {
       const response = await fetch('/api/quality/kpi', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ kind, state: next, detail }),
       })
       const result = await response.json().catch(() => ({}))

@@ -39,13 +39,6 @@ export const DEFAULT_TARGET = 2
 /** 납기준수 KPI 기본 목표(%) — 이상이면 달성 */
 export const DEFAULT_ON_TIME_TARGET = 95
 
-export const SCAR_LABEL: Record<ScarStatus, string> = {
-  none: '미발행',
-  issued: '발행',
-  action: '조치 중',
-  closed: '조치 완료',
-}
-
 export const EMPTY_STATE: KpiState = { target: DEFAULT_TARGET, monthTargets: {}, closed: [], lots: [] }
 
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -233,20 +226,6 @@ function shipBucketForLots(lots: InspectionLot[]): ShipBucket {
     bucket[unit] += lot.quantity
   }
   return bucket
-}
-
-/** 해당 기간 출하량이 가장 큰 단위(성적서) — Kg·EA가 같이 있어도 혼합 합산하지 않음 */
-export function outgoingRateBase(lots: InspectionLot[]): { qty: number; unit: 'Kg' | 'EA' | 'R' } {
-  const bucket = shipBucketForLots(lots)
-  let unit: 'Kg' | 'EA' | 'R' = 'Kg'
-  let qty = 0
-  for (const candidate of ['Kg', 'EA', 'R'] as const) {
-    if (bucket[candidate] > qty) {
-      qty = bucket[candidate]
-      unit = candidate
-    }
-  }
-  return { qty, unit }
 }
 
 /** 불량률 = 불량수량 ÷ 출하수량. 검사시료는 inspected에만 표시 */

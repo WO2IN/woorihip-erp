@@ -1,3 +1,4 @@
+import { localIsoDate } from '@/lib/date-nav'
 export type AuditKind = 'QSA' | 'QPA'
 
 export interface AuditRow {
@@ -15,11 +16,6 @@ export interface AuditRow {
   owner: string
 }
 
-export function todayIso() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 export function openOf(row: Pick<AuditRow, 'count' | 'done'>) {
   return Math.max(0, row.count - row.done)
 }
@@ -30,7 +26,7 @@ export function rateOf(row: Pick<AuditRow, 'count' | 'done'>) {
 
 export function statusOf(row: AuditRow) {
   const open = openOf(row)
-  const today = todayIso()
+  const today = localIsoDate()
   if (row.auditDate && row.auditDate > today) return '예정'
   if (open === 0 && row.closeDate) return '종결'
   if (open > 0 && row.dueDate && row.dueDate < today) return '지연'

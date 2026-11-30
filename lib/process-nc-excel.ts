@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { columnLetter } from './excel-utils'
 
 export interface ProcessNcExcelRow {
   code: string
@@ -64,17 +65,6 @@ const COLUMNS: ColumnSpec[] = [
   { header: '재발', key: 'recurred', width: 8, align: 'center' },
   { header: '대책 · 처리내용', key: 'remarks', width: 28, align: 'left', wrap: true },
 ]
-
-function columnLetter(index: number) {
-  let n = index
-  let letters = ''
-  while (n > 0) {
-    const rem = (n - 1) % 26
-    letters = String.fromCharCode(65 + rem) + letters
-    n = Math.floor((n - 1) / 26)
-  }
-  return letters
-}
 
 function paintRow(row: ExcelJS.Row, columnCount: number, fill: string) {
   for (let column = 1; column <= columnCount; column += 1) {

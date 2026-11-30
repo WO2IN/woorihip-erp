@@ -1,11 +1,3 @@
-export const YEARLY_CARDS = [
-  { label: '2026 지적사항', value: '6', unit: '건', sub: 'IATF 2차 사후관리심사 · 경부적합' },
-  { label: '개선 진행', value: '2', unit: '건', sub: '시정조치 · 유효성 확인 중' },
-  { label: '완료', value: '4', unit: '건', sub: '완료율 67%' },
-  { label: '인증기관', value: 'NQA', unit: '', sub: 'IATF 0545442 · CB 19621-T' },
-  { label: '다음 인증심사', value: '2027년', unit: '', sub: '재인증심사 · 일정 확인 필요' },
-] as const
-
 export const YEAR_BARS = [
   { year: '2024 예시', done: 5, open: 0 },
   { year: '2025 예시', done: 4, open: 0 },

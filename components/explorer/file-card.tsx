@@ -26,7 +26,6 @@ import { DocumentMetadata } from '@/lib/types'
 import { useAuth } from '@/components/auth/auth-context'
 import { documentDownloadName, documentFileKind, documentTypeLabel, isSheetDocumentType } from '@/lib/file-types'
 import { notifyDataChanged } from '@/lib/data-events'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { format } from 'date-fns'
 interface FileCardProps {
   document: DocumentMetadata
@@ -151,7 +150,6 @@ export function FileCard({
     try {
       const res = await fetch(`/api/documents/${document.id}`, {
         method: 'DELETE',
-        headers: getAuthHeaders(),
       })
       if (!res.ok) throw new Error()
       toast.success('문서가 삭제되었습니다.')

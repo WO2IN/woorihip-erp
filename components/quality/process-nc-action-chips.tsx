@@ -47,4 +47,3 @@ export function ProcessNcActionChecklist({
   )
 }
 
-export { PROCESS_NC_ACTIONS as processNcActionColumns }

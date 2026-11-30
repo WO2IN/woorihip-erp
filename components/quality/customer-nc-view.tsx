@@ -14,9 +14,10 @@ import {
   ncResponseDueDate,
   todayOccurrenceDate,
   WORKFLOW_STATUS_LABEL,
+  daysUntil,
 } from '@/lib/non-conformity'
 import { useAuth } from '@/components/auth/auth-context'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -79,13 +80,6 @@ const STAGE_BADGE = [
 
 function yearStartIso() {
   return `${new Date().getFullYear()}-01-01`
-}
-
-function daysUntil(fromIso: string, toIso: string) {
-  const from = Date.parse(`${fromIso}T12:00:00`)
-  const to = Date.parse(`${toIso}T12:00:00`)
-  if (!Number.isFinite(from) || !Number.isFinite(to)) return 0
-  return Math.round((to - from) / 86_400_000)
 }
 
 function stageIndex(row: CustomerNonconformity) {
@@ -269,7 +263,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
     if (!user) return
     const res = await fetch(API, {
       method: 'PATCH',
-      headers: getJsonAuthHeaders(user),
+      headers: JSON_HEADERS,
       body: JSON.stringify({ id, ...patch }),
     })
     if (!res.ok) {
@@ -284,7 +278,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
     if (!user) return
     const res = await fetch(API, {
       method: 'POST',
-      headers: getJsonAuthHeaders(user),
+      headers: JSON_HEADERS,
       body: JSON.stringify(formPayload(form)),
     })
     if (!res.ok) {
@@ -304,7 +298,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
     if (!user) return
     const res = await fetch(API, {
       method: 'DELETE',
-      headers: getJsonAuthHeaders(user),
+      headers: JSON_HEADERS,
       body: JSON.stringify({ id }),
     })
     if (!res.ok) {
@@ -325,7 +319,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
     if (!user || !editId) return
     const res = await fetch(API, {
       method: 'PATCH',
-      headers: getJsonAuthHeaders(user),
+      headers: JSON_HEADERS,
       body: JSON.stringify({ id: editId, ...formPayload(editForm) }),
     })
     if (!res.ok) {

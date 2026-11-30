@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'node:crypto'
 import { hashPassword, insertUser, isUsernameTaken } from '@/lib/auth'
 import { appendAuditLog } from '@/lib/storage'
 
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
 
   const passwordHash = await hashPassword(password)
   const newUser = {
-    id: uuidv4(),
+    id: randomUUID(),
     username,
     displayName,
     passwordHash,

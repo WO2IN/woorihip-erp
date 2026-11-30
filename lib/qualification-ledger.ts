@@ -1,5 +1,6 @@
 import { formatDotDate } from '@/lib/date-utils'
 import { chosungSearch } from '@/lib/korean'
+import { localIsoDate } from '@/lib/date-nav'
 
 export type QualificationLedgerStatus = 'valid' | 'expiring' | 'expired' | 'cancelled'
 
@@ -222,11 +223,6 @@ export function migrateQualificationLedgerCertNumbers(rows: QualificationLedgerR
   return draft.map((row) => enrichQualificationLedgerRow(row))
 }
 
-export function todayIso() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 function parseIsoDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   const [y, m, d] = value.split('-').map(Number)
@@ -236,7 +232,7 @@ function parseIsoDate(value: string) {
 
 export function deriveQualificationStatus(
   row: Pick<QualificationLedgerRow, 'status' | 'expiryDate'>,
-  today = todayIso(),
+  today = localIsoDate(),
 ): QualificationLedgerStatus {
   if (row.status === 'cancelled') return 'cancelled'
   const expiry = parseIsoDate(row.expiryDate)

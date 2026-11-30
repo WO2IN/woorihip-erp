@@ -9,11 +9,6 @@ export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
   not_started: '미진행',
 }
 
-export function nextWorkflowStatus(current: WorkflowStatus): WorkflowStatus {
-  const index = WORKFLOW_STATUS_ORDER.indexOf(current)
-  return WORKFLOW_STATUS_ORDER[(index + 1) % WORKFLOW_STATUS_ORDER.length]
-}
-
 /** YYYY-MM-DD (로컬 날짜) */
 export function todayOccurrenceDate(): string {
   const d = new Date()
@@ -136,10 +131,6 @@ export function isCustomerNcClosed(row: Pick<CustomerNonconformity, 'countermeas
   )
 }
 
-export function isCustomerNcStarted(row: Pick<CustomerNonconformity, 'countermeasurePlan' | 'processingResult' | 'effectivenessVerification'>) {
-  return [row.countermeasurePlan, row.processingResult, row.effectivenessVerification].some((s) => s !== 'not_started')
-}
-
 export function isCustomerNcOverdue(
   row: Pick<CustomerNonconformity, 'occurrenceDate' | 'responseDueDate' | 'countermeasurePlan' | 'processingResult' | 'effectivenessVerification'>,
   today = todayOccurrenceDate(),
@@ -224,4 +215,12 @@ export interface ProcessNonconformity {
   updatedAt?: string
   createdBy?: string
   createdById?: string
+}
+
+/** 두 YYYY-MM-DD 사이의 일수 (to - from). 날짜가 잘못되면 0 */
+export function daysUntil(fromIso: string, toIso: string) {
+  const from = Date.parse(`${fromIso}T12:00:00`)
+  const to = Date.parse(`${toIso}T12:00:00`)
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return 0
+  return Math.round((to - from) / 86_400_000)
 }

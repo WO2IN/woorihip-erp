@@ -8,7 +8,7 @@ import { useAuth } from '@/components/auth/auth-context'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Input } from '@/components/ui/input'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 
 type Doc = {
@@ -247,7 +247,7 @@ export function DocFlowBoard() {
     try {
       const results = await Promise.all(targets.map(([path, id]) => fetch(path, {
         method: 'DELETE',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ id }),
       })))
       if (!results.every((response) => response.ok)) throw new Error('삭제하지 못했습니다.')

@@ -47,7 +47,7 @@ import { lineName, linesOf } from '@/lib/production-lines'
 import { FilterChip, FilterSelect } from '@/components/shared/list-filters'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/components/auth/auth-context'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
 import { formatDefectRate } from '@/lib/format'
 import { useDataChanged } from '@/lib/data-events'
@@ -193,13 +193,12 @@ export function ShipmentView() {
     if (manual) setRefreshing(true)
     else setLoading(true)
     try {
-      const headers = getAuthHeaders()
       const [docRes, invRes, checkRes, templateRes, workRes] = await Promise.all([
-        fetch('/api/documents', { cache: 'no-store', headers }),
-        fetch('/api/inventory', { cache: 'no-store', headers }),
-        fetch('/api/process-checks', { cache: 'no-store', headers }),
-        fetch('/api/process-templates', { cache: 'no-store', headers }),
-        fetch('/api/floor3-work-logs', { cache: 'no-store', headers }),
+        fetch('/api/documents', { cache: 'no-store' }),
+        fetch('/api/inventory', { cache: 'no-store' }),
+        fetch('/api/process-checks', { cache: 'no-store' }),
+        fetch('/api/process-templates', { cache: 'no-store' }),
+        fetch('/api/floor3-work-logs', { cache: 'no-store' }),
       ])
       if (!docRes.ok) throw new Error('문서 목록을 불러오지 못했습니다.')
       if (!invRes.ok) throw new Error('입고 목록을 불러오지 못했습니다.')
@@ -522,7 +521,7 @@ export function ShipmentView() {
       }
       const response = await fetch('/api/inventory', {
         method: form.id ? 'PATCH' : 'POST',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify(payload),
       })
       const result = await response.json().catch(() => ({}))
@@ -534,7 +533,7 @@ export function ShipmentView() {
       if (form.id && (returnedQuantity !== Number(form.wasReturnedQuantity || 0) || logsChanged)) {
         const returnResponse = await fetch('/api/inventory', {
           method: 'PATCH',
-          headers: getJsonAuthHeaders(),
+          headers: JSON_HEADERS,
           body: JSON.stringify({ id: form.id, returnedQuantity, returnedWorkLogIds }),
         })
         const returnResult = await returnResponse.json().catch(() => ({}))
@@ -602,7 +601,7 @@ export function ShipmentView() {
     })
     if (!ok) return
     try {
-      const response = await fetch(`/api/documents/${encodeURIComponent(row.id)}`, { method: 'DELETE', headers: getJsonAuthHeaders() })
+      const response = await fetch(`/api/documents/${encodeURIComponent(row.id)}`, { method: 'DELETE', headers: JSON_HEADERS })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(result.error || '출고 삭제에 실패했습니다.')
       toast.success('출고와 성적서를 삭제했습니다.')
@@ -617,7 +616,7 @@ export function ShipmentView() {
     try {
       const response = await fetch('/api/inventory', {
         method: 'DELETE',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ id }),
       })
       const result = await response.json().catch(() => ({}))
@@ -638,12 +637,12 @@ export function ShipmentView() {
     const response = row.source === 'inventory'
       ? await fetch('/api/inventory', {
           method: 'PATCH',
-          headers: getJsonAuthHeaders(),
+          headers: JSON_HEADERS,
           body: JSON.stringify({ id: row.id, quantity, quantityUnit: row.unit || 'EA' }),
         })
       : await fetch('/api/documents', {
           method: 'PATCH',
-          headers: getJsonAuthHeaders(),
+          headers: JSON_HEADERS,
           body: JSON.stringify({ id: row.id, quantity }),
         })
     const result = await response.json().catch(() => ({}))
@@ -658,7 +657,7 @@ export function ShipmentView() {
     try {
       const response = await fetch('/api/documents', {
         method: 'PATCH',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ id: row.id, consumedInboundId: inboundId }),
       })
       const result = await response.json().catch(() => ({}))

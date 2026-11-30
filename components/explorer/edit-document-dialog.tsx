@@ -11,7 +11,7 @@ import { DocumentMetadata } from '@/lib/types'
 import { SHEET_DOCUMENT_TYPES, documentTypeLabel, normalizeSheetDocumentType } from '@/lib/file-types'
 import { toast } from 'sonner'
 import { notifyDataChanged } from '@/lib/data-events'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 
 interface EditDocumentDialogProps {
   document: DocumentMetadata
@@ -70,15 +70,13 @@ export function EditDocumentDialog({ document, open, onClose, onUpdate }: EditDo
       note: document.note || '',
     })
 
-    const headers = getAuthHeaders()
-  
     Promise.all([
-      fetch('/api/config?name=companies', { headers }).then(r => r.json()),
-      fetch('/api/config?name=document-types', { headers }).then(r => r.json()),
-      fetch('/api/config?name=materials', { headers }).then(r => r.json()),
-      fetch('/api/config?name=specifications', { headers }).then(r => r.json()),
-      fetch('/api/config?name=products', { headers }).then(r => r.json()),
-      fetch('/api/config?name=shipment-categories', { headers }).then(r => r.json()),
+      fetch('/api/config?name=companies').then(r => r.json()),
+      fetch('/api/config?name=document-types').then(r => r.json()),
+      fetch('/api/config?name=materials').then(r => r.json()),
+      fetch('/api/config?name=specifications').then(r => r.json()),
+      fetch('/api/config?name=products').then(r => r.json()),
+      fetch('/api/config?name=shipment-categories').then(r => r.json()),
     ]).then(([c, dt, m, s, p, sc]) => {
       setCompanies(c.data || [])
       setDocTypes(dt.data || [])
@@ -111,7 +109,7 @@ export function EditDocumentDialog({ document, open, onClose, onUpdate }: EditDo
     try {
       const res = await fetch('/api/documents', {
         method: 'PATCH',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({
           id: document.id,
           ...form,

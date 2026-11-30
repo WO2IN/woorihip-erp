@@ -12,8 +12,9 @@ import { useAuth } from '@/components/auth/auth-context'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { SectionTabs } from '@/components/shared/section-tabs'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
+import { localIsoDate } from '@/lib/date-nav'
 
 const CATEGORIES = ['전체', '원자재', '반제품', '완제품', '부자재', '기타'] as const
 const KINDS = ['원자재', '반제품', '완제품', '부자재', '기타'] as const
@@ -67,16 +68,9 @@ const SUMMARY = [
 
 const fieldClass = 'h-9 rounded-lg border-slate-200 bg-white text-sm'
 
-function todayIso() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
-
 function emptyForm(kind: Kind): Omit<ScrapItem, 'id' | 'no'> {
   return {
-    registeredOn: todayIso(),
+    registeredOn: localIsoDate(),
     kind,
     company: '',
     department: '',
@@ -285,7 +279,7 @@ export function ScrapView() {
     try {
       const response = await fetch('/api/quality/scrap', {
         method: 'PUT',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ rows: next }),
       })
       const result = await response.json().catch(() => ({}))
@@ -330,7 +324,7 @@ export function ScrapView() {
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `폐기품_${todayIso().replaceAll('-', '')}.csv`
+    link.download = `폐기품_${localIsoDate().replaceAll('-', '')}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }

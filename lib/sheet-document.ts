@@ -1,7 +1,6 @@
 'use client'
 
 import { toCanvas } from 'html-to-image'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { notifyDataChanged } from '@/lib/data-events'
 import {
   CERTIFICATE_TYPE,
@@ -254,7 +253,7 @@ export async function saveSheetDocument(input: SheetDocumentInput): Promise<Shee
     if (input.issueDate?.trim()) formData.append('issueDate', input.issueDate.trim())
     if (input.floor) formData.append('shipmentFloor', input.floor)
 
-    const response = await fetch('/api/upload', { method: 'POST', headers: getAuthHeaders(), body: formData })
+    const response = await fetch('/api/upload', { method: 'POST', body: formData })
     if (!response.ok) return { ok: false, error: await readError(response, `${label}를 문서탐색기에 저장하지 못했습니다.`) }
     notifyDataChanged('documents')
     notifyDataChanged('config')
@@ -262,19 +261,5 @@ export async function saveSheetDocument(input: SheetDocumentInput): Promise<Shee
   } catch (error) {
     console.error('서식 PDF 저장 실패:', error)
     return { ok: false, error: `${label}를 문서탐색기에 저장하지 못했습니다.` }
-  }
-}
-
-/** '완료 취소'할 때 문서탐색기에 자동 저장했던 문서를 치운다. */
-export async function removeSheetDocument(documentType: SheetDocumentKind, sourceSheetId: string): Promise<SheetDocumentResult> {
-  try {
-    const params = new URLSearchParams({ documentType, sourceSheetId })
-    const response = await fetch(`/api/upload?${params}`, { method: 'DELETE', headers: getAuthHeaders() })
-    if (!response.ok) return { ok: false, error: await readError(response, '문서탐색기의 문서를 지우지 못했습니다.') }
-    notifyDataChanged('documents')
-    return { ok: true }
-  } catch (error) {
-    console.error('서식 PDF 삭제 실패:', error)
-    return { ok: false, error: '문서탐색기의 문서를 지우지 못했습니다.' }
   }
 }

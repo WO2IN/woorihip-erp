@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
-import { getAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { UserRole } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { formatLastSeenLabel, isUserOnline } from '@/lib/user-presence'
@@ -514,12 +514,9 @@ export default function AdminUsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const authHeaders = useCallback(() => getAuthHeaders(), [])
-
   const loadUsers = useCallback(async () => {
     try {
       const res = await fetch('/api/users', {
-        headers: authHeaders(),
         cache: 'no-store',
       })
   
@@ -538,7 +535,7 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false)
     }
-  }, [authHeaders])
+  }, [])
 
   useEffect(() => { loadUsers() }, [loadUsers])
 
@@ -566,7 +563,6 @@ export default function AdminUsersPage() {
       return null
     })
     fetch(`/api/auth/signature?userId=${encodeURIComponent(editTarget.id)}`, {
-      headers: authHeaders(),
       cache: 'no-store',
     })
       .then(async (res) => {
@@ -580,11 +576,10 @@ export default function AdminUsersPage() {
     return () => {
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [editTarget, authHeaders])
+  }, [editTarget])
 
   const refreshSignaturePreview = async (userId: string) => {
     const res = await fetch(`/api/auth/signature?userId=${encodeURIComponent(userId)}`, {
-      headers: authHeaders(),
       cache: 'no-store',
     })
     setSignaturePreview((current) => {
@@ -612,7 +607,7 @@ export default function AdminUsersPage() {
       const body = new FormData()
       body.append('file', signatureFile)
       body.append('userId', editTarget.id)
-      const res = await fetch('/api/auth/signature', { method: 'PUT', headers: authHeaders(), body })
+      const res = await fetch('/api/auth/signature', { method: 'PUT', body })
       const data = await res.json().catch(() => null)
       if (!res.ok) throw new Error(data?.error || '서명 저장 실패')
       toast.success('서명을 저장했습니다.')
@@ -637,7 +632,6 @@ export default function AdminUsersPage() {
     try {
       const res = await fetch(`/api/auth/signature?userId=${encodeURIComponent(editTarget.id)}`, {
         method: 'DELETE',
-        headers: authHeaders(),
       })
       const data = await res.json().catch(() => null)
       if (!res.ok) throw new Error(data?.error || '서명 삭제 실패')
@@ -671,7 +665,7 @@ export default function AdminUsersPage() {
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: JSON_HEADERS,
         body: JSON.stringify(createForm),
       })
       const data = await res.json()
@@ -701,7 +695,7 @@ export default function AdminUsersPage() {
 
       const res = await fetch(`/api/users/${editTarget.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: JSON_HEADERS,
         body: JSON.stringify(body),
       })
       const data = await res.json()
@@ -720,7 +714,7 @@ export default function AdminUsersPage() {
     try {
       const res = await fetch(`/api/users/${target.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: JSON_HEADERS,
         body: JSON.stringify({ approve: true }),
       })
       const data = await res.json()
@@ -745,7 +739,6 @@ export default function AdminUsersPage() {
     try {
       const res = await fetch(`/api/users/${deleteTarget.id}`, {
         method: 'DELETE',
-        headers: authHeaders(),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)

@@ -1,6 +1,5 @@
 import type { PoolClient } from 'pg'
 import { ensureSetup, query, transaction } from './db'
-import { importLegacyJsonData } from './legacy-import'
 
 // JSON 파일 시절의 "배열 하나 = 컬렉션" 구조를 그대로 옮긴 저장소.
 // 각 행은 records 테이블에 (collection, id, position, data jsonb) 로 들어가고, position 이 배열 순서를 보존한다.
@@ -39,16 +38,6 @@ export function recordsReady() {
         updated_at timestamptz NOT NULL DEFAULT now()
       )
     `)
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS migrations (
-        name       text PRIMARY KEY,
-        applied_at timestamptz NOT NULL DEFAULT now()
-      )
-    `)
-    const { rowCount } = await client.query("SELECT 1 FROM migrations WHERE name = 'legacy-json-import'")
-    if (rowCount) return
-    await importLegacyJsonData(client)
-    await client.query("INSERT INTO migrations (name) VALUES ('legacy-json-import')")
   })
 }
 
@@ -342,7 +331,7 @@ export async function replaceRecords<T extends { id: string | number }>(collecti
   )
 }
 
-export async function insertRows(
+async function insertRows(
   client: PoolClient,
   collection: string,
   rows: { id: string; position: number; data: unknown }[],

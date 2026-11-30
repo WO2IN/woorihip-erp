@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { NC_DOC_SLOTS, type CountermeasureFile, type NcDocSlot } from '@/lib/non-conformity'
 import { cn } from '@/lib/utils'
 
@@ -42,7 +42,7 @@ export function CountermeasurePdfButton({
       body.set('slot', slot)
       body.set('id', recordId)
       body.set('file', next)
-      const res = await fetch('/api/quality/countermeasure-pdf', { method: 'POST', headers: getAuthHeaders(user), body })
+      const res = await fetch('/api/quality/countermeasure-pdf', { method: 'POST', body })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
         toast.error(typeof json.error === 'string' ? json.error : `${label}을(를) 저장하지 못했습니다.`)
@@ -65,7 +65,7 @@ export function CountermeasurePdfButton({
     try {
       const res = await fetch('/api/quality/countermeasure-pdf', {
         method: 'DELETE',
-        headers: getJsonAuthHeaders(user),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ kind, slot, id: recordId }),
       })
       const json = await res.json().catch(() => ({}))

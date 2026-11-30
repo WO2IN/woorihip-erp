@@ -39,7 +39,6 @@ import { FilePreviewDrawer } from './file-preview-drawer'
 import { cn } from '@/lib/utils'
 import { FILTER_CONSONANTS, chosungSearch, matchesChosung } from '@/lib/korean'
 import { useDataChanged } from '@/lib/data-events'
-import { getAuthHeaders } from '@/lib/auth-client'
 import { useAuth } from '@/components/auth/auth-context'
 import { toast } from 'sonner'
 import { searchText } from '@/lib/product-name'
@@ -570,13 +569,11 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
   
     try {
       const ids = [...selectedDocs]
-      const authHeaders = getAuthHeaders()
 
       const responses = await Promise.all(
         ids.map(id =>
           fetch(`/api/documents/${id}`, {
             method: 'DELETE',
-            headers: authHeaders,
           })
         )
       )

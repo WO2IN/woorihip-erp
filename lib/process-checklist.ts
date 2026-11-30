@@ -1,6 +1,3 @@
-export const PROCESS_CHECK_COMPANY = '한중NCS'
-export const PROCESS_CHECK_PRODUCT = 'BUSBAR MTM'
-
 export type ProcessYesNo = 'yes' | 'no'
 export type ProcessFieldType = 'yesno' | 'number' | 'choice'
 
@@ -141,8 +138,6 @@ export type ProcessAnswer = ProcessYesNo | number | string | ''
 
 export type ProcessFloor = 1 | 2 | 3
 
-export const PROCESS_FLOORS: ProcessFloor[] = [1, 2, 3]
-
 /** 코드에 고정된 라인은 없다. BUSBAR MTM도 다른 점검표와 같이 저장된 템플릿이다. */
 export const PROCESS_LINES: {
   id: string
@@ -180,13 +175,6 @@ export function sectionsOf(template: ProcessTemplate): ProcessTemplateSection[] 
   if (template.sections && template.sections.length > 0) return template.sections
   return [{ id: `${template.id}-items`, title: template.name, fields: template.items }]
 }
-
-export const PROCESS_CHART_FIELDS = [
-  { id: 'nickel_current', label: '니켈 전류', unit: 'A' },
-  { id: 'tin_current', label: '주석 전류', unit: 'A' },
-  { id: 'nickel_temp', label: '니켈 온도', unit: '℃' },
-  { id: 'tin_temp', label: '주석 온도', unit: '℃' },
-] as const
 
 export interface ProcessCheckRecord {
   id: string
@@ -288,20 +276,6 @@ export function answersForDisplay(
   return out
 }
 
-export function isOutOfRangeForDisplay(
-  field: ProcessFieldSpec,
-  value: ProcessAnswer,
-  record: ProcessCheckRecord,
-  secretReveal = false,
-) {
-  if (!processValuesRevealed(record, secretReveal)) return false
-  return isOutOfRange(field, value, true)
-}
-
-export function isWoorihipAccount(username: string | undefined) {
-  return (username ?? '').trim().toLowerCase() === 'woorihip'
-}
-
 export function countFilled(answers: Record<string, ProcessAnswer>, fields: ProcessFieldSpec[] = PROCESS_CHECK_FIELDS) {
   return fields.filter((field) => answers[field.id] !== '' && answers[field.id] != null).length
 }
@@ -312,10 +286,6 @@ export function recordFloor(record: ProcessCheckRecord): ProcessFloor {
 
 export function recordLineId(record: ProcessCheckRecord): ProcessLineId {
   return record.lineId ?? 'busbar-mtm'
-}
-
-export function linesForFloor(floor: ProcessFloor) {
-  return PROCESS_LINES.filter((line) => line.floors.includes(floor))
 }
 
 export function numericAnswer(value: ProcessAnswer) {

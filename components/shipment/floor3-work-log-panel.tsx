@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDefectRate } from '@/lib/format'
 import { Floor3WorkLog } from '@/lib/floor3-work-log'
 import {
@@ -141,7 +141,6 @@ export function Floor3WorkLogPanel({
 }) {
   const writingFloor: 1 | 2 | 3 = floor === 'all' ? (lockedFloor ?? 3) : Number(floor) as 1 | 2 | 3
   const [settingCompanies, setSettingCompanies] = useState<string[]>([])
-  const [settingProducts, setSettingProducts] = useState<string[]>([])
   const [platingPairs, setPlatingPairs] = useState<{ company: string; product: string }[]>([])
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(() => emptyForm(company, product, unit, writingFloor))
@@ -152,12 +151,10 @@ export function Floor3WorkLogPanel({
     let cancelled = false
     Promise.all([
       fetch('/api/config?name=companies', { cache: 'no-store' }).then((response) => response.json()),
-      fetch('/api/config?name=products', { cache: 'no-store' }).then((response) => response.json()),
       fetch('/api/plating-info', { cache: 'no-store' }).then((response) => response.json()),
-    ]).then(([companies, products, plating]) => {
+    ]).then(([companies, plating]) => {
       if (cancelled) return
       setSettingCompanies(Array.isArray(companies.data) ? companies.data : [])
-      setSettingProducts(Array.isArray(products.data) ? products.data : [])
       const rows = Array.isArray(plating.rows) ? plating.rows : []
       setPlatingPairs(rows.flatMap((row: { company?: string; product?: string }) => {
         const companyName = String(row.company ?? '').trim()
@@ -205,7 +202,7 @@ export function Floor3WorkLogPanel({
     try {
       const response = await fetch('/api/floor3-work-logs', {
         method: 'POST',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({
           id: form.id || undefined,
           company: form.company,
@@ -250,7 +247,7 @@ export function Floor3WorkLogPanel({
     try {
       const response = await fetch('/api/floor3-work-logs', {
         method: 'DELETE',
-        headers: getJsonAuthHeaders(),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ id: row.id }),
       })
       const result = await response.json().catch(() => ({}))
@@ -414,7 +411,6 @@ export function Floor3WorkLogPanel({
                   listAll
                   options={productOptions}
                   value={form.product}
-                  onOptionsChange={setSettingProducts}
                   onChange={(value) => {
                     const matched = catalog.find((item) => item.product === value && (!form.company || item.company === form.company))
                     setForm({ ...form, product: value, company: form.company || matched?.company || '' })

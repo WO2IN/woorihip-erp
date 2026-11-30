@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { toast } from 'sonner'
 import { notifyDataChanged } from '@/lib/data-events'
-import { getJsonAuthHeaders, getSession } from '@/lib/auth-client'
+import { getSession, JSON_HEADERS } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 import { searchText } from '@/lib/product-name'
 import {
@@ -32,7 +32,7 @@ function authHeadersOrThrow(): HeadersInit {
   if (!session) {
     throw new Error('로그인이 필요합니다.')
   }
-  return getJsonAuthHeaders(session)
+  return JSON_HEADERS
 }
 
 function Highlight({ text, keyword }: { text: string; keyword: string }) {

@@ -8,7 +8,7 @@ import { useAuth } from '@/components/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import type { QualificationLedgerRow } from '@/lib/qualification-ledger'
 import {
   extractOverlaysFromPeople,
@@ -543,7 +543,7 @@ export function SuitabilitySheet() {
 
     const response = await fetch('/api/quality/suitability', {
       method: 'PUT',
-      headers: getJsonAuthHeaders(user),
+      headers: JSON_HEADERS,
       body: JSON.stringify({ data: payload }),
     })
     if (!response.ok) return false
@@ -566,7 +566,7 @@ export function SuitabilitySheet() {
 
     const ledgerPut = await fetch('/api/quality/qualifications', {
       method: 'PUT',
-      headers: getJsonAuthHeaders(user),
+      headers: JSON_HEADERS,
       body: JSON.stringify({ rows: nextRows, detail: '적격성평가서 연동', silent: true }),
     })
     return ledgerPut.ok
@@ -691,7 +691,7 @@ export function SuitabilitySheet() {
     stampWrites.current += 1
     const response = await fetch('/api/quality/suitability-stamps', {
       method: 'PATCH',
-      headers: getJsonAuthHeaders(user),
+      headers: JSON_HEADERS,
       body: JSON.stringify({
         personId: person.id,
         step: label,

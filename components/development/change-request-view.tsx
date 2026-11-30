@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { Textarea } from '@/components/ui/textarea'
-import { getJsonAuthHeaders, getSession } from '@/lib/auth-client'
+import { getSession, JSON_HEADERS } from '@/lib/auth-client'
 import {
   CONTENT_OPTIONS,
   HANDLING_OPTIONS,
@@ -164,7 +164,7 @@ export function ChangeRequestView({
       const files = await encodeAttachments(beforeBlobs, afterBlobs)
       const response = await fetch(API, {
         method: 'PUT',
-        headers: getJsonAuthHeaders(session),
+        headers: JSON_HEADERS,
         body: JSON.stringify({
           row,
           files,
@@ -200,7 +200,7 @@ export function ChangeRequestView({
     }
     const response = await fetch(`${API}/excel`, {
       method: 'POST',
-      headers: getJsonAuthHeaders(),
+      headers: JSON_HEADERS,
       body: JSON.stringify({ row, files }),
     })
     if (!response.ok) {

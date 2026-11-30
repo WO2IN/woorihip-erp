@@ -1,21 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
-import { BuildingIcon, ChevronRightIcon, ClipboardCheckIcon, FactoryIcon, ThermometerIcon, Trash2Icon, WrenchIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog'
-import { toast } from 'sonner'
+import { BuildingIcon, ChevronRightIcon, ClipboardCheckIcon, FactoryIcon, ThermometerIcon, WrenchIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { TodayStatusBadge } from '@/components/shared/today-status-badge'
 import type { TodayStatus } from '@/lib/today-check'
@@ -105,107 +91,5 @@ export function TargetRow({
       </Link>
       {trailing}
     </div>
-  )
-}
-
-interface TargetListRowProps {
-  href: string
-  name: string
-  floor?: string | null
-  department?: string | null
-  manager?: string | null
-  inspectorName?: string | null
-  deleteTitle: string
-  deleteDescription: string
-  deleteAction: (id: number) => Promise<void>
-  id: number
-  status?: TodayStatus
-  statusLabel?: string
-  gap?: string
-  todayLabel?: string
-  canDelete?: boolean
-  kind?: TargetKind
-}
-
-export function TargetListRow({
-  href,
-  name,
-  department,
-  manager,
-  inspectorName,
-  deleteTitle,
-  deleteDescription,
-  deleteAction,
-  id,
-  status,
-  statusLabel,
-  gap,
-  todayLabel,
-  canDelete = false,
-  kind = 'daily',
-}: TargetListRowProps) {
-  const [pending, setPending] = useState(false)
-  const person = inspectorName || manager
-
-  async function handleDelete() {
-    setPending(true)
-    try {
-      await deleteAction(id)
-      toast.success('삭제되었습니다.')
-    } catch (error) {
-      console.error('[v0] delete target error:', error)
-      toast.error('삭제에 실패했습니다.')
-    } finally {
-      setPending(false)
-    }
-  }
-
-  return (
-    <TargetRow
-      href={href}
-      name={name}
-      department={department}
-      person={person}
-      status={status}
-      statusLabel={statusLabel}
-      gap={gap}
-      todayLabel={todayLabel}
-      kind={kind}
-      trailing={
-        canDelete ? (
-      <AlertDialog>
-        <AlertDialogTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="mr-3 self-center shrink-0 text-muted-foreground hover:text-destructive"
-            />
-          }
-        >
-          <Trash2Icon />
-          <span className="sr-only">{name} 삭제</span>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{deleteTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{deleteDescription}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>취소</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
-              onClick={handleDelete}
-              disabled={pending}
-            >
-              삭제
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-        ) : null
-      }
-    />
   )
 }

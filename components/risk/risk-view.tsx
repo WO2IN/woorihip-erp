@@ -31,7 +31,7 @@ import { DistributionBar, FIELD, LABEL, MethodPicker, Panel, Pill, ProgressMini,
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { SectionTabs } from '@/components/shared/section-tabs'
 import { Button } from '@/components/ui/button'
-import { getAuthHeaders, getJsonAuthHeaders } from '@/lib/auth-client'
+import { JSON_HEADERS } from '@/lib/auth-client'
 import {
   EVAL_TYPES,
   METHODS,
@@ -46,7 +46,6 @@ import {
   isMandatory,
   krasLabel,
   needsImprovement,
-  riskId,
   riskScore,
   today,
   zoneOf,
@@ -102,7 +101,7 @@ export function RiskView() {
 
   useEffect(() => {
     let alive = true
-    fetch('/api/risk-assessment', { cache: 'no-store', headers: getAuthHeaders() })
+    fetch('/api/risk-assessment', { cache: 'no-store' })
       .then(async (response) => {
         const result = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(result.error || '위험성평가를 불러오지 못했습니다.')
@@ -127,7 +126,7 @@ export function RiskView() {
   const persist = async (assessment: RiskAssessment) => {
     const response = await fetch('/api/risk-assessment', {
       method: 'POST',
-      headers: getJsonAuthHeaders(),
+      headers: JSON_HEADERS,
       body: JSON.stringify({ action: 'save', assessment }),
     })
     const result = await response.json().catch(() => ({}))
@@ -153,22 +152,10 @@ export function RiskView() {
     openTab('edit', assessment.id)
   }
 
-  const removeAssessment = async (id: string) => {
-    const response = await fetch('/api/risk-assessment', {
-      method: 'POST',
-      headers: getJsonAuthHeaders(),
-      body: JSON.stringify({ action: 'delete', id }),
-    })
-    const result = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(result.error || '평가를 삭제하지 못했습니다.')
-    setAssessments((current) => current.filter((item) => item.id !== id))
-    if (editId === id) openTab('dash')
-  }
-
   const saveSettings = async (next: RiskSettings) => {
     const response = await fetch('/api/risk-assessment', {
       method: 'POST',
-      headers: getJsonAuthHeaders(),
+      headers: JSON_HEADERS,
       body: JSON.stringify({ action: 'settings', settings: next }),
     })
     const result = await response.json().catch(() => ({}))
@@ -179,7 +166,7 @@ export function RiskView() {
   const replaceAll = async (action: 'reset' | 'import', payload?: { settings: RiskSettings; assessments: RiskAssessment[] }) => {
     const response = await fetch('/api/risk-assessment', {
       method: 'POST',
-      headers: getJsonAuthHeaders(),
+      headers: JSON_HEADERS,
       body: JSON.stringify(action === 'reset' ? { action } : { action, ...payload }),
     })
     const result = await response.json().catch(() => ({}))
