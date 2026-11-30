@@ -372,7 +372,7 @@ function FloorSheets({
   const defaultFloor = /^[123]$/.test(selectedFloor) ? selectedFloor : undefined
   const missingOf = (card: SummaryCard) => card.missingCount ?? card.items.filter((item) => item.status === 'missing').length
   const tabPick = initialTabTitle ? cards.find((item) => item.title === initialTabTitle) : undefined
-  const firstOpen = tabPick ?? cards.find((card) => missingOf(card) > 0) ?? cards.find((card) => card.items.length > 0) ?? cards[0]
+  const firstOpen = tabPick ?? cards[0]
   const [activeTitle, setActiveTitle] = useState(firstOpen?.title)
   const card = cards.find((item) => item.title === activeTitle) ?? cards[0]
   if (!card) return null
