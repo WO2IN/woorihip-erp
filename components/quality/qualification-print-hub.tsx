@@ -11,7 +11,7 @@ import {
   type CertPhoto,
 } from '@/components/quality/recognition-certificate-draft'
 import { ExamPrintSheet } from '@/components/quality/exam-print-sheet'
-import { SuitabilityLedgerPrintPage } from '@/components/quality/suitability-sheet'
+import { SuitabilityLedgerPrintPage } from '@/components/quality/suitability/print'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
