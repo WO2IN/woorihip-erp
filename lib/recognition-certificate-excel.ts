@@ -4,6 +4,7 @@ import { readQualificationIdPhotoPlaceholderDataUrl } from '@/lib/qualification-
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import sharp from 'sharp'
+import { localIsoDate } from '@/lib/date-nav'
 
 const TEMPLATE = path.join(process.cwd(), 'templates', 'recognition-certificate.xlsx')
 
@@ -257,7 +258,7 @@ export async function buildRecognitionCertificateWorkbook(input: RecognitionCert
   const issueIso =
     input.issueDate.trim() && /^\d{4}-\d{2}-\d{2}$/.test(input.issueDate.trim())
       ? input.issueDate.trim()
-      : new Date().toISOString().slice(0, 10)
+      : localIsoDate()
   writeText(ws, 'C37', formatRecognitionIssueDateKorean(issueIso))
   ws.unMergeCells('C37:G37')
   ws.mergeCells('C37:F37')

@@ -28,10 +28,11 @@ import {
 import { displayDate, formatQuantity } from '@/lib/stock'
 import { cn } from '@/lib/utils'
 import { confirmModal } from '@/components/shared/confirm-modal'
+import { localIsoDate } from '@/lib/date-nav'
 
 const emptyForm = (company: string, product: string, unit: string, floor: 1 | 2 | 3) => ({
   id: '',
-  workDate: new Date().toISOString().slice(0, 10),
+  workDate: localIsoDate(),
   company,
   product,
   unit: unit || 'EA',

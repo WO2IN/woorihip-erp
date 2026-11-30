@@ -1,4 +1,5 @@
 import { compactDate, displayDate, type FlowLot } from '@/lib/stock'
+import { localIsoDate } from '@/lib/date-nav'
 
 export type TabKey = 'flow' | 'stock' | 'moves' | 'work'
 
@@ -40,7 +41,7 @@ export type InventoryForm = {
 }
 
 export const emptyForm = (): InventoryForm => ({
-  issueDate: new Date().toISOString().slice(0, 10),
+  issueDate: localIsoDate(),
   company: '',
   product: '',
   floor: '1',

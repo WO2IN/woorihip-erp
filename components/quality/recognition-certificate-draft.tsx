@@ -12,6 +12,7 @@ import type { QualificationLedgerRow } from '@/lib/qualification-ledger'
 import { QUALIFICATION_ID_PHOTO_PLACEHOLDER_URL } from '@/lib/qualification-id-photo-placeholder'
 import { QualificationStatCard } from '@/components/quality/qualification-stat-card'
 import { cn } from '@/lib/utils'
+import { localIsoDate } from '@/lib/date-nav'
 
 type CertDraft = {
   name: string
@@ -38,10 +39,6 @@ const EMPTY_DRAFT: CertDraft = {
   issuer: '',
 }
 
-function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10)
-}
-
 export function draftFromRow(row: QualificationLedgerRow): CertDraft {
   return {
     name: row.name,
@@ -51,7 +48,7 @@ export function draftFromRow(row: QualificationLedgerRow): CertDraft {
     issued: row.joinDate || row.acquiredDate,
     expiry: row.expiryDate,
     duty: row.qualification,
-    issueDate: todayIsoDate(),
+    issueDate: localIsoDate(),
     issuer: DEFAULT_ISSUER,
   }
 }

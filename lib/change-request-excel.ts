@@ -15,6 +15,7 @@ import type { ChangeRequestFile } from '@/lib/change-request-files'
 import { formatDotDate } from '@/lib/date-utils'
 import { readUserSignature } from '@/lib/auth'
 import { signatureForBox } from '@/lib/signature'
+import { localIsoDate } from '@/lib/date-nav'
 
 const TEMPLATE = path.join(process.cwd(), 'templates', '4m-change-request.xlsx')
 
@@ -326,7 +327,7 @@ export async function buildChangeRequestWorkbook(row: ChangeRequest, files: Chan
 
 export async function renderChangeRequestDownload(row: ChangeRequest, files: ChangeRequestFile[] = []) {
   const { buffer, extras } = await buildChangeRequestWorkbook(row, files)
-  const date = new Date().toISOString().slice(0, 10)
+  const date = localIsoDate()
   const xlsxName = `4M_변경요청서_${date}.xlsx`
   if (!extras.length) {
     return {

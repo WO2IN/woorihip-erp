@@ -49,6 +49,7 @@ import {
 } from '@/lib/risk/model'
 import { confirmModal } from '@/components/shared/confirm-modal'
 import { toast } from 'sonner'
+import { localIsoDate } from '@/lib/date-nav'
 
 const PAGE_SIZE = 10
 
@@ -655,7 +656,7 @@ function downloadJson(payload: { settings: RiskSettings; assessments: RiskAssess
   const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
-  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+  const stamp = localIsoDate().replace(/-/g, '')
   link.href = url
   link.download = `위험성평가_백업_${stamp}.json`
   link.click()

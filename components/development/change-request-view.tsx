@@ -26,6 +26,7 @@ import {
 } from '@/lib/change-request'
 import { cn } from '@/lib/utils'
 import { confirmModal } from '@/components/shared/confirm-modal'
+import { localIsoDate } from '@/lib/date-nav'
 
 const API = '/api/development/change-requests'
 
@@ -213,7 +214,7 @@ export function ChangeRequestView({
     const link = document.createElement('a')
     const encodedName = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/)?.[1]
     link.href = url
-    link.download = encodedName ? decodeURIComponent(encodedName) : `4M_변경요청서_${new Date().toISOString().slice(0, 10)}.xlsx`
+    link.download = encodedName ? decodeURIComponent(encodedName) : `4M_변경요청서_${localIsoDate()}.xlsx`
     link.click()
     URL.revokeObjectURL(url)
   }

@@ -86,6 +86,7 @@ import {
 import { StockTable } from './ledger/stock-table'
 import { MovementTable } from './ledger/movement-table'
 import { ReturnedWorkLogPicker } from './ledger/returned-work-log-picker'
+import { localIsoDate } from '@/lib/date-nav'
 
 export function ShipmentView() {
   const { user } = useAuth()
@@ -535,7 +536,7 @@ export function ShipmentView() {
       id: row.id,
       issueDate: row.issueDate.length === 8
         ? `${row.issueDate.slice(0, 4)}-${row.issueDate.slice(4, 6)}-${row.issueDate.slice(6, 8)}`
-        : new Date().toISOString().slice(0, 10),
+        : localIsoDate(),
       company: row.company,
       product: row.product,
       floor: row.floor || '1',
@@ -769,7 +770,7 @@ export function ShipmentView() {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `입출고관리_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`
+      link.download = `입출고관리_${localIsoDate().replace(/-/g, '')}.xlsx`
       link.click()
       URL.revokeObjectURL(url)
       toast.success('엑셀 파일을 다운로드했습니다.')

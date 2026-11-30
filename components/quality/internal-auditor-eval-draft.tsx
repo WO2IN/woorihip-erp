@@ -16,6 +16,7 @@ import { INSPECTOR_PAPERS, INSPECTOR_PASS_SCORE, INSPECTOR_SET_OPERATION } from 
 import { ExamPrintSheet, waitForExamImages, type ExamPrintInput } from '@/components/quality/exam-print-sheet'
 import { QualificationStatCard } from '@/components/quality/qualification-stat-card'
 import { cn } from '@/lib/utils'
+import { localIsoDate } from '@/lib/date-nav'
 
 type ExamDraftConfig = {
   papers: ExamPaper[]
@@ -159,7 +160,7 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
   const [paperId, setPaperId] = useState(config.papers[0].id)
   const [roster, setRoster] = useState<RosterPerson[]>([])
   const [examineeId, setExamineeId] = useState('')
-  const [examDate, setExamDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [examDate, setExamDate] = useState(() => localIsoDate())
   const [supervisor, setSupervisor] = useState(config.defaultSupervisor)
   const [showKey, setShowKey] = useState(false)
   const [scoredPapers, setScoredPapers] = useState<Record<string, boolean>>({})
