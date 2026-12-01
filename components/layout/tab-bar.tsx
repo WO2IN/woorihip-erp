@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { House, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -17,16 +17,23 @@ export type FrameTab = {
 
 type TabsValue = {
   frames: FrameTab[]
+  /** 탭 줄에서 현재 화면(MAIN_TAB) 탭이 frames 사이 몇 번째에 있는지 */
+  mainPos: number
   activeId: string
   openTab: (href: string, title: string) => void
   activate: (id: string) => void
   close: (id: string) => void
+  /** 드래그로 탭 순서 바꾸기: fromId 탭을 toId 탭 자리로 옮긴다. pinMain 이면 현재 화면 탭은 맨 앞에 둔다. */
+  move: (fromId: string, toId: string, pinMain?: boolean) => void
+  /** 현재 화면 탭을 frames 로 내리고(자리 유지) 첫 자리로 보낸다. 대시보드로 갈 때 쓴다. */
+  stashMain: (href: string, title: string) => void
 }
 
 const TabsContext = createContext<TabsValue | null>(null)
 
 export function TabsProvider({ children }: { children: ReactNode }) {
   const [frames, setFrames] = useState<FrameTab[]>([])
+  const [mainPos, setMainPos] = useState(0)
   const [activeId, setActiveId] = useState(MAIN_TAB)
 
   const openTab = useCallback((href: string, title: string) => {
@@ -37,11 +44,39 @@ export function TabsProvider({ children }: { children: ReactNode }) {
   const activate = useCallback((id: string) => setActiveId(id), [])
 
   const close = useCallback((id: string) => {
-    setFrames((current) => current.filter((frame) => frame.id !== id))
+    const index = frames.findIndex((frame) => frame.id === id)
+    if (index === -1) return
+    setFrames(frames.filter((frame) => frame.id !== id))
+    if (index < mainPos) setMainPos(mainPos - 1)
     setActiveId((current) => (current === id ? MAIN_TAB : current))
-  }, [])
+  }, [frames, mainPos])
 
-  const value = useMemo(() => ({ frames, activeId, openTab, activate, close }), [frames, activeId, openTab, activate, close])
+  const move = useCallback((fromId: string, toId: string, pinMain = false) => {
+    if (fromId === toId) return
+    const order = frames.map((frame) => frame.id)
+    order.splice(pinMain ? 0 : mainPos, 0, MAIN_TAB)
+    const from = order.indexOf(fromId)
+    const to = order.indexOf(toId)
+    if (from === -1 || to === -1) return
+    order.splice(to, 0, ...order.splice(from, 1))
+    const byId = new Map(frames.map((frame) => [frame.id, frame]))
+    setFrames(order.filter((id) => id !== MAIN_TAB).map((id) => byId.get(id)!))
+    setMainPos(order.indexOf(MAIN_TAB))
+  }, [frames, mainPos])
+
+  const stashMain = useCallback((href: string, title: string) => {
+    if (!frames.some((frame) => frame.id === href)) {
+      const next = [...frames]
+      next.splice(mainPos, 0, { id: href, href, title: title || href })
+      setFrames(next)
+    }
+    setMainPos(0)
+  }, [frames, mainPos])
+
+  const value = useMemo(
+    () => ({ frames, mainPos, activeId, openTab, activate, close, move, stashMain }),
+    [frames, mainPos, activeId, openTab, activate, close, move, stashMain],
+  )
   return <TabsContext.Provider value={value}>{children}</TabsContext.Provider>
 }
 
@@ -68,8 +103,39 @@ const TAB_IDLE =
 
 /** 상단 탭 줄. 첫 탭은 현재 화면, 그 뒤는 메뉴에서 연 화면들이다. */
 export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mainHome?: boolean }) {
-  const { frames, activeId, openTab, activate, close } = useTabs()
+  const { frames, mainPos, activeId, activate, close, move, stashMain } = useTabs()
   const router = useRouter()
+  const dragId = useRef<string | null>(null)
+  const [dragging, setDragging] = useState<string | null>(null)
+
+  // 홈 화면이면 현재 화면 탭(🏠)은 맨 앞에 고정하고, 아니면 frames 사이 mainPos 자리에 끼워 그린다.
+  const pos = mainHome ? 0 : mainPos
+  const order = [...frames.slice(0, pos).map((frame) => frame.id), MAIN_TAB, ...frames.slice(pos).map((frame) => frame.id)]
+
+  // 탭을 잡아 끌면, 다른 탭의 가운데를 넘을 때 그 자리로 옮겨 보여 준다. (가운데 기준이라 너비가 다른 탭끼리 떨리지 않는다)
+  const dragProps = (id: string) => ({
+    draggable: true,
+    onDragStart: (event: DragEvent) => {
+      dragId.current = id
+      setDragging(id)
+      event.dataTransfer.effectAllowed = 'move'
+    },
+    onDragOver: (event: DragEvent) => {
+      if (!dragId.current) return
+      event.preventDefault()
+      const from = order.indexOf(dragId.current)
+      const to = order.indexOf(id)
+      if (from === -1 || from === to || (mainHome && id === MAIN_TAB)) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      const middle = rect.left + rect.width / 2
+      if (from < to ? event.clientX > middle : event.clientX < middle) move(dragId.current, id, mainHome)
+    },
+    onDrop: (event: DragEvent) => event.preventDefault(),
+    onDragEnd: () => {
+      dragId.current = null
+      setDragging(null)
+    },
+  })
 
   const tabClass = (active: boolean) => cn(TAB_BASE, active ? TAB_ACTIVE : TAB_IDLE)
   const closeButtonClass = (active: boolean) => cn(
@@ -77,9 +143,9 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
     active ? 'text-muted-foreground hover:bg-muted hover:text-foreground' : 'text-slate-500 hover:bg-slate-200/80 hover:text-slate-900',
   )
 
-  // 첫 탭은 주소창의 화면이라 없앨 수 없다. 닫으면 다음 탭을 그 자리로 올리고, 남은 탭이 없으면 대시보드로 간다.
+  // 현재 화면 탭은 주소창의 화면이라 없앨 수 없다. 닫으면 옆 탭을 그 자리로 올리고, 남은 탭이 없으면 대시보드로 간다.
   function closeMain() {
-    const next = frames[0]
+    const next = frames[mainPos] ?? frames[mainPos - 1]
     if (next) {
       close(next.id)
       router.push(next.href)
@@ -92,7 +158,7 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
   // 홈 탭은 항상 맨 앞에 둔다. 지금 화면이 대시보드가 아니면, 그 화면을 탭으로 남겨 두고 대시보드로 간다.
   function goHome() {
     const here = `${window.location.pathname}${window.location.search}`
-    openTab(here, mainLabel)
+    stashMain(here, mainLabel)
     router.push('/')
     activate(MAIN_TAB)
   }
@@ -106,26 +172,29 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
           </button>
         </div>
       )}
-      <div className={tabClass(activeId === MAIN_TAB)}>
-        <button
-          type="button"
-          onClick={() => activate(MAIN_TAB)}
-          className={cn('min-w-0 text-left', mainHome ? 'flex h-5 items-center justify-center' : 'truncate')}
-          title={mainLabel}
-          aria-label={mainHome ? mainLabel : undefined}
-        >
-          {mainHome ? <House className="h-4 w-4" /> : mainLabel}
-        </button>
-        {!mainHome && (
-          <button type="button" onClick={closeMain} aria-label={`${mainLabel} 탭 닫기`} className={closeButtonClass(activeId === MAIN_TAB)}>
-            <X className="h-3.5 w-3.5" />
+      {order.map((id) => {
+        if (id === MAIN_TAB) return (
+        <div key={MAIN_TAB} {...(mainHome ? {} : dragProps(MAIN_TAB))} className={cn(tabClass(activeId === MAIN_TAB), dragging === MAIN_TAB && 'opacity-50')}>
+          <button
+            type="button"
+            onClick={() => activate(MAIN_TAB)}
+            className={cn('min-w-0 text-left', mainHome ? 'flex h-5 items-center justify-center' : 'truncate')}
+            title={mainLabel}
+            aria-label={mainHome ? mainLabel : undefined}
+          >
+            {mainHome ? <House className="h-4 w-4" /> : mainLabel}
           </button>
-        )}
-      </div>
-      {frames.map((frame) => {
+          {!mainHome && (
+            <button type="button" onClick={closeMain} aria-label={`${mainLabel} 탭 닫기`} className={closeButtonClass(activeId === MAIN_TAB)}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        )
+        const frame = frames.find((item) => item.id === id)!
         const { label, dev } = splitTitle(frame.title)
         return (
-          <div key={frame.id} className={tabClass(activeId === frame.id)}>
+          <div key={frame.id} {...dragProps(frame.id)} className={cn(tabClass(activeId === frame.id), dragging === frame.id && 'opacity-50')}>
             <button type="button" onClick={() => activate(frame.id)} className="flex min-w-0 items-center gap-1.5 text-left" title={frame.title}>
               <span className="truncate">{label}</span>
               {dev && (
