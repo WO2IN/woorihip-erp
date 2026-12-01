@@ -1043,7 +1043,7 @@ export function LotCardView() {
           icon={Barcode}
           eyebrow="재고 관리"
           title="LOT 이력카드"
-          leading={<BackButton fallback="/shipment" />}
+          leading={<BackButton href="/shipment" label="재고 관리 목록으로" />}
           description="이력카드를 채우고, 위 흐름 바에서 완료·인쇄하거나 다음 단계 카드를 눌러 출하성적서로 이어 씁니다."
           actions={(
             <>

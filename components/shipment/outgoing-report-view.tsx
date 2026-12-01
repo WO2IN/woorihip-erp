@@ -989,7 +989,7 @@ export function OutgoingReportView() {
           icon={FileCheck}
           eyebrow="재고 관리"
           title="출하성적서"
-          leading={<BackButton fallback="/shipment" />}
+          leading={<BackButton href="/shipment" label="재고 관리 목록으로" />}
           description="고객명, 품명, 로트번호를 적으면 오른쪽 미리보기에 들어갑니다. 완료·인쇄는 위 흐름 바에서 합니다."
           actions={(
             <>

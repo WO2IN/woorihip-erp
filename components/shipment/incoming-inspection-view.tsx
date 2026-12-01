@@ -628,7 +628,7 @@ export function IncomingInspectionView() {
           icon={ClipboardCheck}
           eyebrow="재고 관리"
           title="수입검사 성적서"
-          leading={<BackButton fallback="/shipment" />}
+          leading={<BackButton href="/shipment" label="재고 관리 목록으로" />}
           description="성적서를 채우고, 위 흐름 바에서 완료·인쇄하거나 다음 단계 카드를 눌러 이력카드로 이어 씁니다."
           actions={(
             <>
