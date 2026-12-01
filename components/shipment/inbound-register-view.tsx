@@ -161,13 +161,8 @@ function DocStepper({ row }: { row: Row }) {
         const Icon = state === 'done' ? CheckCircle2 : step.icon
         const clickable = !!step.docs[0]
         const body = (
-          <span
-            className={cn(
-              'flex items-center gap-2 rounded-lg px-1.5 py-1 ring-1 ring-transparent transition',
-              clickable && 'group-hover/step:bg-white group-hover/step:shadow-md group-hover/step:ring-slate-300 dark:group-hover/step:bg-white/10 dark:group-hover/step:ring-white/25',
-            )}
-          >
-            <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-2 transition-transform', clickable && 'group-hover/step:scale-110', tone.node)}>
+          <span className="flex items-center gap-2 px-1.5 py-1">
+            <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-2 transition duration-200', clickable && 'group-hover/step:scale-125 group-hover/step:shadow-lg', tone.node)}>
               <Icon className="h-3.5 w-3.5" />
             </span>
             <span className="leading-tight">
