@@ -120,8 +120,7 @@ export default async function TempHumidityPage({
 
         <div className="print-banner print-compact-box flex flex-wrap items-start justify-between gap-4 border border-border bg-card p-4 print:gap-3 print:p-3">
           <div className="flex flex-1 items-start gap-3 print:gap-2">
-            <img src="/logo.png" alt="WOORI 로고" className="print-logo h-12 w-auto object-contain dark:hidden print:block!" />
-            <img src="/logo-dark.png" alt="WOORI 로고" className="print-logo hidden h-12 w-auto object-contain dark:block print:hidden!" />
+            <img src="/logo.png" alt="WOORI 로고" className="print-logo h-12 w-auto object-contain" />
             <div className="flex flex-col gap-1 print:gap-0.5">
               <h1 className="text-balance text-xl font-semibold flex items-center">
                 {year}년 {month}월 온/습도 체크시트
