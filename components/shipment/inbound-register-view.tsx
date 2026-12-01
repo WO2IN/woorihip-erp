@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Barcode, CheckCircle2, ClipboardCheck, FileCheck, PackagePlus, Play, Plus, RefreshCw, Search, Wrench } from 'lucide-react'
+import { Barcode, CheckCircle2, ClipboardCheck, FileCheck, PackagePlus, Pencil, Play, Plus, RefreshCw, Search, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { BarcodePrintButton } from '@/components/shared/barcode-print-button'
@@ -135,6 +135,10 @@ function Field({ label, required, children }: { label: string; required?: boolea
     </div>
   )
 }
+
+/** 입고 목록 행의 수정·삭제·바코드 출력 버튼 */
+const ROW_ACTION = 'h-8 gap-1.5 rounded-lg border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
+const ROW_ACTION_DANGER = 'border-red-200 bg-red-50 text-red-600 hover:border-red-300 hover:bg-red-100 hover:text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20'
 
 const STEP_TONE: Record<StepState, { node: string; label: string; state: string; text: string }> = {
   done: { node: 'bg-emerald-500 text-white ring-emerald-500', label: 'text-slate-900 dark:text-white', state: 'text-emerald-600 dark:text-emerald-400', text: '완료' },
@@ -786,18 +790,18 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                     )}
                     {canManage && (
                       <>
-                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px]" onClick={(event) => { event.stopPropagation(); openEdit(inbound) }}>
-                          수정
+                        <Button type="button" variant="outline" size="sm" className={ROW_ACTION} onClick={(event) => { event.stopPropagation(); openEdit(inbound) }}>
+                          <Pencil className="h-3.5 w-3.5" />수정
                         </Button>
-                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px] text-destructive hover:text-destructive" onClick={(event) => { event.stopPropagation(); requestDelete(row) }}>
-                          삭제
+                        <Button type="button" variant="outline" size="sm" className={cn(ROW_ACTION, ROW_ACTION_DANGER)} onClick={(event) => { event.stopPropagation(); requestDelete(row) }}>
+                          <Trash2 className="h-3.5 w-3.5" />삭제
                         </Button>
                       </>
                     )}
                     {/* 작업자 화면에는 바코드 출력 버튼을 두지 않는다. */}
                     {inbound.barcode ? (isWorker ? null : (
                       <BarcodePrintButton
-                        className="h-8 px-2.5 text-[13px]"
+                        className={ROW_ACTION}
                         label={{ barcode: inbound.barcode, partner: inbound.company, product: inbound.product, lotNo: inbound.lotStart, date: inbound.issueDate }}
                       />
                     )) : canWrite ? (
