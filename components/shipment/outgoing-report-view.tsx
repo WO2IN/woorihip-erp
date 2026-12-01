@@ -8,6 +8,7 @@ import { useAuth } from '@/components/auth/auth-context'
 import { type ApprovalRequest } from '@/lib/approval'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
+import { BackButton } from '@/components/shared/back-button'
 import { DocFormSelect } from '@/components/shipment/doc-form-select'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
@@ -988,6 +989,7 @@ export function OutgoingReportView() {
           icon={FileCheck}
           eyebrow="재고 관리"
           title="출하성적서"
+          leading={<BackButton fallback="/shipment" />}
           description="고객명, 품명, 로트번호를 적으면 오른쪽 미리보기에 들어갑니다. 완료·인쇄는 위 흐름 바에서 합니다."
           actions={(
             <>

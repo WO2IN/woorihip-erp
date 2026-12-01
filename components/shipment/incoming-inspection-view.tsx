@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
+import { BackButton } from '@/components/shared/back-button'
 import { InboundLink } from '@/components/shipment/inbound-link'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
@@ -627,6 +628,7 @@ export function IncomingInspectionView() {
           icon={ClipboardCheck}
           eyebrow="재고 관리"
           title="수입검사 성적서"
+          leading={<BackButton fallback="/shipment" />}
           description="성적서를 채우고, 위 흐름 바에서 완료·인쇄하거나 다음 단계 카드를 눌러 이력카드로 이어 씁니다."
           actions={(
             <>

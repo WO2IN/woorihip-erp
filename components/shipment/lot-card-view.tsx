@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
+import { BackButton } from '@/components/shared/back-button'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
 import { DocSiblingList } from '@/components/shipment/doc-sibling-list'
@@ -1042,6 +1043,7 @@ export function LotCardView() {
           icon={Barcode}
           eyebrow="재고 관리"
           title="LOT 이력카드"
+          leading={<BackButton fallback="/shipment" />}
           description="이력카드를 채우고, 위 흐름 바에서 완료·인쇄하거나 다음 단계 카드를 눌러 출하성적서로 이어 씁니다."
           actions={(
             <>
