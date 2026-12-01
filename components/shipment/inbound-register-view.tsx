@@ -553,7 +553,6 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
     .sort((a, b) => (b.inbound.createdAt || '').localeCompare(a.inbound.createdAt || ''))
   const activeCount = scoped.filter((row) => !finished(row)).length
   const doneCount = scoped.filter(finished).length
-  const waitingSheet = scoped.filter((row) => row.inbound.barcode && row.sheets.length === 0 && !finished(row)).length
 
   const barcodeRow = rows.find((row) => row.inbound.id === barcodeViewId && row.inbound.barcode)
 
@@ -604,19 +603,6 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
           canWrite={canWrite && !!pickedRow?.inbound.barcode}
           onNext={pickedRow ? () => startIncoming(pickedRow.inbound, pickedRow.sheets[0]) : undefined}
         />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[
-          ['수입검사 대기', waitingSheet, 'text-amber-700'],
-          ['진행 중', activeCount, 'text-slate-800'],
-          ['출하 완료', doneCount, 'text-emerald-700'],
-        ].map(([label, value, tone]) => (
-          <div key={String(label)} className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className={cn('mt-1 text-2xl font-bold tabular-nums', String(tone))}>{value}</p>
-          </div>
-        ))}
       </div>
 
       <section className="rounded-2xl border border-white/70 bg-card/95 shadow-sm backdrop-blur">
