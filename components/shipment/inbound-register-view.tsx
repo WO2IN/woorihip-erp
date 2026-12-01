@@ -166,7 +166,7 @@ function DocStepper({ row }: { row: Row }) {
               <Icon className="h-3.5 w-3.5" />
             </span>
             <span className="leading-tight">
-              <span className={cn('block whitespace-nowrap text-[13px] font-bold underline-offset-2', clickable && 'group-hover/step:underline', tone.label)}>
+              <span className={cn('block whitespace-nowrap text-[13px] font-bold', tone.label)}>
                 {step.label}
                 {step.docs.length > 1 && <span className="ml-1 text-[11px] font-semibold text-muted-foreground tabular-nums">×{step.docs.length}</span>}
               </span>
