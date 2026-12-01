@@ -155,13 +155,19 @@ function DocStepper({ row }: { row: Row }) {
         const state = stateOf(step.docs)
         const tone = STEP_TONE[state]
         const Icon = state === 'done' ? CheckCircle2 : step.icon
+        const clickable = !!step.docs[0]
         const body = (
-          <span className="group/step flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/70 dark:hover:bg-white/5">
-            <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-2', tone.node)}>
+          <span
+            className={cn(
+              'flex items-center gap-2 rounded-lg px-1.5 py-1 ring-1 ring-transparent transition',
+              clickable && 'group-hover/step:bg-white group-hover/step:shadow-md group-hover/step:ring-slate-300 dark:group-hover/step:bg-white/10 dark:group-hover/step:ring-white/25',
+            )}
+          >
+            <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-2 transition-transform', clickable && 'group-hover/step:scale-110', tone.node)}>
               <Icon className="h-3.5 w-3.5" />
             </span>
             <span className="leading-tight">
-              <span className={cn('block whitespace-nowrap text-[13px] font-bold', tone.label)}>
+              <span className={cn('block whitespace-nowrap text-[13px] font-bold underline-offset-2', clickable && 'group-hover/step:underline', tone.label)}>
                 {step.label}
                 {step.docs.length > 1 && <span className="ml-1 text-[11px] font-semibold text-muted-foreground tabular-nums">×{step.docs.length}</span>}
               </span>
@@ -174,7 +180,7 @@ function DocStepper({ row }: { row: Row }) {
           <li key={step.label} className="flex min-w-0 items-center">
             {index > 0 && <span className={cn('mx-1 h-0.5 w-5 shrink-0 rounded-full xl:w-8', prevDone ? 'bg-emerald-400' : 'bg-slate-200 dark:bg-white/10')} />}
             {step.docs[0]
-              ? <Link href={`${step.href}?open=${encodeURIComponent(step.docs[0].id)}`} onClick={(event) => event.stopPropagation()}>{body}</Link>
+              ? <Link href={`${step.href}?open=${encodeURIComponent(step.docs[0].id)}`} className="group/step" title={`${step.label} 열기`} onClick={(event) => event.stopPropagation()}>{body}</Link>
               : body}
           </li>
         )
