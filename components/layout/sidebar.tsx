@@ -154,8 +154,8 @@ export function Sidebar({ open, onClose, collapsed, setCollapsed }: SidebarProps
           className={cn('flex items-center gap-3 border-b border-slate-200 dark:border-white/10 py-5', collapsed ? 'justify-center px-0' : 'px-5')}
         >
 <span className={cn('flex shrink-0 items-center', collapsed ? 'h-11' : 'h-14')}>
-            <Image src="/logo.png" alt="WOORI 로고" width={213} height={127} priority className={cn('w-auto object-contain dark:hidden', collapsed ? 'h-11' : 'h-14')} />
-            <Image src="/logo-dark.png" alt="WOORI 로고" width={213} height={127} priority className={cn('hidden w-auto object-contain dark:block', collapsed ? 'h-11' : 'h-14')} />
+            <Image src="/new-logo.png" alt="WOORI 로고" width={1621} height={970} priority className={cn('w-auto object-contain dark:hidden', collapsed ? 'h-11' : 'h-14')} />
+            <Image src="/new-logo-dark.png" alt="WOORI 로고" width={1622} height={970} priority className={cn('hidden w-auto object-contain dark:block', collapsed ? 'h-11' : 'h-14')} />
           </span>
           {!collapsed && (
             <span className="min-w-0">

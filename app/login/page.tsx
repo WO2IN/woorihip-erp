@@ -148,7 +148,7 @@ export default function LoginPage() {
           </svg>
           <div className={panelStyles.brandInner}>
             <Image
-              src="/logo-dark.png"
+              src="/new-logo-dark.png"
               width={168}
               height={72}
               alt="WOORI-HIP"
@@ -198,7 +198,7 @@ export default function LoginPage() {
             <div className="login-logo-glow" />
             <div className="relative flex h-24 w-[220px] items-center justify-center">
               <Image
-                src={dark ? '/logo-dark.png' : '/logo.png'}
+                src={dark ? '/new-logo-dark.png' : '/new-logo.png'}
                 width={220}
                 height={96}
                 alt="WOORI-HIP"

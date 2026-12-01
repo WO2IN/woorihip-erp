@@ -51,7 +51,7 @@ export function Header({ currentPage, onMenuToggle }: HeaderProps) {
       >
         <div className="w-[76px] h-[44px] sm:w-[95px] sm:h-[50px] flex items-center justify-center flex-shrink-0">
           <Image
-            src={dark ? "/logo-dark.png" : "/logo.png"}
+            src={dark ? "/new-logo-dark.png" : "/new-logo.png"}
             width={120}
             height={72}
             alt="logo"

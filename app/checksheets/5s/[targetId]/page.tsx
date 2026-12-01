@@ -87,11 +87,8 @@ export default async function FiveSPage({
 
         <div className="print-compact-box flex flex-wrap items-start justify-between gap-4 border border-border bg-card p-4">
           <div className="flex flex-1 items-start gap-3">
-            <img
-              src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/%ED%9A%8C%EC%82%AC%EB%A1%9C%EA%B3%A0_%ED%88%AC%EB%AA%85-kdSjzuFUF1A1rzO914B2j1jjYSWH4Z.png"
-              alt="WOORI 로고"
-              className="print-logo h-12 w-auto object-contain"
-            />
+            <img src="/logo.png" alt="WOORI 로고" className="print-logo h-12 w-auto object-contain dark:hidden print:block!" />
+            <img src="/logo-dark.png" alt="WOORI 로고" className="print-logo hidden h-12 w-auto object-contain dark:block print:hidden!" />
             <div className="flex flex-col gap-1">
               <h1 className="text-balance text-xl font-semibold flex items-center">
                 {year}년 {month}월 3정 5S Check Sheet
