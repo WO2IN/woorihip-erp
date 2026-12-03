@@ -17,6 +17,15 @@ export const sessionCookieOptions = {
   maxAge: SESSION_MAX_AGE,
 }
 
+/**
+ * HTTPS 로 들어온 요청이면 세션 쿠키에 secure 를 붙인다 (HTTPS 가 아닌 사내 주소에서 쓰면 쿠키가 저장되지 않아 로그인이 안 되므로, 요청 방식에 맞춘다).
+ * 프록시 뒤에서는 x-forwarded-proto 를 본다.
+ */
+export function sessionCookieFor(request: Request) {
+  const proto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || new URL(request.url).protocol.replace(':', '')
+  return { ...sessionCookieOptions, secure: proto === 'https' }
+}
+
 // ─── User storage ────────────────────────────────────────────────────────────
 
 interface UserRow {

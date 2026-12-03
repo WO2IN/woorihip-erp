@@ -1,5 +1,9 @@
 import { localIsoDate } from '@/lib/date-nav'
-export type AuditKind = 'QSA' | 'QPA'
+/** QSA 품질심사 · QPA 공정심사 · SELF 자체 Audit (고객 요청으로 우리가 자체 점검하고 결과를 고객사에 메일로 보내는 것) */
+export type AuditKind = 'QSA' | 'QPA' | 'SELF'
+
+/** 화면에 보이는 구분 이름 */
+export const AUDIT_KIND_LABEL: Record<AuditKind, string> = { QSA: 'QSA', QPA: 'QPA', SELF: '자체 Audit' }
 
 export interface AuditRow {
   id: string
@@ -35,5 +39,6 @@ export function statusOf(row: AuditRow) {
 }
 
 export function asKind(kind: string): AuditKind {
+  if (kind === 'SELF') return 'SELF'
   return kind === 'QPA' || kind === 'SPA' ? 'QPA' : 'QSA'
 }

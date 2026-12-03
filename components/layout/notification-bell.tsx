@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { Bell, BellOff, CheckCircle2, ChevronRight, PlayCircle, RotateCcw, Settings, Trash2, Volume2, VolumeX, X } from 'lucide-react'
@@ -158,8 +158,29 @@ function kindOf(title: string) {
   return { label: '작업 시작', Icon: PlayCircle, accent: 'bg-sky-500', icon: 'bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300' }
 }
 
+/** 화면에 떠 있는 알림 팝업 id (오래된 것 → 최신). 여러 개면 맨 위 카드에 '모두 지우기'를 보여 준다. */
+type ToastId = string | number
+let openToasts: ToastId[] = []
+const toastListeners = new Set<() => void>()
+function setOpenToasts(next: ToastId[]) {
+  openToasts = next
+  toastListeners.forEach((listener) => listener())
+}
+function subscribeToasts(listener: () => void) {
+  toastListeners.add(listener)
+  return () => { toastListeners.delete(listener) }
+}
+const forgetToast = (id: ToastId) => setOpenToasts(openToasts.filter((open) => open !== id))
+function dismissAllToasts() {
+  const ids = openToasts
+  setOpenToasts([])
+  ids.forEach((id) => toast.dismiss(id))
+}
+
 /** 새 알림 팝업 카드. 제목 'OO · 이름' 과 본문 두 줄(업체·품목 / 층·라인·LOT)을 나눠서 보여 준다. */
-function NotificationToast({ item, onClose }: { item: AppNotification; onClose: () => void }) {
+function NotificationToast({ id, item, onClose }: { id: ToastId; item: AppNotification; onClose: () => void }) {
+  const open = useSyncExternalStore(subscribeToasts, () => openToasts, () => openToasts)
+  const showClearAll = open.length > 1 && open[open.length - 1] === id
   const kind = kindOf(item.title)
   const who = item.title.split(' · ').slice(1).join(' · ')
   const [product, meta = ''] = item.body.split('\n')
@@ -183,6 +204,15 @@ function NotificationToast({ item, onClose }: { item: AppNotification; onClose: 
                 <span key={part} className="rounded-md bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200 dark:bg-white/5 dark:text-slate-300 dark:ring-white/10">{part}</span>
               ))}
             </div>
+          )}
+          {showClearAll && (
+            <button
+              type="button"
+              onClick={dismissAllToasts}
+              className="mt-2 inline-flex items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-700 dark:bg-white/15 dark:hover:bg-white/25"
+            >
+              <Trash2 className="h-3 w-3" /> 모두 지우기 ({open.length})
+            </button>
           )}
         </div>
       </div>
@@ -246,7 +276,12 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
           if (isPhone() && 'vibrate' in navigator) navigator.vibrate([200, 100, 200])
         }
         for (const item of data) {
-          toast.custom((id) => <NotificationToast item={item} onClose={() => toast.dismiss(id)} />, { duration: savedDuration() ? savedDuration() * 1000 : Infinity })
+          const id = toast.custom((id) => <NotificationToast id={id} item={item} onClose={() => { forgetToast(id); toast.dismiss(id) }} />, {
+            duration: savedDuration() ? savedDuration() * 1000 : Infinity,
+            onDismiss: (closed) => forgetToast(closed.id),
+            onAutoClose: (closed) => forgetToast(closed.id),
+          })
+          setOpenToasts([...openToasts, id])
           void showSystemNotification(item)
         }
       } catch {

@@ -15,5 +15,6 @@ export const DOC_FORMS: Record<DocFormKind, { id: string; label: string }[]> = {
   outgoing: [
     { id: DEFAULT_FORM_ID, label: '양식 1 (기본)' },
     { id: 'form-2', label: '양식 2' },
+    { id: 'hanbit', label: '한빛티앤아이' },
   ],
 }

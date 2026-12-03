@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Check, ChevronDown, Copy, FileCheck, Info, Plus, Printer, Save, Table2, X } from 'lucide-react'
+import { ChevronDown, Copy, FileCheck, FileSpreadsheet, Info, Plus, Printer, Save, Table2, X } from 'lucide-react'
+import { DocStatusMenu, docStatusOf, docStatusPatch } from '@/components/shipment/doc-status-menu'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { type ApprovalRequest } from '@/lib/approval'
@@ -12,7 +13,9 @@ import { BackButton } from '@/components/shared/back-button'
 import { DocFormSelect } from '@/components/shipment/doc-form-select'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
+import { BulkSaveDialog } from '@/components/shipment/bulk-save-dialog'
 import { DocSiblingList } from '@/components/shipment/doc-sibling-list'
+import { sheetToExcel } from '@/components/shipment/sheet-to-excel'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -33,6 +36,8 @@ import {
 } from '@/components/shipment/outgoing-forms/sheet-parts'
 import { OutgoingFormBasic } from '@/components/shipment/outgoing-forms/basic-form'
 import { form2ItemsOf, form2RowsOf, OutgoingForm2, platingParts } from '@/components/shipment/outgoing-forms/form-2'
+import { HanbitSheet } from '@/components/shipment/outgoing-forms/hanbit-sheet'
+import { HanbitMeasureDialog } from '@/components/shipment/outgoing-forms/hanbit-measure-dialog'
 import { localIsoDate } from '@/lib/date-nav'
 
 const ADHESION_SPEC = '1.제품은 스카치 Tape에 완전\n밀착후 45도 각도로 순간적으로\n떼어낸다.(돌림 및 벗겨짐)\n2.테이프 시험이 안되는 제품은\n니퍼로 90도로 상,하측으로 도금면을\n깎아 벗겨짐이 없을것.'
@@ -133,6 +138,8 @@ function normalizeReport(saved: Partial<Report> | null): Report {
     id: saved.id || base.id,
     floor: saved.floor === '2' || saved.floor === '3' ? saved.floor : '1',
     done: saved.done === true,
+    // 양식을 아직 안 골랐으면 고객에 맞춰 고른다 (이력카드에서 넘어온 한빛 성적서 등). 직접 고른 양식은 그대로.
+    formId: saved.formId || formForCustomer(saved.customer ?? '', undefined),
     judgment: saved.judgment === '합격' || saved.judgment === '불합격' ? saved.judgment : '',
     visual: Array.from({ length: 10 }, (_, index) => (visual[index] === 'NG' ? 'NG' : 'OK')),
     dimensions: normalizeDim(saved.dimensions),
@@ -142,6 +149,12 @@ function normalizeReport(saved: Partial<Report> | null): Report {
     sourceLotCardId: typeof saved.sourceLotCardId === 'string' ? saved.sourceLotCardId : '',
     barcode: typeof saved.barcode === 'string' ? saved.barcode : '',
   }
+}
+
+/** 한빛티앤아이는 한빛 양식으로. 다른 업체로 바꾸면 한빛 양식만 기본 양식으로 되돌리고, 고른 다른 양식은 그대로 둔다. */
+function formForCustomer(customer: string, current: string | undefined) {
+  if (customer.includes('한빛')) return 'hanbit'
+  return current === 'hanbit' ? undefined : current
 }
 
 function joinLotRange(start: string, end: string) {
@@ -186,6 +199,8 @@ function CatalogField({
   value,
   onChange,
   disabled,
+  onCreate,
+  createDescription,
 }: {
   label: string
   configName: string
@@ -193,6 +208,9 @@ function CatalogField({
   value: string
   onChange: (value: string) => void
   disabled: boolean
+  /** 주면 목록에 없는 값을 추가할 수 있다 */
+  onCreate?: (value: string) => Promise<string>
+  createDescription?: string
 }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -204,7 +222,9 @@ function CatalogField({
         value={value}
         onChange={onChange}
         placeholder="선택"
-        creatable={false}
+        creatable={!!onCreate}
+        onCreate={onCreate}
+        createDescription={createDescription}
         disabled={disabled}
         appearance="form"
         className="h-10"
@@ -633,6 +653,7 @@ export function OutgoingReportView() {
   const [approval, setApproval] = useState<ApprovalRequest | null>(null)
   const [companies, setCompanies] = useState<string[]>([])
   const [links, setLinks] = useState<PlatingLink[]>([])
+  const [excelBusy, setExcelBusy] = useState(false)
   // 실제 배율 110%를 기본으로 하되 화면 표시는 100%로 보이게 한다.
   const [previewZoom, setPreviewZoom] = useState(110)
   const [dimensionOpen, setDimensionOpen] = useState(false)
@@ -838,17 +859,57 @@ export function OutgoingReportView() {
   }, [ready, activeId, links, report?.customer, report?.product, report?.spec, report?.material, report?.platingSpec])
 
   /** 완료는 상태(작성중 ↔ 완료)만 바꾼다. 문서탐색기 저장은 '저장' 버튼으로 따로 한다. */
-  function toggleDone() {
+  function setStatus(status: Parameters<typeof docStatusPatch>[0]) {
+    if (picked.length) { bulkStatus(picked, status); return }
     if (!report) return
-    patch({ done: !report.done })
+    patch(docStatusPatch(status))
   }
 
   /** 지금 서식을 PDF로 만들어 문서탐색기(출하성적서)에 저장한다. 다시 저장하면 이전 문서를 새 것으로 바꾼다. */
-  async function saveToExplorer() {
-    if (!report || finishing) return
+  /**
+   * 문서탐색기 수량 칸 값: 성적서에 적힌 수량(LOT 크기)을 그대로 쓴다.
+   * 성적서의 LOT 크기가 비어 있을 때만, 이 성적서에 들어가는 이력카드들의 도금 후 수량을 더해서 쓴다 (도금 후가 비어 있는 카드는 해당 롤 무게).
+   * 성적서 화면의 값은 바꾸지 않는다.
+   */
+  async function explorerQuantity(current: Report): Promise<{ quantity?: number; quantityUnit?: 'EA' }> {
+    const toNumber = (value: unknown) => Number(String(value ?? '').replace(/[^0-9.]/g, ''))
+    const written = toNumber(current.lotSize)
+    if (written > 0) return { quantity: written, quantityUnit: 'EA' }
+    try {
+      const response = await fetch('/api/lot-cards', { cache: 'no-store' })
+      const body = await response.json().catch(() => null)
+      if (response.ok && Array.isArray(body?.data)) {
+        type LotCard = { id?: string; barcode?: string; sourceIncomingId?: string; lotNo?: string; platedQuantity?: string; rollWeight?: string }
+        const cards = body.data as LotCard[]
+        const code = current.barcode.trim().toUpperCase()
+        const source = cards.find((card) => card.id === current.sourceLotCardId)
+        let group = cards.filter((card) => (code && card.barcode?.trim().toUpperCase() === code)
+          || card.id === current.sourceLotCardId
+          || (!!source?.sourceIncomingId && card.sourceIncomingId === source.sourceIncomingId))
+        // 로트 범위(01~04)가 있으면 그 번호의 카드만, 한 장짜리 성적서면 그 LOT 번호의 카드만 센다.
+        const range = current.lotRange.match(/^(\d+)\s*~\s*(\d+)$/)
+        if (range) {
+          group = group.filter((card) => {
+            const seq = card.lotNo?.match(/-(\d+)$/)?.[1]
+            return seq !== undefined && Number(seq) >= Number(range[1]) && Number(seq) <= Number(range[2])
+          })
+        } else if (current.lotNo.trim() && group.some((card) => card.lotNo?.trim() === current.lotNo.trim())) {
+          group = group.filter((card) => card.lotNo?.trim() === current.lotNo.trim())
+        }
+        const sum = group.reduce((total, card) => total + (toNumber(card.platedQuantity) || toNumber(card.rollWeight)), 0)
+        if (sum > 0) return { quantity: sum, quantityUnit: 'EA' }
+      }
+    } catch {
+      // 이력카드를 읽지 못하면 수량 없이 저장한다.
+    }
+    return {}
+  }
+
+  async function saveToExplorer(quiet = false) {
+    if (!report || finishing) return false
     if (!articleRef.current) {
-      toast.error('출하성적서 화면을 찾지 못해 문서탐색기에 저장하지 못했습니다.')
-      return
+      if (!quiet) toast.error('출하성적서 화면을 찾지 못해 문서탐색기에 저장하지 못했습니다.')
+      return false
     }
     setFinishing(true)
     try {
@@ -863,13 +924,59 @@ export function OutgoingReportView() {
         specification: report.platingSpec,
         issueDate: report.issuedOn,
         floor: report.floor,
+        ...(await explorerQuantity(report)),
       })
-      if (saved.ok) toast.success('문서탐색기에 출하성적서로 저장했습니다.')
-      else toast.error(saved.error)
+      if (!quiet) {
+        if (saved.ok) toast.success('문서탐색기에 출하성적서로 저장했습니다.')
+        else toast.error(saved.error)
+      }
+      return saved.ok
     } finally {
       setFinishing(false)
     }
   }
+
+  /** 체크한 출하성적서의 상태를 한꺼번에 바꾼다. 저장은 목록이 바뀌면 자동으로 된다. */
+  function bulkStatus(ids: string[], status: Parameters<typeof docStatusPatch>[0]) {
+    const now = new Date().toISOString()
+    setReports((current) => current.map((item) => ids.includes(item.id) ? { ...item, ...docStatusPatch(status), updatedAt: now } : item))
+    toast.success(`출하성적서 ${ids.length}장을 ${status === 'done' ? '완료' : status === 'defect' ? '불량' : '작성중'}으로 바꿨습니다.${status === 'defect' ? ' (부적합 등록 없음)' : ''}`)
+  }
+
+  /** 체크한 출하성적서를 하나씩 화면에 띄워 문서탐색기에 저장한다. (서식 화면을 PDF로 만들기 때문에 성적서마다 화면을 바꿔야 한다.) */
+  const [bulkQueue, setBulkQueue] = useState<string[]>([])
+  const [bulkTotal, setBulkTotal] = useState(0)
+  const [checkedIds, setCheckedIds] = useState<string[]>([])
+  const picked = checkedIds.filter((id) => siblings.some((item) => item.id === id))
+  const bulkRun = useRef<{ busy: boolean; ok: number; fail: number; back: string }>({ busy: false, ok: 0, fail: 0, back: '' })
+  function bulkSave(ids: string[]) {
+    if (!ids.length || bulkQueue.length) return
+    // 목록에 보이는 순서대로 한 장씩 저장한다.
+    const ordered = siblings.map((item) => item.id).filter((id) => ids.includes(id))
+    bulkRun.current = { busy: false, ok: 0, fail: 0, back: activeId }
+    setBulkTotal(ordered.length)
+    setBulkQueue(ordered)
+    setActiveId(ordered[0])
+  }
+  useEffect(() => {
+    const run = bulkRun.current
+    if (!bulkQueue.length || run.busy || !report || report.id !== bulkQueue[0]) return
+    run.busy = true
+    void (async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 500))
+      if (await saveToExplorer(true)) run.ok += 1
+      else run.fail += 1
+      run.busy = false
+      const rest = bulkQueue.slice(1)
+      setBulkQueue(rest)
+      if (rest.length) { setActiveId(rest[0]); return }
+      if (run.back) setActiveId(run.back)
+      setBulkTotal(0)
+      if (run.fail) toast.error(`문서탐색기에 ${run.ok}장 저장, ${run.fail}장은 저장하지 못했습니다.`)
+      else toast.success(`출하성적서 ${run.ok}장을 문서탐색기에 저장했습니다.`)
+    })()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bulkQueue, report?.id])
 
   function patch(partial: Partial<Report>) {
     setReports((current) => current.map((item) => item.id === activeId ? { ...item, ...partial, updatedAt: new Date().toISOString() } : item))
@@ -892,6 +999,7 @@ export function OutgoingReportView() {
       spec: product,
       material: kept(materials, report?.material ?? ''),
       platingSpec: kept(plating, report?.platingSpec ?? ''),
+      formId: formForCustomer(customer, report?.formId),
     })
   }
 
@@ -906,6 +1014,20 @@ export function OutgoingReportView() {
       material: kept(materials, report.material),
       platingSpec: kept(plating, report.platingSpec),
     })
+  }
+
+  /** 품명 칸에서 새 품목 추가: 도금 정보 설정에 '고객 · 품목' 한 줄을 넣어 다음 성적서에서도 고를 수 있게 한다. */
+  async function createProduct(name: string) {
+    const customer = report?.customer ?? ''
+    if (!customer) throw new Error('고객명을 먼저 고르세요.')
+    const response = await fetch('/api/plating-info', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ company: customer, product: name }) })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(result.error || '품명을 추가하지 못했습니다.')
+    const product = String(result.row?.product ?? name)
+    setLinks((current) => current.some((row) => row.company === customer && row.product === product)
+      ? current
+      : [...current, { company: customer, product, material: '', specification: '', fullWidth: '', gap: '', plateWidth: '' }])
+    return product
   }
 
   function chooseMaterial(material: string) {
@@ -950,6 +1072,40 @@ export function OutgoingReportView() {
   const locked = !canWrite
 
   /** 같은 입고로 출하성적서를 한 장 더 만든다. 수량(LOT Size)과 로트 범위는 비워 둔다. */
+  /**
+   * Excel 다운로드. 한빛티앤아이 양식은 고객 엑셀 양식(품명 mm 규격 시트)에 채우고,
+   * 다른 양식은 화면의 성적서 모양을 그대로 엑셀 시트로 옮긴다.
+   */
+  async function downloadExcel() {
+    if (!report || excelBusy) return
+    setExcelBusy(true)
+    try {
+      if (report.formId !== 'hanbit') {
+        if (!articleRef.current) throw new Error('성적서 화면을 찾지 못했습니다.')
+        const name = [report.customer, report.lotNo].map((part) => part.trim()).filter(Boolean).join('_')
+        await sheetToExcel(articleRef.current, `출하성적서${name ? `_${name}` : ''}.xlsx`.replace(/[\\/:*?"<>|]/g, '-'), '출하성적서')
+        return
+      }
+      const response = await fetch('/api/outgoing-reports/hanbit-excel', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ report }) })
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        throw new Error(result.error || '엑셀을 만들지 못했습니다.')
+      }
+      const disposition = response.headers.get('Content-Disposition') ?? ''
+      const filename = decodeURIComponent(disposition.match(/filename\*=UTF-8''([^;]+)/)?.[1] ?? '한빛티앤아이_검사성적서.xlsx')
+      const url = URL.createObjectURL(await response.blob())
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '엑셀을 만들지 못했습니다.')
+    } finally {
+      setExcelBusy(false)
+    }
+  }
+
   function copyReport() {
     if (!report) return
     const now = new Date().toISOString()
@@ -957,6 +1113,7 @@ export function OutgoingReportView() {
       ...report,
       id: crypto.randomUUID(),
       done: false,
+      defect: false,
       sortOrder: undefined,
       createdAt: now,
       updatedAt: now,
@@ -995,13 +1152,18 @@ export function OutgoingReportView() {
             <>
               <DocFormSelect kind="outgoing" value={report?.formId} onChange={(formId) => patch({ formId })} disabled={!canWrite || !report} />
               {canWrite && (
-                <Button variant="outline" className={BAND_BUTTON} disabled={!report} onClick={toggleDone}>
-                  <Check className="h-4 w-4" /> {report?.done ? '완료 취소' : '완료'}
-                </Button>
+                <DocStatusMenu
+                  className={BAND_BUTTON}
+                  disabled={!report}
+                  status={docStatusOf(report)}
+                  count={picked.length}
+                  onChange={setStatus}
+                  source={{ kind: 'process', company: report?.customer ?? '', product: report?.product ?? '', floor: report?.floor ?? '1' }}
+                />
               )}
               {canWrite && (
-                <Button variant="outline" className={BAND_BUTTON} disabled={!report || finishing} onClick={() => void saveToExplorer()}>
-                  <Save className="h-4 w-4" /> {finishing ? '저장 중…' : '저장'}
+                <Button variant="outline" className={BAND_BUTTON} disabled={!report || finishing || bulkQueue.length > 0} onClick={() => (picked.length ? bulkSave(picked) : void saveToExplorer())}>
+                  <Save className="h-4 w-4" /> {finishing || bulkQueue.length > 0 ? '저장 중…' : picked.length ? `저장 (${picked.length}장)` : '저장'}
                 </Button>
               )}
               {canWrite && (
@@ -1009,6 +1171,9 @@ export function OutgoingReportView() {
                   <Copy className="h-4 w-4" /> 복사
                 </Button>
               )}
+              <Button variant="outline" className={BAND_BUTTON} disabled={!report || excelBusy} onClick={() => void downloadExcel()}>
+                <FileSpreadsheet className="h-4 w-4" /> {excelBusy ? '만드는 중…' : 'Excel 다운로드'}
+              </Button>
               <Button className={BAND_BUTTON_PRIMARY} disabled={!report} onClick={() => window.print()}>
                 <Printer className="h-4 w-4" /> 인쇄
               </Button>
@@ -1041,6 +1206,7 @@ export function OutgoingReportView() {
                   items={siblings.map((item) => ({
                     id: item.id,
                     done: item.done,
+                    defect: item.defect,
                     title: item.lotNo,
                     chips: [['로트', item.lotRange], ['LOT Size', item.lotSize], ['발행일', item.issuedOn]],
                   }))}
@@ -1052,6 +1218,8 @@ export function OutgoingReportView() {
                     const index = order.indexOf(item.id)
                     return index < 0 || item.sortOrder === index ? item : { ...item, sortOrder: index }
                   }))}
+                  checked={picked}
+                  onCheckedChange={setCheckedIds}
                 />
               </aside>
               <div className="no-print sticky top-20 w-72 shrink-0 self-start pt-9">
@@ -1059,7 +1227,16 @@ export function OutgoingReportView() {
                   <h2 className="text-sm font-bold text-slate-900">성적서 정보</h2>
                   <div className="mt-4 flex flex-col gap-3">
                     <CatalogField label="고객명" configName="companies" options={companies} value={report.customer} onChange={chooseCustomer} disabled={locked} />
-                    <CatalogField label="품명" configName="products" options={productOptions} value={report.product || report.spec} onChange={chooseProduct} disabled={locked} />
+                    <CatalogField
+                      label="품명"
+                      configName="products"
+                      options={productOptions}
+                      value={report.product || report.spec}
+                      onChange={chooseProduct}
+                      disabled={locked}
+                      onCreate={canWrite ? createProduct : undefined}
+                      createDescription={report.customer ? `도금 정보 설정의 ${report.customer} 품목에 추가되어, 다음 성적서에서도 고를 수 있습니다. 재질·도금 사양은 도금 정보 설정에서 채워 주세요.` : '고객명을 먼저 골라야 추가할 수 있습니다.'}
+                    />
                     <label className="flex flex-col gap-1.5 text-sm font-medium">
                       로트번호
                       <div className="flex items-center gap-1">
@@ -1098,7 +1275,7 @@ export function OutgoingReportView() {
                       />
                     )}
                     <Button type="button" variant="outline" className="h-10" disabled={locked} onClick={() => setDimensionOpen(true)}>
-                      치수검사 수정
+                      {report.formId === 'hanbit' ? '측정값 입력' : '치수검사 수정'}
                     </Button>
                   </div>
                 </section>
@@ -1121,6 +1298,8 @@ export function OutgoingReportView() {
               <article ref={articleRef} inert={embed} style={{ zoom: previewZoom / 100 }} className="outgoing-sheet mx-auto flex w-[210mm] shrink-0 flex-col bg-white px-[4mm] py-[3mm] text-[8px] text-slate-900 shadow-md ring-1 ring-black/10 print:h-[297mm] print:shadow-none print:ring-0">
                 {report.formId === 'form-2' ? (
                   <OutgoingForm2 report={report} approval={approval} writerName={user?.displayName || user?.username || ''} links={links} />
+                ) : report.formId === 'hanbit' ? (
+                  <HanbitSheet report={report} writerName={user?.displayName || user?.username || ''} canUpload={canWrite && !embed} />
                 ) : (
                   <OutgoingFormBasic report={report} approval={approval} writerName={user?.displayName || user?.username || ''} links={links} />
                 )}
@@ -1143,7 +1322,17 @@ export function OutgoingReportView() {
           }}
         />
       )}
-      {dimensionOpen && report && report.formId !== 'form-2' && (
+      {dimensionOpen && report && report.formId === 'hanbit' && (
+        <HanbitMeasureDialog
+          report={report}
+          onClose={() => setDimensionOpen(false)}
+          onSave={(hanbit) => {
+            patch({ hanbit })
+            setDimensionOpen(false)
+          }}
+        />
+      )}
+      {dimensionOpen && report && report.formId !== 'form-2' && report.formId !== 'hanbit' && (
         <DimensionDialog
           rows={report.dimensions.map((row) => ({ ...row }))}
           onClose={() => setDimensionOpen(false)}
@@ -1162,6 +1351,7 @@ export function OutgoingReportView() {
       >
         {pendingDelete?.lotNo.trim() ? `${pendingDelete.lotNo.trim()} 출하성적서를 삭제합니다. 되돌릴 수 없습니다.` : '이 출하성적서를 삭제합니다. 되돌릴 수 없습니다.'}
       </ConfirmDeleteDialog>
+      <BulkSaveDialog open={bulkQueue.length > 0} noun="출하성적서" total={bulkTotal} done={bulkTotal - bulkQueue.length} current={report?.lotNo} />
     </div>
   )
 }

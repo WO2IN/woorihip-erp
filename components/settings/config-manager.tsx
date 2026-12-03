@@ -315,7 +315,7 @@ export function ConfigManager({
         if (!open && !forceDeleting) setForceDeleteTarget(null)
       }}
     >
-      <AlertDialogContent className="sm:max-w-md">
+      <AlertDialogContent className="sm:max-w-xl">
         <AlertDialogHeader>
           <AlertDialogTitle>사용 중인 항목 삭제</AlertDialogTitle>
           <AlertDialogDescription

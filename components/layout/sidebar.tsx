@@ -415,6 +415,9 @@ function NavList({ collapsed, onClose, tab }: { collapsed: boolean; onClose: () 
             <Link key={section.id} href={section.href ?? '/'} onClick={onClose} className={headerClass} title={collapsed ? section.label : undefined}>
               {iconEl}
               {!collapsed && <span className="ml-3">{section.label}</span>}
+              {!collapsed && section.testing && (
+                <span className="ml-2 shrink-0 rounded-full bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">개발 중</span>
+              )}
             </Link>
           )
         }

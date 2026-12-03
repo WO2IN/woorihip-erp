@@ -378,9 +378,6 @@ export async function getDashboardStats(targetDate?: string) {
       .map((t) => ({ kind: '5S' as const, name: t.name, floor: floorOf(t.floor), href: `/checksheets/5s/${t.id}` })),
     ...tempTargets.filter((t) => today.temp[t.id] === 'missing')
       .map((t) => ({ kind: '온습도' as const, name: t.name, floor: floorOf(t.floor), href: `/checksheets/temp-humidity/${t.id}` })),
-    ...(today.weekend ? [] : lines)
-      .filter((line) => !lineCovered(line))
-      .map((line) => ({ kind: '공정' as const, name: line.name, floor: String(line.floor), href: `/process-check?floor=${line.floor}` })),
   ].sort((a, b) => a.floor.localeCompare(b.floor) || a.name.localeCompare(b.name, 'ko'))
 
   const floorTally = new Map<string, FloorCheck>(['1', '2', '3'].map((floor) => [floor, { floor, done: 0, missing: 0 }]))
@@ -394,8 +391,9 @@ export async function getDashboardStats(targetDate?: string) {
   for (const item of equipment) countFloor(item.floor, today.daily[item.id])
   for (const item of fiveSTargets) countFloor(item.floor, today.fiveS[item.id])
   for (const item of tempTargets) countFloor(item.floor, today.temp[item.id])
+  // 공정 점검은 그 품목을 생산한 날만 한다. 점검한 라인만 '완료'로 세고, 안 한 라인은 미점검으로 보지 않는다.
   for (const line of lines) {
-    countFloor(String(line.floor), today.weekend ? 'off' : lineCovered(line) ? 'done' : 'missing')
+    countFloor(String(line.floor), lineCovered(line) ? 'done' : 'off')
   }
   const floorChecks = [...floorTally.values()]
 
@@ -405,11 +403,8 @@ export async function getDashboardStats(targetDate?: string) {
     return { done: values.filter((s) => s === 'done').length, due: values.filter((s) => s !== 'off').length }
   }
   const processProgress = (floor?: string) => {
-    const list = floor ? linesOnFloor(floor) : lines
-    return {
-      done: today.weekend ? 0 : list.filter(lineCovered).length,
-      due: today.weekend ? 0 : list.length,
-    }
+    const done = (floor ? linesOnFloor(floor) : lines).filter(lineCovered).length
+    return { done, due: done }
   }
   const progressOfKinds = (floor?: string) => [
     { kind: '설비 일상점검', ...progressOf(equipment, today.daily, floor) },
@@ -516,9 +511,8 @@ export async function getDashboardStats(targetDate?: string) {
       checkTask('5s', '3정 5S 점검', '/checksheets/5s', fiveSTargets, today.fiveS)
       checkTask('temp', '온·습도 점검', '/checksheets/temp-humidity', tempTargets, today.temp)
       if (processFloors.includes(floor)) {
-        const floorLines = linesOnFloor(floor)
-        const written = floorLines.filter(lineCovered).length
-        tasks.push({ key: `${floor}:process`, label: '공정 점검 작성', href: `/process-check?floor=${floor}`, detail: `${written}/${floorLines.length}`, done: written === floorLines.length })
+        const written = linesOnFloor(floor).filter(lineCovered).length
+        if (written > 0) tasks.push({ key: `${floor}:process`, label: '공정 점검', href: `/process-check?floor=${floor}`, detail: `점검 완료 ${written}`, done: true })
       }
     }
     if (floor === '3') {

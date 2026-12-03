@@ -23,7 +23,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useDragScroll } from '@/hooks/use-drag-scroll'
 import { cn } from '@/lib/utils'
 import { ProcessTrend } from '@/components/process-check/process-trend'
+import { PlatingTrend } from '@/components/process-check/plating-trend'
 import { ProcessCheckRecord, ProcessFieldSpec, countFilled } from '@/lib/process-checklist'
+import { HANBIT_PLATING_FIELD, hanbitDemoRecords } from '@/lib/hanbit-plating'
 import {
   ACTIVITY_DAYS,
   ActivityDay,
@@ -228,6 +230,15 @@ export function RecordListPagination({
   )
 }
 
+const PLATING_TAB = '__plating'
+
+/** 한 줄에 최대 max개까지 들어갈 때, 줄 수는 최소로 하되 줄마다 개수가 고르게 되는 열 수 (6개, 최대 4 → 3열 2줄) */
+const balancedCols = (count: number, max: number) => Math.max(1, Math.ceil(count / Math.ceil(Math.max(1, count) / max)))
+/** 화면 폭별 열 수: 보통 2열, 넓으면 3열, 아주 넓으면 4열까지 */
+function trendGridVars(count: number) {
+  return { '--c-sm': balancedCols(count, 2), '--c-lg': balancedCols(count, 3), '--c-xl': balancedCols(count, 4) } as React.CSSProperties
+}
+
 export function LineBoard({
   loading,
   line,
@@ -256,19 +267,26 @@ export function LineBoard({
     [line.sections],
   )
   const [sectionId, setSectionId] = useState(() => chartSections[0]?.id ?? '')
-  const [trendTarget, setTrendTarget] = useState<{ title: string; field: ProcessFieldSpec } | null>(null)
-  const trendScroll = useDragScroll<HTMLDivElement>()
+  const [trendTarget, setTrendTarget] = useState<{ title: string; field: ProcessFieldSpec; records?: ProcessCheckRecord[] } | null>(null)
+  // 한빛 점검표는 수치 추이 마지막 탭에 도금두께(x1~x5)를 보여 준다. (임시: 엑셀 이력 중 점검 기록이 있는 날짜만)
+  const isHanbit = /한빛/.test(`${line.company} ${line.name}`)
   const sectionScroll = useDragScroll<HTMLDivElement>()
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [dateOrder, setDateOrder] = useState<'desc' | 'asc'>('desc')
   useEffect(() => {
     setSectionId((current) => {
+      if (current === PLATING_TAB && isHanbit) return current
       if (chartSections.length === 0) return ''
       if (chartSections.some((section) => section.id === current)) return current
       return chartSections[0].id
     })
-  }, [line.id, chartSections])
+  }, [line.id, chartSections, isHanbit])
+  const platingActive = isHanbit && sectionId === PLATING_TAB
+  const platingView = useMemo(
+    () => ({ field: HANBIT_PLATING_FIELD, records: hanbitDemoRecords(new Set(records.map((record) => record.writtenDate))) }),
+    [records],
+  )
   const selectedSection = chartSections.find((section) => section.id === sectionId) ?? chartSections[0]
   const selectedNumbers = selectedSection?.fields.filter((field) => field.type === 'number') ?? []
 
@@ -339,9 +357,9 @@ export function LineBoard({
         <BoardKpi
           icon={CalendarCheck}
           label="오늘 점검"
-          value={todayRecords.length ? '완료' : '미점검'}
-          sub={todayRecords[0] ? `${todayRecords[0].record.writtenTime} · ${todayRecords[0].record.author}${todayRecords.length > 1 ? ` 외 ${todayRecords.length - 1}건` : ''}` : '오늘 아직 기록이 없습니다'}
-          tone={todayRecords.length ? 'emerald' : 'amber'}
+          value={todayRecords.length ? '점검 완료' : '—'}
+          sub={todayRecords[0] ? `${todayRecords[0].record.writtenTime} · ${todayRecords[0].record.author}${todayRecords.length > 1 ? ` 외 ${todayRecords.length - 1}건` : ''}` : '오늘 기록 없음 (생산한 날만 점검)'}
+          tone={todayRecords.length ? 'emerald' : 'slate'}
         />
         <BoardKpi
           icon={TrendingUp}
@@ -374,7 +392,7 @@ export function LineBoard({
 
       <ActivityStrip days={days} today={today} coverage={coverage} selected={query.trim()} onPick={resetQuery} />
 
-      {chartSections.length > 0 && selectedSection && (
+      {((chartSections.length > 0 && selectedSection) || isHanbit) && (
         <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
           <div className="flex flex-col gap-3 border-b bg-linear-to-b from-muted/50 to-transparent px-4 py-3.5">
             <div>
@@ -393,7 +411,7 @@ export function LineBoard({
             >
               {chartSections.map((section) => {
                 const index = line.sections.findIndex((item) => item.id === section.id)
-                const active = section.id === selectedSection.id
+                const active = !platingActive && section.id === selectedSection?.id
                 const warn = latestOutSections.has(section.id)
                 return (
                   <button
@@ -420,24 +438,47 @@ export function LineBoard({
                   </button>
                 )
               })}
+              {isHanbit && (
+                <button
+                  type="button"
+                  onClick={() => setSectionId(PLATING_TAB)}
+                  className={cn(
+                    'flex shrink-0 items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-sm font-medium transition-all',
+                    platingActive
+                      ? 'border-violet-600 bg-violet-600 text-white shadow-sm shadow-violet-600/25 dark:border-violet-500 dark:bg-violet-500'
+                      : 'bg-card text-muted-foreground hover:border-violet-300 hover:text-foreground dark:hover:border-violet-700',
+                  )}
+                >
+                  <span className={cn('grid size-5 place-items-center rounded-full text-[11px] font-bold tabular-nums', platingActive ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground')}>
+                    {line.sections.length + 1}
+                  </span>
+                  도금두께
+                </button>
+              )}
             </div>
           </div>
+          {/* 카드는 가로 스크롤 없이 줄바꿈한다. 한 줄에 다 못 들어가면 줄마다 개수가 고르도록 나눈다 (6개 → 3×2, 4+2 아님). */}
           <div
-            ref={trendScroll.ref}
-            {...trendScroll.bind}
-            className={cn(
-              'flex gap-3 overflow-x-auto p-4 [-ms-overflow-style:none] [scrollbar-width:thin] md:cursor-grab',
-              trendScroll.dragging && 'cursor-grabbing select-none',
-            )}
+            className="grid grid-cols-1 gap-3 p-4 sm:[grid-template-columns:repeat(var(--c-sm),minmax(0,1fr))] lg:[grid-template-columns:repeat(var(--c-lg),minmax(0,1fr))] xl:[grid-template-columns:repeat(var(--c-xl),minmax(0,1fr))]"
+            style={trendGridVars(platingActive ? 1 : selectedNumbers.length)}
           >
-            {selectedNumbers.map((field) => (
-              <div key={field.id} className="min-w-[min(100%,14.5rem)] flex-1 shrink-0 sm:min-w-[16rem]">
+            {platingActive && (
+              <div className="min-w-0 max-w-xl">
+                <PlatingTrend
+                  field={platingView.field}
+                  records={platingView.records}
+                  onExpand={() => setTrendTarget({ title: '도금두께', field: platingView.field, records: platingView.records })}
+                />
+              </div>
+            )}
+            {!platingActive && selectedNumbers.map((field) => (
+              <div key={field.id} className="min-w-0">
                 <ProcessTrend
                   title={field.label}
                   field={field}
                   records={records}
                   reveal={secretReveal}
-                  onExpand={() => setTrendTarget({ title: `${selectedSection.title} · ${field.label}`, field })}
+                  onExpand={() => setTrendTarget({ title: `${selectedSection?.title} · ${field.label}`, field })}
                 />
               </div>
             ))}
@@ -451,7 +492,12 @@ export function LineBoard({
             <DialogTitle>{trendTarget?.title ?? '수치 추이'}</DialogTitle>
             <DialogDescription>전체 기간 측정값 추이 · 초록 띠는 기준 범위, 빨간 점은 범위를 벗어난 값입니다.</DialogDescription>
           </DialogHeader>
-          {trendTarget && (
+          {trendTarget?.records && (
+            <div className="p-4">
+              <PlatingTrend field={trendTarget.field} records={trendTarget.records} expanded />
+            </div>
+          )}
+          {trendTarget && !trendTarget.records && (
             <div className="p-4">
               <ProcessTrend
                 title={trendTarget.field.label}

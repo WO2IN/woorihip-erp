@@ -21,8 +21,10 @@ async function qualityAdmin(request: NextRequest) {
   return user
 }
 
-export async function GET() {
-  const rows = await readRows()
+export async function GET(request: NextRequest) {
+  // 숨김 처리한 변경요청은 목록에 내보내지 않는다 (?includeHidden=1 일 때만 포함). 저장(PUT)·삭제(DELETE)는 readRows 전체를 다루므로 숨긴 기록도 그대로 보존된다.
+  const includeHidden = request.nextUrl.searchParams.get('includeHidden') === '1' && !!(await qualityAdmin(request))
+  const rows = (await readRows()).filter((row) => includeHidden || !row.hidden)
   return NextResponse.json({ data: rows })
 }
 
@@ -36,6 +38,7 @@ export async function PUT(request: NextRequest) {
   const normalized = normalizeChangeRequest(body?.row, current)
   if (!normalized) return NextResponse.json({ error: '변경요청 내용이 올바르지 않습니다.' }, { status: 400 })
   const next = keptChangeStamps(normalized, current, body?.clearedStamps)
+  if (current?.hidden) next.hidden = true
   let uploaded
   try {
     uploaded = decodeAttachments(body?.files)
@@ -54,6 +57,26 @@ export async function PUT(request: NextRequest) {
     userName: user.displayName,
   })
   return NextResponse.json({ data: next })
+}
+
+export async function PATCH(request: NextRequest) {
+  const user = await qualityAdmin(request)
+  if (!user) return NextResponse.json({ error: '관리자만 수정할 수 있습니다.' }, { status: 403 })
+
+  const body = await request.json().catch(() => null)
+  const id = typeof body?.id === 'string' ? body.id : ''
+  if (!id || typeof body?.hidden !== 'boolean') return NextResponse.json({ error: '변경요청과 숨김 여부가 필요합니다.' }, { status: 400 })
+
+  const rows = await readRows()
+  const target = rows.find((row) => row.id === id)
+  if (!target) return NextResponse.json({ error: '변경요청을 찾지 못했습니다.' }, { status: 404 })
+
+  await setSetting(KEY, rows.map((row) => {
+    if (row.id !== id) return row
+    const { hidden: _hidden, ...rest } = row
+    return body.hidden ? { ...rest, hidden: true } : rest
+  }))
+  return NextResponse.json({ ok: true })
 }
 
 export async function DELETE(request: NextRequest) {

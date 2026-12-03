@@ -45,6 +45,27 @@ export type Form2Item = { name: string; spec: string; tol?: string }
 /** 양식 2 치수 표 한 줄 (= LOT 하나). our·cust 는 치수 항목 순서대로 측정값. */
 export type Form2Row = { lotNo: string; qty: string; our: string[]; cust: string[]; ourJudge: Mark; custJudge: Mark }
 
+/** 한빛티앤아이 검사항목 한 줄. samples 는 x1~x5 우리하이피 측정값 (아래 줄은 고객 기록란이라 비워 둔다). */
+export type HanbitItem = { name: string; spec: string; tool: string; samples: string[]; sampleSize: string; judge: Mark }
+
+export const HANBIT_CLASSIFICATIONS = ['개발신설', '양산중', '설변', '금형재제작', '기타'] as const
+
+/** 한빛티앤아이 양식에만 있는 칸 */
+export type HanbitData = {
+  partName: string
+  /** 측정값 입력 창에서 직접 적은 모델 · 모델 NO. modelProduct 품명일 때만 쓴다 (품명을 바꾸면 그 품명의 모델 값). */
+  model: string
+  modelNo: string
+  modelProduct?: string
+  orderNo: string
+  reportNo: string
+  drawingRev: string
+  stage: string
+  classification: (typeof HANBIT_CLASSIFICATIONS)[number]
+  comment: string
+  items: HanbitItem[]
+}
+
 export type Report = {
   id: string
   /** 고른 양식 id (lib/doc-forms.ts). 없으면 기본 양식. */
@@ -53,6 +74,8 @@ export type Report = {
   sortOrder?: number
   floor: Floor
   done: boolean
+  /** 불량 표시 (부적합 등록함) */
+  defect?: boolean
   createdAt: string
   updatedAt: string
   customer: string
@@ -75,6 +98,8 @@ export type Report = {
   form2ShowLot?: boolean
   /** 양식 2 치수 표 측정값 (LOT 줄마다) */
   form2Rows?: Form2Row[]
+  /** 한빛티앤아이 양식 값. 없으면 기본값 (lib/hanbit-cells.ts) */
+  hanbit?: HanbitData
   platingResult: Mark
   adhesionSpec: string
   adhesionResult: Mark

@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Check, ClipboardCheck, Printer, Save } from 'lucide-react'
+import { DocStatusMenu, docStatusOf, docStatusPatch } from '@/components/shipment/doc-status-menu'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { BackButton } from '@/components/shared/back-button'
-import { InboundLink } from '@/components/shipment/inbound-link'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
 import { Button } from '@/components/ui/button'
@@ -32,7 +32,27 @@ const APPEARANCE_SPEC_PREVIOUS = [
   '1)외관 변형 없을것.\n스크래치 없을것.\n2)끝말림(Widing)은\n감김으로 제품의 변형,\nREEL 파손 등이 없을것.',
 ]
 
+/** 한빛티앤아이는 현미경 검사를 5번으로 더 한다. */
+const HANBIT_APPEARANCE_SPEC = `${APPEARANCE_SPEC}\n⑤ 현미경 검사`
+
+/**
+ * 업체에 맞는 외관 검사 기준. 지금 문구가 기본 문구(예전 문구 포함)일 때만 바꾸고, 직접 고친 문구는 그대로 둔다.
+ */
+function appearanceSpecFor(company: string, current: string) {
+  const isDefault = !current || current === APPEARANCE_SPEC || current === HANBIT_APPEARANCE_SPEC || APPEARANCE_SPEC_PREVIOUS.includes(current)
+  if (!isDefault) return current
+  return company.includes('한빛') ? HANBIT_APPEARANCE_SPEC : APPEARANCE_SPEC
+}
+
 type Judgment = '' | '합격' | '불합격'
+
+/**
+ * 새 이력카드의 기본값: OK/NG 칸은 OK. 공정 판정은 비워 두고, 이력카드에서 측정값을 적으면 합격이 자동으로 들어간다.
+ * 마스킹 · 도금 공정(Ni·Au·Sn)의 TAPE·마모·밀착검사는 여기서 넣지 않는다: 데이터(마스킹 측정값 · 도금 스펙)가 적힌 공정만 이력카드에서 OK 가 들어간다.
+ */
+const NEW_CARD_OK = {
+  adhesion: 'OK', solder: 'OK', salt: 'OK',
+}
 
 /** 검사 시료 칸의 '시료 참조' 버튼들. 고른 항목은 remark에 ' · '로 이어 저장한다. */
 const SAMPLE_REFS = ['실물 보관'] as const
@@ -56,6 +76,8 @@ type Sheet = {
   formId?: string
   floor: Floor
   done: boolean
+  /** 불량 표시 (부적합 등록함) */
+  defect?: boolean
   createdAt: string
   updatedAt: string
   inspectedOn: string
@@ -146,7 +168,7 @@ function normalizeSheet(saved: Partial<Sheet> | null): Sheet {
     floor: saved.floor === '2' || saved.floor === '3' ? saved.floor : '1',
     done: saved.done === true,
     judgment: saved.judgment === '합격' || saved.judgment === '불합격' ? saved.judgment : '',
-    appearanceSpec: !saved.appearanceSpec || APPEARANCE_SPEC_PREVIOUS.includes(saved.appearanceSpec) ? APPEARANCE_SPEC : saved.appearanceSpec,
+    appearanceSpec: appearanceSpecFor(saved.company ?? '', saved.appearanceSpec ?? ''),
     appearanceResult: saved.appearanceResult === 'NG' ? 'NG' : 'OK',
     // 측정결과는 기본 OK. NG로 고른 것만 NG로 남긴다.
     thicknessResult: saved.thicknessResult === 'NG' ? 'NG' : 'OK',
@@ -413,9 +435,9 @@ export function IncomingInspectionView() {
   }, [ready, authLoading, user?.displayName])
 
   /** 완료는 상태(작성중 ↔ 완료)만 바꾼다. 문서탐색기 저장은 '저장' 버튼으로 따로 한다. */
-  function toggleDone() {
+  function setStatus(status: Parameters<typeof docStatusPatch>[0]) {
     if (!sheet) return
-    patch({ done: !sheet.done })
+    patch(docStatusPatch(status))
   }
 
   /** 지금 서식을 PDF로 만들어 문서탐색기(수입검사성적서)에 저장한다. 다시 저장하면 이전 문서를 새 것으로 바꾼다. */
@@ -463,6 +485,7 @@ export function IncomingInspectionView() {
         receivedAt: item.receivedAt,
         company: item.company,
         spec: item.product,
+        appearanceSpec: appearanceSpecFor(item.company, row.appearanceSpec),
         material: sameProduct ? row.material : '',
         model: sameProduct ? row.model : '',
         thicknessSpec: sameProduct && row.thicknessSpec ? row.thicknessSpec : parsed ? thicknessText(parsed.thickness) : '',
@@ -474,10 +497,6 @@ export function IncomingInspectionView() {
       }
     }))
     toast.success(`${item.barcode} 입고 정보를 연동했습니다.`)
-  }
-
-  function clearInbound() {
-    patch({ barcode: '', inventoryId: '', lotNo: '', receivedAt: '' })
   }
 
   async function linkByCode(code: string, id: string) {
@@ -495,8 +514,17 @@ export function IncomingInspectionView() {
 
   function chooseLink(field: LinkField, value: string) {
     if (!sheet) return
+    // 지운 칸보다 뒤(업체 → 규격 → 재질)만 비운다. 업체를 지우면 전부, 규격을 지우면 업체는 남기고, 재질을 지우면 재질만.
+    if (!value && field === 'material') {
+      patch({ material: '' })
+      return
+    }
+    if (!value && field === 'spec') {
+      patch({ spec: '', material: '', model: '', thicknessSpec: '', lengthSpec: '', drawThickness: '', drawLength: '' })
+      return
+    }
     if (!value) {
-      patch({ company: '', spec: '', material: '', model: '', thicknessSpec: '', lengthSpec: '', drawThickness: '', drawLength: '' })
+      patch({ company: '', spec: '', material: '', model: '', thicknessSpec: '', lengthSpec: '', drawThickness: '', drawLength: '', appearanceSpec: appearanceSpecFor('', sheet.appearanceSpec) })
       return
     }
     const picked = settleLink(catalog, {
@@ -507,6 +535,7 @@ export function IncomingInspectionView() {
     const parsed = parseSpec(picked.spec)
     patch({
       ...picked,
+      appearanceSpec: appearanceSpecFor(picked.company, sheet.appearanceSpec),
       model: '',
       thicknessSpec: parsed ? thicknessText(parsed.thickness) : '',
       lengthSpec: parsed ? widthText(parsed.length) : '',
@@ -534,7 +563,6 @@ export function IncomingInspectionView() {
     }
     return a.localeCompare(b, 'ko')
   })
-  const takenBarcodes = new Map(sheets.filter((item) => item.barcode && item.id !== sheet?.id).map((item) => [item.barcode.toUpperCase(), item.id]))
 
   // 바코드를 연동한 성적서는 업체·규격만 있어도 재질이 하나로 정해지면 자동으로 채운다.
   useEffect(() => {
@@ -584,6 +612,8 @@ export function IncomingInspectionView() {
       // 이력카드에서 이미 고친 값은 그대로 두고, 비어 있는 칸만 수입검사 성적서 값으로 채운다.
       const fill = (current: string | undefined, next: string) => (current?.trim() ? current : next)
       const card = {
+        // 새 이력카드는 OK/NG 칸을 OK로 채워 두고, 문제 있는 칸만 NG로 바꾸게 한다. 이미 있는 카드는 건드리지 않는다.
+        ...(existing ? {} : NEW_CARD_OK),
         ...(existing ?? {}),
         id: existing?.id || crypto.randomUUID(),
         floor: sheet.floor,
@@ -633,9 +663,13 @@ export function IncomingInspectionView() {
           actions={(
             <>
               {canWrite && (
-                <Button variant="outline" className={BAND_BUTTON} disabled={!sheet} onClick={toggleDone}>
-                  <Check className="h-4 w-4" /> {sheet?.done ? '완료 취소' : '완료'}
-                </Button>
+                <DocStatusMenu
+                  className={BAND_BUTTON}
+                  disabled={!sheet}
+                  status={docStatusOf(sheet)}
+                  onChange={setStatus}
+                  source={{ kind: 'incoming', company: sheet?.company ?? '', product: sheet?.model || sheet?.spec || '', floor: sheet?.floor ?? '1' }}
+                />
               )}
               {canWrite && (
                 <Button variant="outline" className={BAND_BUTTON} disabled={!sheet || finishing} onClick={() => void saveToExplorer()}>
@@ -669,16 +703,6 @@ export function IncomingInspectionView() {
 
       {sheet && (
         <div className="flex min-w-0 flex-1 flex-col items-center gap-3">
-        <InboundLink
-          className="w-[210mm] max-w-full shrink-0"
-          barcode={sheet.barcode}
-          canWrite={canWrite}
-          taken={takenBarcodes}
-          match={{ company: sheet.company, spec: sheet.spec }}
-          onLink={(item) => applyInbound(item)}
-          onClear={clearInbound}
-          printLabel={{ partner: sheet.company, product: sheet.spec, spec: sheet.material, lotNo: sheet.lotNo, date: sheet.receivedAt || sheet.inspectedOn }}
-        />
         <article ref={articleRef} inert={embed} className={cn('incoming-sheet flex h-[297mm] w-[210mm] shrink-0 flex-col overflow-hidden bg-white px-[10mm] py-[8mm] text-slate-900 shadow-md ring-1 ring-black/10 print:shadow-none print:ring-0', locked && '[&_input]:pointer-events-none [&_textarea]:pointer-events-none [&_select]:pointer-events-none')}>
           {/* 머리: 제목 */}
           <header className="border-b-2 border-slate-900 pb-2 text-center">

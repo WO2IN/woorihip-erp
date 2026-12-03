@@ -25,6 +25,11 @@ export interface SheetDocumentInput {
   specification?: string
   issueDate?: string
   floor?: string
+  /** 같은 입고에서 나온 서식들을 문서탐색기에서 한 폴더에 모으는 이름 (예: '20261202-01 ~ 08'). 한 장뿐이면 비운다. */
+  lotGroup?: string
+  /** 문서탐색기 수량 칸에 보일 값 */
+  quantity?: number
+  quantityUnit?: 'Kg' | 'EA' | 'R'
 }
 
 export type SheetDocumentResult = { ok: true } | { ok: false; error: string }
@@ -112,7 +117,7 @@ function printStyleText() {
  * 화면의 서식을 A4 용지 크기로 펼친 복사본을 화면 밖에 두고 그림으로 만든다.
  * 미리보기 배율(zoom)이나 창 크기와 상관없이 늘 같은 모양으로 저장된다.
  */
-async function renderSheetCanvas(node: HTMLElement, pageMarginMm: number) {
+async function renderSheetCanvasOnce(node: HTMLElement, pageMarginMm: number) {
   const host = document.createElement('div')
   host.className = HOST_CLASS
   host.setAttribute('aria-hidden', 'true')
@@ -148,6 +153,31 @@ async function renderSheetCanvas(node: HTMLElement, pageMarginMm: number) {
   }
 }
 
+/**
+ * 여백이 있는 서식(이력카드, 5mm)인데 왼쪽 가장자리에 내용이 붙어 있으면 그림이 위·왼쪽으로 밀려 잘린 것이다.
+ * 가끔 화면 상태에 따라 첫 장이 이렇게 나와서, 그럴 때는 잠깐 기다렸다가 다시 찍는다.
+ */
+function looksShifted(canvas: HTMLCanvasElement, pageMarginMm: number) {
+  if (pageMarginMm <= 0) return false
+  const stripWidth = Math.max(1, Math.floor((canvas.width * pageMarginMm * 0.6) / SHEET_WIDTH_MM))
+  const context = canvas.getContext('2d')
+  if (!context) return false
+  const { data } = context.getImageData(0, 0, stripWidth, canvas.height)
+  for (let index = 0; index < data.length; index += 4) {
+    if (data[index] < 200 || data[index + 1] < 200 || data[index + 2] < 200) return true
+  }
+  return false
+}
+
+async function renderSheetCanvas(node: HTMLElement, pageMarginMm: number) {
+  let canvas = await renderSheetCanvasOnce(node, pageMarginMm)
+  for (let attempt = 0; attempt < 2 && looksShifted(canvas, pageMarginMm); attempt += 1) {
+    await new Promise((resolve) => window.setTimeout(resolve, 400))
+    canvas = await renderSheetCanvasOnce(node, pageMarginMm)
+  }
+  return canvas
+}
+
 function canvasToJpeg(canvas: HTMLCanvasElement) {
   return new Promise<Uint8Array>((resolve, reject) => {
     canvas.toBlob(async (blob) => {
@@ -160,20 +190,12 @@ function canvasToJpeg(canvas: HTMLCanvasElement) {
   })
 }
 
-/** JPEG 한 장을 A4 한 쪽짜리 PDF로 감싼다. (JPEG는 PDF가 그대로 읽을 수 있어 라이브러리 없이 만든다.) */
-function jpegToPdf(jpeg: Uint8Array, pixelWidth: number, pixelHeight: number) {
-  let width = PAGE_W
-  let height = (pixelHeight / pixelWidth) * PAGE_W
-  if (height > PAGE_H) {
-    height = PAGE_H
-    width = (pixelWidth / pixelHeight) * PAGE_H
-  }
-  const x = (PAGE_W - width) / 2
-  const y = PAGE_H - height
+type PdfPage = { jpeg: Uint8Array; pixelWidth: number; pixelHeight: number }
+
+/** JPEG 그림들을 A4 한 쪽씩 담은 PDF로 감싼다. (JPEG는 PDF가 그대로 읽을 수 있어 라이브러리 없이 만든다.) */
+function jpegsToPdf(pages: PdfPage[]) {
   const encoder = new TextEncoder()
   const text = (value: string) => encoder.encode(value)
-  const content = `q ${width.toFixed(2)} 0 0 ${height.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`
-
   const chunks: Uint8Array[] = []
   const offsets: number[] = []
   let length = 0
@@ -194,15 +216,28 @@ function jpegToPdf(jpeg: Uint8Array, pixelWidth: number, pixelHeight: number) {
 
   push(text('%PDF-1.4\n'))
   object(1, '<< /Type /Catalog /Pages 2 0 R >>')
-  object(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>')
-  object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`)
-  object(4, `<< /Type /XObject /Subtype /Image /Width ${pixelWidth} /Height ${pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg)
-  object(5, `<< /Length ${content.length} >>`, text(content))
+  object(2, `<< /Type /Pages /Kids [${pages.map((_, index) => `${3 + index * 3} 0 R`).join(' ')}] /Count ${pages.length} >>`)
+  pages.forEach(({ jpeg, pixelWidth, pixelHeight }, index) => {
+    const pageId = 3 + index * 3
+    let width = PAGE_W
+    let height = (pixelHeight / pixelWidth) * PAGE_W
+    if (height > PAGE_H) {
+      height = PAGE_H
+      width = (pixelWidth / pixelHeight) * PAGE_H
+    }
+    const x = (PAGE_W - width) / 2
+    const y = PAGE_H - height
+    const content = `q ${width.toFixed(2)} 0 0 ${height.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`
+    object(pageId, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /XObject << /Im0 ${pageId + 1} 0 R >> >> /Contents ${pageId + 2} 0 R >>`)
+    object(pageId + 1, `<< /Type /XObject /Subtype /Image /Width ${pixelWidth} /Height ${pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg)
+    object(pageId + 2, `<< /Length ${content.length} >>`, text(content))
+  })
 
+  const count = 3 + pages.length * 3
   const xref = length
-  let table = `xref\n0 6\n0000000000 65535 f \n`
-  for (let id = 1; id <= 5; id += 1) table += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`
-  push(text(`${table}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`))
+  let table = `xref\n0 ${count}\n0000000000 65535 f \n`
+  for (let id = 1; id < count; id += 1) table += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`
+  push(text(`${table}trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`))
 
   const out = new Uint8Array(length)
   let at = 0
@@ -217,7 +252,7 @@ function safeName(value: string) {
   return value.replace(/[\\/:*?"<>|\r\n]/g, '_').replace(/\*/g, 'x').replace(/\s+/g, '_').trim()
 }
 
-function fileNameFor(input: SheetDocumentInput) {
+function fileNameFor(input: Omit<SheetDocumentInput, 'node'>) {
   const date = (input.issueDate || '').replace(/[^0-9]/g, '').slice(0, 8)
   const parts = [documentTypeLabel(input.documentType), input.company, input.product, input.lotStart, date]
   return `${parts.map((part) => safeName(part ?? '')).filter(Boolean).join('_')}.pdf`
@@ -226,6 +261,38 @@ function fileNameFor(input: SheetDocumentInput) {
 async function readError(response: Response, fallback: string) {
   const body = await response.json().catch(() => null)
   return typeof body?.error === 'string' ? body.error : fallback
+}
+
+type SheetMeta = Omit<SheetDocumentInput, 'node'>
+
+async function uploadSheetPdf(pdf: Uint8Array, input: SheetMeta): Promise<SheetDocumentResult> {
+  const label = documentTypeLabel(input.documentType)
+  const formData = new FormData()
+  formData.append('file', new File([pdf as BlobPart], fileNameFor(input), { type: 'application/pdf' }))
+  formData.append('company', input.company.trim())
+  formData.append('documentType', input.documentType)
+  formData.append('sourceSheetId', input.sourceSheetId)
+  if (input.product.trim()) formData.append('product', input.product.trim())
+  if (input.lotStart?.trim()) formData.append('lotStart', input.lotStart.trim())
+  if (input.material?.trim()) formData.append('material', input.material.trim())
+  if (input.specification?.trim()) formData.append('specification', input.specification.trim())
+  if (input.issueDate?.trim()) formData.append('issueDate', input.issueDate.trim())
+  if (input.floor) formData.append('shipmentFloor', input.floor)
+  if (input.lotGroup?.trim()) formData.append('lotGroup', input.lotGroup.trim())
+  if (input.quantity) {
+    formData.append('quantity', String(input.quantity))
+    if (input.quantityUnit) formData.append('quantityUnit', input.quantityUnit)
+  }
+
+  const response = await fetch('/api/upload', { method: 'POST', body: formData })
+  if (!response.ok) return { ok: false, error: await readError(response, `${label}를 문서탐색기에 저장하지 못했습니다.`) }
+  notifyDataChanged('documents')
+  notifyDataChanged('config')
+  return { ok: true }
+}
+
+async function pageOf(canvas: HTMLCanvasElement): Promise<PdfPage> {
+  return { jpeg: await canvasToJpeg(canvas), pixelWidth: canvas.width, pixelHeight: canvas.height }
 }
 
 /**
@@ -237,29 +304,19 @@ export async function saveSheetDocument(input: SheetDocumentInput): Promise<Shee
   if (!input.company.trim()) return { ok: false, error: `업체명이 없어 ${label}를 문서탐색기에 저장하지 못했습니다.` }
   try {
     const canvas = await renderSheetCanvas(input.node, input.documentType === LOT_CARD_TYPE ? LOT_CARD_PAGE_MARGIN_MM : 0)
-    const jpeg = await canvasToJpeg(canvas)
-    const pdf = jpegToPdf(jpeg, canvas.width, canvas.height)
-    const name = fileNameFor(input)
-
-    const formData = new FormData()
-    formData.append('file', new File([pdf as BlobPart], name, { type: 'application/pdf' }))
-    formData.append('company', input.company.trim())
-    formData.append('documentType', input.documentType)
-    formData.append('sourceSheetId', input.sourceSheetId)
-    if (input.product.trim()) formData.append('product', input.product.trim())
-    if (input.lotStart?.trim()) formData.append('lotStart', input.lotStart.trim())
-    if (input.material?.trim()) formData.append('material', input.material.trim())
-    if (input.specification?.trim()) formData.append('specification', input.specification.trim())
-    if (input.issueDate?.trim()) formData.append('issueDate', input.issueDate.trim())
-    if (input.floor) formData.append('shipmentFloor', input.floor)
-
-    const response = await fetch('/api/upload', { method: 'POST', body: formData })
-    if (!response.ok) return { ok: false, error: await readError(response, `${label}를 문서탐색기에 저장하지 못했습니다.`) }
-    notifyDataChanged('documents')
-    notifyDataChanged('config')
-    return { ok: true }
+    return await uploadSheetPdf(jpegsToPdf([await pageOf(canvas)]), input)
   } catch (error) {
     console.error('서식 PDF 저장 실패:', error)
     return { ok: false, error: `${label}를 문서탐색기에 저장하지 못했습니다.` }
   }
+}
+
+/** 같은 입고 서식들의 폴더 이름: 20261202-01, 20261202-02 … 20261202-08 → '20261202-01 ~ 08' */
+export function lotRangeText(lots: string[]) {
+  const list = [...new Set(lots.map((lot) => lot.trim()).filter(Boolean))].sort()
+  if (list.length < 2) return list[0] ?? ''
+  const first = list[0]
+  const last = list[list.length - 1]
+  const cut = first.lastIndexOf('-')
+  return cut > 0 && last.startsWith(first.slice(0, cut + 1)) ? `${first} ~ ${last.slice(cut + 1)}` : `${first} ~ ${last}`
 }

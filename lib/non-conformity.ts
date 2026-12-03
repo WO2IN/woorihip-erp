@@ -59,6 +59,8 @@ export interface CountermeasureFile {
 }
 
 export interface CustomerNonconformity {
+  /** true 이면 숨김 처리: 목록·KPI·대시보드에 나오지 않는다. 지우지 않았으니 값을 false 로 돌리면 다시 나온다. */
+  hidden?: boolean
   id: string
   /** 발생일 YYYY-MM-DD */
   occurrenceDate: string
@@ -179,6 +181,8 @@ export function emptyProcessNcActions(): Record<ProcessNcActionKey, boolean> {
 }
 
 export interface ProcessNonconformity {
+  /** true 이면 숨김 처리: 목록·KPI·대시보드에 나오지 않는다. 지우지 않았으니 값을 false 로 돌리면 다시 나온다. */
+  hidden?: boolean
   id: string
   /** 발생일 YYYY-MM-DD */
   occurrenceDate: string

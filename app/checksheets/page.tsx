@@ -47,10 +47,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       String(recordFloor(record)) === String(template.floor) &&
       recordLineId(record) === template.id,
   )
-  const processStatusOf = (template: ProcessTemplate): TodayStatus => {
-    if (lineCovered(template)) return 'done'
-    return today.weekend ? 'off' : 'missing'
-  }
+  // 공정 점검은 그 품목을 생산한 날만 한다. 오늘 점검한 라인만 '오늘 완료'로 보이고, 안 한 라인은 아무 표시도 하지 않는다.
+  const processStatusOf = (template: ProcessTemplate) =>
+    lineCovered(template) ? statusOf('done') : { status: 'off' as TodayStatus, statusLabel: '' }
   const statusOf = (status: TodayStatus | undefined) => {
     const value = status ?? 'off'
     return { status: value, statusLabel: todayStatusLabel(value, today.weekend) }
@@ -77,8 +76,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const missing =
       fiveSItems.filter((item) => today.fiveS[item.id] === 'missing').length +
       dailyItems.filter((item) => today.daily[item.id] === 'missing').length +
-      tempItems.filter((item) => today.temp[item.id] === 'missing').length +
-      (today.weekend ? 0 : processItems.filter((item) => !lineCovered(item)).length)
+      tempItems.filter((item) => today.temp[item.id] === 'missing').length
     return {
       floor: option.floor,
       label: option.label,
@@ -161,14 +159,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       count: filteredProcessLines.length,
       icon: 'factory' as const,
       tone: 'emerald' as const,
-      missingCount: !selectedFloor || today.weekend ? 0 : filteredProcessLines.filter((item) => !lineCovered(item)).length,
+      missingCount: 0,
       items: filteredProcessLines.map((template) => ({
         id: template.id,
         name: template.name,
         meta: template.department?.trim() || undefined,
         inspector: template.inspector?.trim() || undefined,
         href: `/process-check?floor=${template.floor}&line=${encodeURIComponent(template.id)}`,
-        ...statusOf(processStatusOf(template)),
+        ...processStatusOf(template),
       })),
     },
   ]

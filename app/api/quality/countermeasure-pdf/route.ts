@@ -28,7 +28,8 @@ function isKind(value: unknown): value is Kind {
 }
 
 async function findRow(kind: Kind, id: string) {
-  const rows = kind === 'process' ? await readProcessNonconformities() : await readCustomerNonconformities(kind)
+  // 숨긴 항목도 id 로 찾는다 (숨김 모드에서 보이는 항목의 서류를 받을 수 있게)
+  const rows = kind === 'process' ? await readProcessNonconformities(true) : await readCustomerNonconformities(kind, true)
   return rows.find((row) => row.id === id) ?? null
 }
 

@@ -12,7 +12,7 @@ function normalizeRow(value: unknown) {
   if (!value || typeof value !== 'object') return null
   const row = value as Record<string, unknown>
   if (typeof row.id !== 'string' || !row.id) return null
-  const kind = row.kind === 'QSA' || row.kind === 'SQA' ? 'QSA' : row.kind === 'QPA' || row.kind === 'SPA' ? 'QPA' : null
+  const kind = row.kind === 'QSA' || row.kind === 'SQA' ? 'QSA' : row.kind === 'QPA' || row.kind === 'SPA' ? 'QPA' : row.kind === 'SELF' ? 'SELF' : null
   if (!kind) return null
   if (typeof row.company !== 'string' || !row.company.trim()) return null
 

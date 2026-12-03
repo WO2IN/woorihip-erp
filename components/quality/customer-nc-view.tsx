@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Check, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Check, Eye, EyeOff, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { CustomerNcStatusFilter, CustomerNonconformity, WorkflowStatus } from '@/lib/non-conformity'
 import {
   CUSTOMER_NC_DEFECT_TYPES,
@@ -17,6 +17,7 @@ import {
   daysUntil,
 } from '@/lib/non-conformity'
 import { useAuth } from '@/components/auth/auth-context'
+import { useSecretToggle } from '@/hooks/use-secret-toggle'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
 import { Button } from '@/components/ui/button'
@@ -167,9 +168,9 @@ function compareCustomerNc(
   return b.occurrenceDate.localeCompare(a.occurrenceDate) || b.createdAt.localeCompare(a.createdAt)
 }
 
-type CustomerNcForm = ReturnType<typeof emptyCustomerNcForm>
+export type CustomerNcForm = ReturnType<typeof emptyCustomerNcForm>
 
-const emptyCustomerNcForm = () => ({
+export const emptyCustomerNcForm = () => ({
   occurrenceDate: todayOccurrenceDate(),
   responseDueDate: addDaysToIsoDate(todayOccurrenceDate(), CUSTOMER_NC_RESPONSE_DAYS),
   occurrenceCompany: '',
@@ -199,7 +200,7 @@ function customerRowToForm(row: CustomerNonconformity): CustomerNcForm {
   }
 }
 
-function formPayload(form: CustomerNcForm) {
+export function formPayload(form: CustomerNcForm) {
   return {
     ...form,
     defectQty: form.defectQty.trim() === '' ? null : Number(form.defectQty.replace(/,/g, '')),
@@ -223,6 +224,8 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
   const { label: ncLabel, short: ncShort } = NC_VARIANTS[variant]
   const { user } = useAuth()
   const editable = user?.role === 'admin'
+  // woorihip 을 입력하면 숨김 버튼이 나오고, 숨긴 항목도 함께 보인다. 다시 입력하면 원래대로 돌아간다.
+  const [secret] = useSecretToggle()
   const [rows, setRows] = useState<CustomerNonconformity[]>([])
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(false)
@@ -234,11 +237,11 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const res = await fetch(API, { cache: 'no-store' })
+    const res = await fetch(secret ? `${API}${API.includes('?') ? '&' : '?'}includeHidden=1` : API, { cache: 'no-store' })
     const json = await res.json()
     setRows(sortByOccurrence(json.data ?? []))
     setLoading(false)
-  }, [API])
+  }, [API, secret])
 
   useEffect(() => {
     load()
@@ -260,7 +263,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
   }, [open, editOpen])
 
   async function patchField(id: string, patch: Partial<CustomerNonconformity>) {
-    if (!user) return
+    if (!user) return false
     const res = await fetch(API, {
       method: 'PATCH',
       headers: JSON_HEADERS,
@@ -268,10 +271,16 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
     })
     if (!res.ok) {
       toast.error('저장에 실패했습니다.')
-      return
+      return false
     }
     const json = await res.json()
     setRows((prev) => sortByOccurrence(prev.map((row) => (row.id === id ? json.data : row))))
+    return true
+  }
+
+  async function toggleHidden(row: CustomerNonconformity) {
+    if (!(await patchField(row.id, { hidden: !row.hidden }))) return
+    toast.success(row.hidden ? '숨김을 해제했습니다.' : '숨겼습니다. woorihip 을 다시 입력하면 목록에서 사라집니다.')
   }
 
   async function submitNew() {
@@ -712,12 +721,13 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
                         </th>
                       )
                     })}
+                    {secret && editable ? <th className="px-1.5 py-1.5 text-center font-medium whitespace-nowrap">숨김</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {visible.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="px-4 py-14 text-center text-sm text-muted-foreground">
+                      <td colSpan={secret && editable ? 11 : 10} className="px-4 py-14 text-center text-sm text-muted-foreground">
                         {loading ? '불러오는 중…' : periodFiltered.length > 0 ? '조건에 맞는 항목이 없습니다' : '등록된 항목이 없습니다'}
                       </td>
                     </tr>
@@ -734,6 +744,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
                         className={cn(
                           'cursor-pointer border-t transition-colors',
                           active ? 'bg-sky-50 dark:bg-sky-500/10' : 'hover:bg-muted/40',
+                          row.hidden && 'opacity-50',
                         )}
                         aria-selected={active}
                       >
@@ -753,6 +764,20 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
                         <td className={cn('px-2.5 py-2.5 whitespace-nowrap tabular-nums', days != null && days < 0 ? 'font-semibold text-rose-600' : 'text-slate-500')}>
                           {days == null ? '—' : days < 0 ? `초과 ${Math.abs(days)}일` : `${days}일`}
                         </td>
+                        {secret && editable ? (
+                          <td className="px-1.5 py-2.5 text-center">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-xs"
+                              onClick={(event) => { event.stopPropagation(); void toggleHidden(row) }}
+                            >
+                              {row.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                              {row.hidden ? '숨김해제' : '숨김'}
+                            </Button>
+                          </td>
+                        ) : null}
                       </tr>
                     )
                   })}
@@ -892,7 +917,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
       </Dialog>
 
       <AlertDialog open={pendingDelete != null} onOpenChange={(next) => { if (!next) setPendingDelete(null) }}>
-        <AlertDialogContent className="sm:max-w-sm">
+        <AlertDialogContent className="sm:max-w-xl">
           <AlertDialogHeader className="w-full place-items-stretch text-left">
             <AlertDialogTitle className="text-left">{ncLabel}을 삭제할까요?</AlertDialogTitle>
             {pendingDelete && (
@@ -1031,7 +1056,7 @@ function productsForCompany(productsByCompany: Record<string, string[]>, company
   return [...new Set(list.map((item) => item.trim()).filter(Boolean))]
 }
 
-function CustomerNcFields({
+export function CustomerNcFields({
   form,
   setForm,
   companies,

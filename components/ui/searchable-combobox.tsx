@@ -52,6 +52,10 @@ interface SearchableComboboxProps {
   listCaption?: string
   /** 목록 영역 높이. 없으면 기본 높이 */
   listClassName?: string
+  /** 새 값을 설정 목록(configName) 대신 다른 곳에 저장할 때. 저장된 값을 돌려주면 그 값을 고른다. */
+  onCreate?: (value: string) => Promise<string>
+  /** onCreate 를 쓸 때 추가 확인 창 설명 */
+  createDescription?: string
 }
 
 export function SearchableCombobox({
@@ -70,6 +74,8 @@ export function SearchableCombobox({
   appearance = 'default',
   listCaption,
   listClassName,
+  onCreate,
+  createDescription,
 }: SearchableComboboxProps) {
   const formStyle = appearance === 'form'
   const [open, setOpen] = useState(false)
@@ -122,13 +128,20 @@ export function SearchableCombobox({
     setOpen(false)
     const ok = await confirmModal({
       title: `"${trimmed}"을(를) 추가하시겠습니까?`,
-      description: `추가하면 ${listName ? `${listName} ` : ''}설정 목록에도 저장되어, 다른 화면과 다른 사용자의 선택 목록에도 나타납니다.`,
+      description: onCreate && createDescription
+        ? createDescription
+        : `추가하면 ${listName ? `${listName} ` : ''}설정 목록에도 저장되어, 다른 화면과 다른 사용자의 선택 목록에도 나타납니다.`,
       confirmLabel: '추가',
     })
     if (!ok) return
 
     setAdding(true)
     try {
+      if (onCreate) {
+        onChange(await onCreate(trimmed))
+        toast.success(`"${trimmed}"이(가) 추가되었습니다.`)
+        return
+      }
       const response = await fetch('/api/config', {
         method: 'POST',
         headers: JSON_HEADERS,
@@ -285,6 +298,19 @@ export function SearchableCombobox({
             </button>
           )}
         </div>
+
+        {/* 아직 아무것도 치지 않았을 때도 추가할 수 있다는 걸 보여 준다. 누르면 검색칸으로 간다. */}
+        {creatable && !trimmed && (
+          <button
+            type="button"
+            onClick={() => inputRef.current?.focus()}
+            className="w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors text-left border-t border-dashed border-border/60 hover:bg-accent/60"
+          >
+            <Plus className="w-3.5 h-3.5 flex-shrink-0 text-primary" />
+            <span className="text-primary font-medium truncate">새로 추가</span>
+            <span className="ml-auto text-xs text-muted-foreground truncate">위 칸에 이름 입력</span>
+          </button>
+        )}
 
         {filtered.length > 0 && (
           <div className={cn('border-t border-border px-3 py-1.5', formStyle && 'border-slate-100 bg-slate-50/70 dark:bg-muted/30')}>

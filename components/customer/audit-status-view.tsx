@@ -15,7 +15,7 @@ import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
-import { asKind, openOf, rateOf, statusOf, type AuditKind as Kind, type AuditRow } from '@/lib/customer-audit'
+import { AUDIT_KIND_LABEL, asKind, openOf, rateOf, statusOf, type AuditKind as Kind, type AuditRow } from '@/lib/customer-audit'
 import { chosungSearch } from '@/lib/korean'
 import { cn } from '@/lib/utils'
 
@@ -152,9 +152,11 @@ export function AuditStatusView() {
 
   const sqa = useMemo(() => filtered.filter((row) => row.kind === 'QSA').sort(byAuditDate), [filtered])
   const spa = useMemo(() => filtered.filter((row) => row.kind === 'QPA').sort(byAuditDate), [filtered])
+  const self = useMemo(() => filtered.filter((row) => row.kind === 'SELF').sort(byAuditDate), [filtered])
   const groups = [
     { kind: 'QSA' as const, caption: '품질심사', rows: sqa },
     { kind: 'QPA' as const, caption: '공정심사', rows: spa },
+    { kind: 'SELF' as const, caption: '고객 요청', rows: self },
   ].filter((group) => group.rows.length > 0)
   const findings = filtered.reduce((sum, row) => sum + totalOf(row), 0)
   const done = filtered.reduce((sum, row) => sum + row.done, 0)
@@ -163,7 +165,7 @@ export function AuditStatusView() {
   const rate = findings ? Math.round((done / findings) * 1000) / 10 : 0
   const year = new Date().getFullYear()
   const kpis = [
-    { label: '심사횟수', value: String(filtered.length), unit: '회', sub: `QSA ${sqa.length} · QPA ${spa.length}` },
+    { label: '심사횟수', value: String(filtered.length), unit: '회', sub: `QSA ${sqa.length} · QPA ${spa.length} · 자체 ${self.length}` },
     { label: '지적건수', value: String(findings), unit: '건', sub: `완료 ${done} · 미결 ${open}` },
     { label: '완료율', value: String(rate), unit: '%', sub: `완료 ${done} / ${findings}` },
     { label: '완료', value: String(done), unit: '건', sub: `미결 ${open}건` },
@@ -218,7 +220,7 @@ export function AuditStatusView() {
     const next = editing
       ? rows.map((row) => (row.id === editing.id ? { ...value, id: editing.id } : row))
       : [...rows, { ...value, id: crypto.randomUUID() }]
-    const ok = await persist(next, `고객심사 ${editing ? '수정' : '등록'} · ${value.kind} ${value.company}`)
+    const ok = await persist(next, `고객심사 ${editing ? '수정' : '등록'} · ${AUDIT_KIND_LABEL[value.kind]} ${value.company}`)
     if (ok) {
       toast.success(editing ? '수정했습니다.' : '등록했습니다.')
       setFormOpen(false)
@@ -230,7 +232,7 @@ export function AuditStatusView() {
   const confirmRemove = async () => {
     if (!deleteTarget) return
     const row = deleteTarget
-    const ok = await persist(rows.filter((item) => item.id !== row.id), `고객심사 삭제 · ${row.kind} ${row.company}`)
+    const ok = await persist(rows.filter((item) => item.id !== row.id), `고객심사 삭제 · ${AUDIT_KIND_LABEL[row.kind]} ${row.company}`)
     if (ok) {
       toast.success('삭제했습니다.')
       setDeleteTarget(null)
@@ -247,7 +249,7 @@ export function AuditStatusView() {
         icon={ClipboardList}
         eyebrow="CUSTOMER · 고객관리"
         title="고객심사현황"
-        description="고객심사(QSA · QPA) 지적사항 관리 대시보드 · Customer Audit Status Board"
+        description="고객심사(QSA · QPA · 자체 Audit) 지적사항 관리 대시보드 · Customer Audit Status Board"
         stat={{ label: '기간', value: String(year), unit: '년', sub: `${year}.01.01 ~ ${year}.12.31` }}
         className="print:rounded-lg print:px-4 print:py-2 print:shadow-none print:[&_h1]:mt-0 print:[&_h1]:text-[17px] print:[&_p]:text-[10px] print:[&_.text-\[28px\]]:text-[22px]"
         actions={
@@ -275,7 +277,7 @@ export function AuditStatusView() {
       <section className="no-print">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex h-10 items-center gap-0.5 rounded-lg border bg-card p-1" role="tablist" aria-label="구분 선택">
-            {(['all', 'QSA', 'QPA'] as const).map((kind) => (
+            {(['all', 'QSA', 'QPA', 'SELF'] as const).map((kind) => (
               <button
                 key={kind}
                 type="button"
@@ -287,7 +289,7 @@ export function AuditStatusView() {
                   kindFilter === kind ? 'bg-[oklch(0.52_0.19_258)] text-white shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                 )}
               >
-                {kind === 'all' ? '전체' : kind}
+                {kind === 'all' ? '전체' : AUDIT_KIND_LABEL[kind]}
                 <span className={cn('ml-1 text-xs tabular-nums', kindFilter === kind ? 'text-white/75' : 'text-muted-foreground')}>
                   {kind === 'all' ? rows.length : rows.filter((row) => row.kind === kind).length}
                 </span>
@@ -421,7 +423,7 @@ export function AuditStatusView() {
       >
         {deleteTarget && (
           <>
-            <span className="font-semibold text-foreground">‘{deleteTarget.company} {deleteTarget.kind}’</span> 심사를 삭제할까요?
+            <span className="font-semibold text-foreground">‘{deleteTarget.company} {AUDIT_KIND_LABEL[deleteTarget.kind]}’</span> 심사를 삭제할까요?
             <br />
             삭제 후에는 복구할 수 없습니다.
           </>
@@ -506,6 +508,7 @@ function AuditFormDialog({ open, onOpenChange, initial, saving, onSubmit }: {
                 <select value={form.kind} onChange={(event) => set('kind', event.target.value as Kind)} className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm">
                   <option value="QSA">QSA · 품질심사</option>
                   <option value="QPA">QPA · 공정심사</option>
+                  <option value="SELF">자체 Audit · 고객 요청</option>
                 </select>
               </FormField>
               <FormField label="고객사 *">
@@ -665,7 +668,7 @@ function CriteriaHelp() {
       <DialogContent className="z-[80] max-h-[92dvh] w-[min(96vw,64rem)] overflow-y-auto py-6 sm:max-w-[min(96vw,64rem)]" overlayClassName="z-[80]">
         <DialogHeader>
           <DialogTitle className="text-lg">관리 기준</DialogTitle>
-          <DialogDescription className="text-sm">고객심사(QSA · QPA) 지적사항 집계 · 상태 판정 기준입니다.</DialogDescription>
+          <DialogDescription className="text-sm">고객심사(QSA · QPA · 자체 Audit) 지적사항 집계 · 상태 판정 기준입니다.</DialogDescription>
         </DialogHeader>
         <div className="grid items-stretch gap-3 md:grid-cols-2">
           <section className="min-w-0 overflow-hidden rounded-xl border">
@@ -827,7 +830,9 @@ function GroupRows({ kind, caption, rows, editable, canManage, busy, onEdit, onD
   const rate = findings ? Math.round((done / findings) * 1000) / 10 : 0
   const tone = kind === 'QSA'
     ? { label: 'bg-[oklch(0.48_0.16_258)] text-white', row: 'bg-[oklch(0.52_0.19_258/0.045)]', sub: 'bg-[oklch(0.52_0.19_258/0.14)]' }
-    : { label: 'bg-[oklch(0.62_0.15_55)] text-white', row: 'bg-[oklch(0.74_0.14_70/0.08)]', sub: 'bg-[oklch(0.74_0.14_70/0.18)]' }
+    : kind === 'QPA'
+      ? { label: 'bg-[oklch(0.62_0.15_55)] text-white', row: 'bg-[oklch(0.74_0.14_70/0.08)]', sub: 'bg-[oklch(0.74_0.14_70/0.18)]' }
+      : { label: 'bg-[oklch(0.52_0.12_175)] text-white', row: 'bg-[oklch(0.6_0.12_175/0.06)]', sub: 'bg-[oklch(0.6_0.12_175/0.16)]' }
   return (
     <>
       {rows.map((row, index) => {
@@ -838,7 +843,7 @@ function GroupRows({ kind, caption, rows, editable, canManage, busy, onEdit, onD
           <tr key={row.id} className={cn('border-t', tone.row)}>
             {index === 0 && (
               <td rowSpan={rows.length} className={cn('border-r px-2 text-center align-middle', tone.label)}>
-                <p className="text-sm font-extrabold tracking-wide">{kind}</p>
+                <p className={cn('font-extrabold', kind === 'SELF' ? 'text-[12px] tracking-tight' : 'text-sm tracking-wide')}>{AUDIT_KIND_LABEL[kind]}</p>
                 <p className="text-[11px] text-white/80">{caption}</p>
               </td>
             )}
@@ -886,7 +891,7 @@ function GroupRows({ kind, caption, rows, editable, canManage, busy, onEdit, onD
         <td colSpan={canManage ? 14 : 13} className="h-2.5 border-0 bg-muted/70 p-0" />
       </tr>
       <tr className={cn('font-semibold [&>td]:border-t-2 [&>td]:border-slate-300 dark:[&>td]:border-slate-500', tone.sub)}>
-        <td className="px-3 py-2.5 text-left" colSpan={4}>{kind} 소계</td>
+        <td className="px-3 py-2.5 text-left" colSpan={4}>{AUDIT_KIND_LABEL[kind]} 소계</td>
         <td className="px-2 py-2 tabular-nums">{findings}</td>
         <td className="px-2 py-2 tabular-nums">{done}</td>
         <td className="px-2 py-2 tabular-nums">{open}</td>

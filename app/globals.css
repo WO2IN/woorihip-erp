@@ -51,7 +51,7 @@
 
 :root {
   color-scheme: light;
-  --background: oklch(0.95 0.005 240);
+  --background: oklch(0.98 0.003 240);
   --foreground: oklch(0.13 0.012 240);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.13 0.012 240);
@@ -392,6 +392,12 @@
   body.incoming-inspection-print .incoming-sheet select {
     color: #0f172a !important;
     background: transparent !important;
+  }
+
+  /* 빈 칸의 예시 글자(0.15±0.01 등)는 화면에서만 보이고 출력·저장에는 나오지 않게 */
+  body.incoming-inspection-print .incoming-sheet input::placeholder,
+  body.incoming-inspection-print .incoming-sheet textarea::placeholder {
+    color: transparent !important;
   }
 
   body.incoming-inspection-print .incoming-sheet .sheet-combo {
@@ -2928,4 +2934,3 @@ html.embed-preview .outgoing-sheet-scroll {
   overflow: visible !important;
   cursor: default !important;
 }
-

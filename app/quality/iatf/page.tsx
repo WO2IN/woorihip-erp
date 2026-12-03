@@ -1,10 +1,5 @@
-import { Suspense } from 'react'
-import { IatfView } from '@/components/quality/iatf-view'
+import { IatfApp } from '@/components/quality/iatf/iatf-app'
 
 export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <IatfView />
-    </Suspense>
-  )
+  return <IatfApp />
 }

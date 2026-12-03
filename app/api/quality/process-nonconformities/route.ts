@@ -64,9 +64,12 @@ function parseActions(raw: unknown): Record<ProcessNcActionKey, boolean> {
   return base
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // 숨긴 항목은 관리자만 볼 수 있다
+  const user = await getUserFromHeaders(req.headers)
+  const includeHidden = req.nextUrl.searchParams.get('includeHidden') === '1' && !!user && canManageQualityRecords(user.role)
   return NextResponse.json({
-    data: sortByOccurrenceDate((await readProcessNonconformities()).map(normalizeProcessRow)),
+    data: sortByOccurrenceDate((await readProcessNonconformities(includeHidden)).map(normalizeProcessRow)),
   })
 }
 
@@ -149,6 +152,7 @@ export async function PATCH(req: NextRequest) {
   }
   if (typeof body.customerCompany === 'string') updates.customerCompany = body.customerCompany.trim()
   if (typeof body.description === 'string') updates.description = body.description.trim()
+  if (typeof body.hidden === 'boolean') updates.hidden = body.hidden || undefined
   if (body.recurred !== undefined) updates.recurred = body.recurred === true
   if (body.remarks !== undefined) updates.remarks = optionalText(body.remarks)
   if (typeof body.assignee === 'string') updates.assignee = body.assignee.trim()

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
-import { Barcode, Check, Copy, Printer, Save } from 'lucide-react'
+import { Barcode, Copy, Printer, Save } from 'lucide-react'
+import { DocStatusMenu, docStatusOf, docStatusPatch } from '@/components/shipment/doc-status-menu'
 import { useAuth } from '@/components/auth/auth-context'
 import { SignatureOrName } from '@/components/shared/signature-or-name'
 import { Button } from '@/components/ui/button'
@@ -11,12 +12,13 @@ import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { BackButton } from '@/components/shared/back-button'
+import { BulkSaveDialog } from '@/components/shipment/bulk-save-dialog'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
 import { DocSiblingList } from '@/components/shipment/doc-sibling-list'
 import { getSession, JSON_HEADERS } from '@/lib/auth-client'
 import { withShipmentBundle } from '@/lib/shipment-bundle'
-import { saveSheetDocument } from '@/lib/sheet-document'
+import { lotRangeText, saveSheetDocument } from '@/lib/sheet-document'
 import { LOT_CARD_TYPE } from '@/lib/file-types'
 import { useEmbedPreview } from '@/hooks/use-embed-preview'
 import { cn } from '@/lib/utils'
@@ -29,6 +31,13 @@ const FLOORS = ['1', '2', '3'] as const
 type Floor = (typeof FLOORS)[number]
 
 type Judge = '' | '합격' | '불합격' | '특채'
+
+/** 문서탐색기 수량 칸 값: 도금 후 수량, 비어 있으면 해당 롤 무게 (이력카드의 전체 무게와 같은 EA 단위). */
+function explorerQuantity(card: { platedQuantity: string; rollWeight: string }): { quantity?: number; quantityUnit?: 'EA' } {
+  const toNumber = (value: string) => Number((value ?? '').replace(/[^0-9.]/g, ''))
+  const quantity = toNumber(card.platedQuantity) || toNumber(card.rollWeight)
+  return quantity > 0 ? { quantity, quantityUnit: 'EA' } : {}
+}
 
 /** 예전 기록의 OK/NG 판정을 합격/불합격으로 읽는다. */
 function judgeOf(value: unknown): Judge {
@@ -47,6 +56,8 @@ type Card = {
   sortOrder?: number
   floor: Floor
   done: boolean
+  /** 불량 표시 (부적합 등록함) */
+  defect?: boolean
   createdAt: string
   updatedAt: string
   partner: string
@@ -805,7 +816,8 @@ export function LotCardView() {
     : []
   /**
    * 그 공정 칸에 값을 넣으면 판정이 비어 있을 때 '합격'을 자동으로 넣고, 칸 값이 모두 비면 자동으로 넣은 '합격'을 다시 뺀다.
-   * (NG를 고른 칸, 칸 이름, 작업일자·도금 스펙은 값으로 치지 않는다. 불합격·특채로 고른 판정은 건드리지 않는다.)
+   * (OK·NG 를 고른 칸, 칸 이름, 작업일자·도금 스펙은 값으로 치지 않는다. OK 는 새 카드에 미리 체크돼 있어 측정값이 아니다.
+   *  불합격·특채로 고른 판정은 건드리지 않는다.)
    */
   const judged = (key: JudgeKey) => (partial: Partial<Card>) => {
     if (!card) return
@@ -814,7 +826,7 @@ export function LotCardView() {
     const filled = JUDGED_FIELDS[key].some((field) => {
       const value = next[field]
       return typeof value === 'string'
-        ? value.trim() !== '' && value !== 'NG'
+        ? value.trim() !== '' && value !== 'NG' && value !== 'OK'
         : Array.isArray(value) && value.some((item) => 'value' in item && typeof item.value === 'string' && item.value.trim() !== '')
     })
     const judge = card[key]
@@ -840,6 +852,23 @@ export function LotCardView() {
     if (tin && card.snSpec !== tin) next.snSpec = tin
     if (Object.keys(next).length > 0) patch(next)
   }, [ready, card?.id, card?.partner, card?.spec, nickel, gold, tin])
+
+  // 데이터가 있는 공정만 OK/NG 칸을 OK 로 채운다 (없는 공정은 비워 둔다). 이미 값이 있으면 건드리지 않는다.
+  // 마스킹은 치수·히팅온도·작업속도·압착압력 중 하나라도 적혀 있을 때, 도금(Ni·Au·Sn)은 도금 스펙이 적혀 있을 때.
+  const maskFilled = !!card && (
+    [card.maskHeat, card.maskSpeed, card.maskPressure].some((value) => (value ?? '').trim() !== '')
+    || (card.maskItems ?? []).some((item) => (item.value ?? '').trim() !== '')
+  )
+  useEffect(() => {
+    if (!ready || !card || card.done) return
+    const next: Partial<Card> = {}
+    if (maskFilled && !card.maskTape && !card.maskWear) { next.maskTape = 'OK'; next.maskWear = 'OK' }
+    if (card.niSpec.trim() && !card.niTape && !card.niStrip) { next.niTape = 'OK'; next.niStrip = 'OK' }
+    if (card.auSpec.trim() && !card.auTape && !card.auStrip) { next.auTape = 'OK'; next.auStrip = 'OK' }
+    if (card.snSpec.trim() && !card.snTape && !card.snStrip) { next.snTape = 'OK'; next.snStrip = 'OK' }
+    if (Object.keys(next).length > 0) patch(next)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, card?.id, maskFilled, card?.niSpec, card?.auSpec, card?.snSpec])
 
   useEffect(() => {
     // 미리보기(embed)는 보기만 한다. 열면서 자동으로 채워지는 값도 저장하지 않는다.
@@ -906,17 +935,18 @@ export function LotCardView() {
   }
 
   /** 완료는 상태(작성중 ↔ 완료)만 바꾼다. 문서탐색기 저장은 '저장' 버튼으로 따로 한다. */
-  function toggleDone() {
+  function setStatus(status: Parameters<typeof docStatusPatch>[0]) {
+    if (picked.length) { bulkStatus(picked, status); return }
     if (!card) return
-    patch({ done: !card.done })
+    patch(docStatusPatch(status))
   }
 
   /** 지금 서식을 PDF로 만들어 문서탐색기(이력카드)에 저장한다. 다시 저장하면 이전 문서를 새 것으로 바꾼다. */
-  async function saveToExplorer() {
-    if (!card || finishing) return
+  async function saveToExplorer(quiet = false) {
+    if (!card || finishing) return false
     if (!articleRef.current) {
-      toast.error('이력카드 화면을 찾지 못해 문서탐색기에 저장하지 못했습니다.')
-      return
+      if (!quiet) toast.error('이력카드 화면을 찾지 못해 문서탐색기에 저장하지 못했습니다.')
+      return false
     }
     setFinishing(true)
     try {
@@ -930,13 +960,62 @@ export function LotCardView() {
         material: card.material,
         issueDate: card.receivedAt || card.workDate || card.createdAt.slice(0, 10),
         floor: card.floor,
+        // 같은 입고의 이력카드가 여러 장이면 탐색기에서 'LOT 범위' 폴더 한 곳에 모은다.
+        lotGroup: siblings.length > 1 ? lotRangeText(siblings.map((item) => item.lotNo)) : undefined,
+        // 수량 칸: 도금 후 수량, 비어 있으면 해당 롤 무게. 카드 화면의 도금 후 칸은 건드리지 않는다.
+        ...explorerQuantity(card),
       })
-      if (saved.ok) toast.success('문서탐색기에 이력카드로 저장했습니다.')
-      else toast.error(saved.error)
+      if (!quiet) {
+        if (saved.ok) toast.success('문서탐색기에 이력카드로 저장했습니다.')
+        else toast.error(saved.error)
+      }
+      return saved.ok
     } finally {
       setFinishing(false)
     }
   }
+
+  /** 체크한 이력카드의 상태를 한꺼번에 바꾼다. 저장은 목록이 바뀌면 자동으로 된다. */
+  function bulkStatus(ids: string[], status: Parameters<typeof docStatusPatch>[0]) {
+    const now = new Date().toISOString()
+    setCards((current) => current.map((item) => ids.includes(item.id) ? { ...item, ...docStatusPatch(status), updatedAt: now } : item))
+    toast.success(`이력카드 ${ids.length}장을 ${status === 'done' ? '완료' : status === 'defect' ? '불량' : '작성중'}으로 바꿨습니다.${status === 'defect' ? ' (부적합 등록 없음)' : ''}`)
+  }
+
+  /** 체크한 이력카드를 하나씩 화면에 띄워 문서탐색기에 저장한다. (서식 화면을 PDF로 만들기 때문에 카드마다 화면을 바꿔야 한다.) */
+  const [bulkQueue, setBulkQueue] = useState<string[]>([])
+  const [bulkTotal, setBulkTotal] = useState(0)
+  const [checkedIds, setCheckedIds] = useState<string[]>([])
+  const picked = checkedIds.filter((id) => siblings.some((item) => item.id === id))
+  const bulkRun = useRef<{ busy: boolean; ok: number; fail: number; back: string }>({ busy: false, ok: 0, fail: 0, back: '' })
+  function bulkSave(ids: string[]) {
+    if (!ids.length || bulkQueue.length) return
+    // 목록에 보이는 순서대로 한 장씩 저장한다.
+    const ordered = siblings.map((item) => item.id).filter((id) => ids.includes(id))
+    bulkRun.current = { busy: false, ok: 0, fail: 0, back: activeId }
+    setBulkTotal(ordered.length)
+    setBulkQueue(ordered)
+    setActiveId(ordered[0])
+  }
+  useEffect(() => {
+    const run = bulkRun.current
+    if (!bulkQueue.length || run.busy || !card || card.id !== bulkQueue[0]) return
+    run.busy = true
+    void (async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 500))
+      if (await saveToExplorer(true)) run.ok += 1
+      else run.fail += 1
+      run.busy = false
+      const rest = bulkQueue.slice(1)
+      setBulkQueue(rest)
+      if (rest.length) { setActiveId(rest[0]); return }
+      if (run.back) setActiveId(run.back)
+      setBulkTotal(0)
+      if (run.fail) toast.error(`문서탐색기에 ${run.ok}장 저장, ${run.fail}장은 저장하지 못했습니다.`)
+      else toast.success(`이력카드 ${run.ok}장을 문서탐색기에 저장했습니다.`)
+    })()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bulkQueue, card?.id])
 
   function patch(partial: Partial<Card>) {
     updateCard((current) => ({ ...current, ...partial, updatedAt: new Date().toISOString() }))
@@ -951,6 +1030,7 @@ export function LotCardView() {
       lotNo: nextLotNo(card.lotNo, siblings.map((item) => item.lotNo)),
       seqNo: nextSeqNo(card.seqNo, siblings.map((item) => item.seqNo)),
       done: false,
+      defect: false,
       sortOrder: undefined,
       createdAt: now,
       updatedAt: now,
@@ -995,7 +1075,7 @@ export function LotCardView() {
       const matches = rows.filter((row) => row.company === card.partner && row.product === productName && (!card.material || row.material === card.material))
       const platingSpec = [...new Set(matches.map((row) => (row.specification?.trim() || [row.gold, row.nickel].filter(Boolean).join(' / '))).filter(Boolean))][0] ?? ''
       // 같은 입고에서 나온 이력카드들은 출하성적서 한 장을 같이 쓴다.
-      const reports = reportBody.data as { sourceLotCardId?: string; id?: string; createdAt?: string; material?: string; platingSpec?: string; done?: boolean; barcode?: string; lotNo?: string; lotSize?: string; issuedOn?: string }[]
+      const reports = reportBody.data as { sourceLotCardId?: string; id?: string; createdAt?: string; customer?: string; product?: string; spec?: string; material?: string; platingSpec?: string; done?: boolean; barcode?: string; lotNo?: string; lotSize?: string; issuedOn?: string }[]
       const siblingIds = new Set(siblings.map((item) => item.id))
       const existing = reports.find((item) => item.sourceLotCardId === card.id)
         ?? reports.find((item) => item.sourceLotCardId && siblingIds.has(item.sourceLotCardId))
@@ -1011,11 +1091,11 @@ export function LotCardView() {
         createdAt: existing?.createdAt || now,
         updatedAt: now,
         sourceLotCardId: existing?.sourceLotCardId || card.id,
-        customer: card.partner,
-        product: productName,
-        spec: productName,
-        material: card.material || existing?.material || '',
-        platingSpec: platingSpec || existing?.platingSpec || '',
+        customer: fill(existing?.customer, card.partner),
+        product: fill(existing?.product, productName),
+        spec: fill(existing?.spec || existing?.product, productName),
+        material: fill(existing?.material, card.material || ''),
+        platingSpec: fill(existing?.platingSpec, platingSpec),
         barcode: card.barcode || existing?.barcode || '',
         lotNo: fill(existing?.lotNo, card.lotNo.trim()),
         lotSize: fill(existing?.lotSize, (card.platedQuantity || card.quantity).trim()),
@@ -1048,13 +1128,18 @@ export function LotCardView() {
           actions={(
             <>
               {canWrite && (
-                <Button variant="outline" className={BAND_BUTTON} disabled={!card} onClick={toggleDone}>
-                  <Check className="h-4 w-4" /> {card?.done ? '완료 취소' : '완료'}
-                </Button>
+                <DocStatusMenu
+                  className={BAND_BUTTON}
+                  disabled={!card}
+                  status={docStatusOf(card)}
+                  count={picked.length}
+                  onChange={setStatus}
+                  source={{ kind: 'process', company: card?.partner ?? '', product: card?.product ?? '', floor: card?.floor ?? '1' }}
+                />
               )}
               {canWrite && (
-                <Button variant="outline" className={BAND_BUTTON} disabled={!card || finishing} onClick={() => void saveToExplorer()}>
-                  <Save className="h-4 w-4" /> {finishing ? '저장 중…' : '저장'}
+                <Button variant="outline" className={BAND_BUTTON} disabled={!card || finishing || bulkQueue.length > 0} onClick={() => (picked.length ? bulkSave(picked) : void saveToExplorer())}>
+                  <Save className="h-4 w-4" /> {finishing || bulkQueue.length > 0 ? '저장 중…' : picked.length ? `저장 (${picked.length}장)` : '저장'}
                 </Button>
               )}
               {canWrite && (
@@ -1088,6 +1173,7 @@ export function LotCardView() {
               items={siblings.map((item) => ({
                 id: item.id,
                 done: item.done,
+                defect: item.defect,
                 title: item.lotNo,
                 chips: [['고객 LOT', item.customerLot], ['롤 무게', item.rollWeight]],
               }))}
@@ -1099,6 +1185,8 @@ export function LotCardView() {
                 const index = order.indexOf(item.id)
                 return index < 0 || item.sortOrder === index ? item : { ...item, sortOrder: index }
               }))}
+              checked={picked}
+              onCheckedChange={setCheckedIds}
             />
           </aside>
         )}
@@ -1246,6 +1334,7 @@ export function LotCardView() {
       >
         {pendingDelete ? `${cardName(pendingDelete, siblings.findIndex((item) => item.id === pendingDelete.id))} 이력카드를 삭제합니다. 되돌릴 수 없습니다.` : '이 이력카드를 삭제합니다.'}
       </ConfirmDeleteDialog>
+      <BulkSaveDialog open={bulkQueue.length > 0} noun="이력카드" total={bulkTotal} done={bulkTotal - bulkQueue.length} current={card?.lotNo} />
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 export type SiblingItem = {
   id: string
   done: boolean
+  defect?: boolean
   /** 목록 제목 (보통 LOT 번호). 비어 있으면 'n번 ○○ · LOT 미입력' 으로 보인다. */
   title: string
   /** 제목 아래 이름표 칩. 값이 빈 칩은 빠진다. */
@@ -26,6 +27,8 @@ export function DocSiblingList({
   onSelect,
   onDelete,
   onReorder,
+  checked = [],
+  onCheckedChange,
 }: {
   /** '이력카드', '출하성적서' 처럼 서류 이름 */
   noun: string
@@ -36,6 +39,9 @@ export function DocSiblingList({
   onSelect: (id: string) => void
   onDelete: (id: string) => void
   onReorder: (order: string[]) => void
+  /** 체크한 서류 id. 위쪽 상태 메뉴·저장 버튼이 이 서류들에 한꺼번에 적용된다. onCheckedChange 가 없으면 체크 칸이 나오지 않는다. */
+  checked?: string[]
+  onCheckedChange?: (ids: string[]) => void
 }) {
   const [dragId, setDragId] = useState<string | null>(null)
   const [dragY, setDragY] = useState<number | null>(null)
@@ -46,6 +52,9 @@ export function DocSiblingList({
     ? dragOrder.map((id) => items.find((item) => item.id === id)).filter((item): item is SiblingItem => !!item)
     : items
   const many = items.length > 1
+  const selectable = canWrite && !!onCheckedChange
+  const allChecked = items.length > 0 && checked.length === items.length
+  const toggle = (id: string) => onCheckedChange?.(checked.includes(id) ? checked.filter((key) => key !== id) : [...checked, id])
 
   function startDrag(event: React.PointerEvent<HTMLButtonElement>, id: string) {
     if (event.button !== 0) return
@@ -106,9 +115,21 @@ export function DocSiblingList({
 
   return (
     <div className="space-y-2">
-      <p className="px-1 text-xs font-semibold text-muted-foreground">
-        {noun} {items.length}장{barcode && <span className="ml-1 font-mono">· {barcode}</span>}
-      </p>
+      <div className="flex items-center gap-2 px-1">
+        {selectable && (
+          <input
+            type="checkbox"
+            checked={allChecked}
+            onChange={() => onCheckedChange?.(allChecked ? [] : items.map((item) => item.id))}
+            aria-label={`${noun} 전체 선택`}
+            title="전체 선택"
+            className="size-4 shrink-0 cursor-pointer accent-teal-600"
+          />
+        )}
+        <p className="min-w-0 truncate text-xs font-semibold text-muted-foreground">
+          {noun} {items.length}장{barcode && <span className="ml-1 font-mono">· {barcode}</span>}
+        </p>
+      </div>
       {shown.map((item, index) => {
         const active = item.id === activeId
         const dragging = dragId === item.id
@@ -123,10 +144,19 @@ export function DocSiblingList({
             style={dragging ? { transform: `translateY(${dragOffset(item.id)}px)` } : undefined}
             className={cn(
               'relative flex items-start gap-1.5 rounded-xl border px-3 py-2.5 transition-colors',
-              active ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/40' : 'bg-white hover:bg-accent/60 dark:bg-card',
+              active ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/40' : checked.includes(item.id) ? 'border-teal-300 bg-teal-50/50 dark:bg-teal-950/20' : 'bg-white hover:bg-accent/60 dark:bg-card',
               dragging && 'z-20 scale-[1.02] cursor-grabbing shadow-xl transition-none',
             )}
           >
+            {selectable && (
+              <input
+                type="checkbox"
+                checked={checked.includes(item.id)}
+                onChange={() => toggle(item.id)}
+                aria-label={`${title || `${index + 1}번 ${noun}`} 선택`}
+                className="mt-1 size-4 shrink-0 cursor-pointer accent-teal-600"
+              />
+            )}
             <button type="button" onClick={() => onSelect(item.id)} aria-current={active} className="min-w-0 flex-1 text-left">
               <span className="flex items-center justify-between gap-2">
                 {title ? (
@@ -136,8 +166,8 @@ export function DocSiblingList({
                     {index + 1}번 {noun} <span className="text-xs font-medium text-muted-foreground">· LOT 미입력</span>
                   </span>
                 )}
-                <span className={cn('shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold', item.done ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300')}>
-                  {item.done ? '완료' : '작성중'}
+                <span className={cn('shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold', item.defect ? 'bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-300' : item.done ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300')}>
+                  {item.defect ? '불량' : item.done ? '완료' : '작성중'}
                 </span>
               </span>
               {chips.length > 0 && (

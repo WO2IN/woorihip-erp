@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Check, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Check, Eye, EyeOff, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { ProcessNcActionKey, ProcessNonconformity, WorkflowStatus } from '@/lib/non-conformity'
 import {
   CUSTOMER_NC_DEFECT_TYPES,
@@ -16,7 +16,9 @@ import {
   daysUntil,
 } from '@/lib/non-conformity'
 import { FLOOR_OPTIONS, formatFloorLabel } from '@/lib/floor'
+import { linesOf, lineName as productionLineName } from '@/lib/production-lines'
 import { useAuth } from '@/components/auth/auth-context'
+import { useSecretToggle } from '@/hooks/use-secret-toggle'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
 import { Button } from '@/components/ui/button'
@@ -207,9 +209,9 @@ function compareProcessNc(
   return b.occurrenceDate.localeCompare(a.occurrenceDate) || b.createdAt.localeCompare(a.createdAt)
 }
 
-type ProcessNcForm = ReturnType<typeof emptyProcessNcForm>
+export type ProcessNcForm = ReturnType<typeof emptyProcessNcForm>
 
-function emptyProcessNcForm() {
+export function emptyProcessNcForm() {
   return {
     occurrenceDate: todayOccurrenceDate(),
     responseDueDate: addDaysToIsoDate(todayOccurrenceDate(), CUSTOMER_NC_RESPONSE_DAYS),
@@ -255,7 +257,7 @@ function processRowToForm(row: ProcessNonconformity): ProcessNcForm {
   }
 }
 
-function formPayload(form: ProcessNcForm) {
+export function formPayload(form: ProcessNcForm) {
   return {
     ...form,
     defectType: form.defectType,
@@ -273,6 +275,8 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
   void embedded
   const { user } = useAuth()
   const editable = user?.role === 'admin'
+  // woorihip 을 입력하면 숨김 버튼이 나오고, 숨긴 항목도 함께 보인다. 다시 입력하면 원래대로 돌아간다.
+  const [secret] = useSecretToggle()
   const [rows, setRows] = useState<ProcessNonconformity[]>([])
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(false)
@@ -296,11 +300,11 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
   const today = todayOccurrenceDate()
 
   const load = useCallback(async () => {
-    const res = await fetch(API, { cache: 'no-store' })
+    const res = await fetch(secret ? `${API}?includeHidden=1` : API, { cache: 'no-store' })
     const json = await res.json()
     setRows(sortByOccurrence(json.data ?? []))
     setLoading(false)
-  }, [])
+  }, [secret])
 
   useEffect(() => {
     load()
@@ -321,8 +325,13 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
     return () => { cancelled = true }
   }, [open, editOpen])
 
+  async function toggleHidden(row: ProcessNonconformity) {
+    if (!(await patchRow(row.id, { hidden: !row.hidden }))) return
+    toast.success(row.hidden ? '숨김을 해제했습니다.' : '숨겼습니다. woorihip 을 다시 입력하면 목록에서 사라집니다.')
+  }
+
   async function patchRow(id: string, patch: Partial<ProcessNonconformity>) {
-    if (!user) return
+    if (!user) return false
     const res = await fetch(API, {
       method: 'PATCH',
       headers: JSON_HEADERS,
@@ -330,10 +339,11 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
     })
     if (!res.ok) {
       toast.error('저장에 실패했습니다.')
-      return
+      return false
     }
     const json = await res.json()
     setRows((prev) => sortByOccurrence(prev.map((row) => (row.id === id ? json.data : row))))
+    return true
   }
 
   async function submitNew() {
@@ -735,12 +745,13 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
                         </th>
                       )
                     })}
+                    {secret && editable ? <th className="px-1.5 py-1.5 text-center font-medium whitespace-nowrap">숨김</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {visible.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="px-4 py-14 text-center text-sm text-muted-foreground">
+                      <td colSpan={secret && editable ? 12 : 11} className="px-4 py-14 text-center text-sm text-muted-foreground">
                         {loading ? '불러오는 중…' : periodFiltered.length > 0 ? '조건에 맞는 항목이 없습니다' : '등록된 항목이 없습니다'}
                       </td>
                     </tr>
@@ -752,7 +763,7 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
                       <tr
                         key={row.id}
                         onClick={() => setSelectedId(row.id)}
-                        className={cn('cursor-pointer border-t transition-colors', active ? 'bg-sky-50 dark:bg-sky-500/10' : 'hover:bg-muted/40')}
+                        className={cn('cursor-pointer border-t transition-colors', active ? 'bg-sky-50 dark:bg-sky-500/10' : 'hover:bg-muted/40', row.hidden && 'opacity-50')}
                         aria-selected={active}
                       >
                         <td className="px-2.5 py-2.5 font-semibold whitespace-nowrap">{codeById.get(row.id)}</td>
@@ -772,6 +783,20 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
                         <td className="px-2.5 py-2.5">
                           {row.recurred ? <span className="inline-flex rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-600">재발</span> : '—'}
                         </td>
+                        {secret && editable ? (
+                          <td className="px-1.5 py-2.5 text-center">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-xs"
+                              onClick={(event) => { event.stopPropagation(); void toggleHidden(row) }}
+                            >
+                              {row.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                              {row.hidden ? '숨김해제' : '숨김'}
+                            </Button>
+                          </td>
+                        ) : null}
                       </tr>
                     )
                   })}
@@ -914,7 +939,7 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
       </Dialog>
 
       <AlertDialog open={pendingDelete != null} onOpenChange={(next) => { if (!next) setPendingDelete(null) }}>
-        <AlertDialogContent className="sm:max-w-sm">
+        <AlertDialogContent className="sm:max-w-xl">
           <AlertDialogHeader className="w-full place-items-stretch text-left">
             <AlertDialogTitle className="text-left">공정 부적합을 삭제할까요?</AlertDialogTitle>
             {pendingDelete && (
@@ -1041,7 +1066,7 @@ function InsetField({ label, className, children }: { label: string; className?:
   )
 }
 
-function ProcessNcFormFields({
+export function ProcessNcFormFields({
   form,
   setForm,
   companies,
@@ -1065,6 +1090,26 @@ function ProcessNcFormFields({
   useEffect(() => {
     if (!form.customerCompany && !form.partNo) setPartManual(false)
   }, [form.customerCompany, form.partNo])
+  // 라인은 층마다 다르다 (작업 시작·완료에서 고르는 생산 라인과 같은 목록).
+  const floorNo = Number.parseInt(form.occurrenceLine, 10)
+  const lineChoices = linesOf(floorNo).map((line) => productionLineName(floorNo, line.no))
+  if (form.lineName && !lineChoices.includes(form.lineName)) lineChoices.unshift(form.lineName)
+  // 담당자 · 책임자는 조직도 사람 중에서 고른다.
+  const [orgPeople, setOrgPeople] = useState<string[]>([])
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/organization', { cache: 'no-store' })
+      .then((response) => response.json())
+      .then((result) => {
+        if (cancelled) return
+        const departments: { people?: { label?: string; kind?: string }[] }[] = Array.isArray(result.data?.departments) ? result.data.departments : []
+        const names = departments.flatMap((department) => (department.people ?? []).filter((person) => person.kind === 'person' && person.label).map((person) => person.label as string))
+        setOrgPeople([...new Set(names)])
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  const peopleFor = (current: string) => (current && !orgPeople.includes(current) ? [current, ...orgPeople] : orgPeople)
   const fieldLabel = 'text-xs font-medium text-slate-500'
   const noteClass = 'h-28 min-h-28 resize-none overflow-auto leading-relaxed'
   return (
@@ -1100,7 +1145,15 @@ function ProcessNcFormFields({
       <div className={cn('grid gap-3', wide ? 'sm:grid-cols-3' : 'grid-cols-1')}>
         <label className="block space-y-1.5">
           <span className={fieldLabel}>층</span>
-          <Select value={form.occurrenceLine} onValueChange={(value) => setForm((current) => ({ ...current, occurrenceLine: value ?? current.occurrenceLine }))}>
+          <Select
+            value={form.occurrenceLine}
+            onValueChange={(value) => setForm((current) => {
+              const occurrenceLine = value ?? current.occurrenceLine
+              const nextFloor = Number.parseInt(occurrenceLine, 10)
+              const keep = linesOf(nextFloor).some((line) => productionLineName(nextFloor, line.no) === current.lineName)
+              return { ...current, occurrenceLine, lineName: keep ? current.lineName : '' }
+            })}
+          >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="층" />
             </SelectTrigger>
@@ -1114,7 +1167,17 @@ function ProcessNcFormFields({
         </label>
         <label className="block space-y-1.5">
           <span className={fieldLabel}>라인</span>
-          <Input placeholder="라인" value={form.lineName} onChange={(e) => setForm((current) => ({ ...current, lineName: e.target.value }))} />
+          <Select value={form.lineName || FILTER_ALL} onValueChange={(value) => setForm((current) => ({ ...current, lineName: !value || value === FILTER_ALL ? '' : value }))}>
+            <SelectTrigger className="w-full">{form.lineName || (lineChoices.length ? '라인 선택' : '층을 먼저 고르세요')}</SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value={FILTER_ALL}>선택 안 함</SelectItem>
+                {lineChoices.map((line) => (
+                  <SelectItem key={line} value={line}>{line}</SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </label>
         <label className="block space-y-1.5">
           <span className={fieldLabel}>공정</span>
@@ -1226,8 +1289,26 @@ function ProcessNcFormFields({
           </span>
           재발
         </button>
-        <Input placeholder="담당자 (선택)" value={form.assignee} onChange={(e) => setForm((current) => ({ ...current, assignee: e.target.value }))} />
-        <Input placeholder="책임자 (선택)" value={form.responsible} onChange={(e) => setForm((current) => ({ ...current, responsible: e.target.value }))} />
+        <SearchableCombobox
+          configName="nc-people"
+          options={peopleFor(form.assignee)}
+          listAll
+          clearable
+          creatable={false}
+          value={form.assignee}
+          onChange={(assignee) => setForm((current) => ({ ...current, assignee }))}
+          placeholder="담당자"
+        />
+        <SearchableCombobox
+          configName="nc-people"
+          options={peopleFor(form.responsible)}
+          listAll
+          clearable
+          creatable={false}
+          value={form.responsible}
+          onChange={(responsible) => setForm((current) => ({ ...current, responsible }))}
+          placeholder="책임자"
+        />
       </div>
     </div>
   )

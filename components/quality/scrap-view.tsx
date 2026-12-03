@@ -646,7 +646,7 @@ export function ScrapView() {
       </Dialog>
 
       <AlertDialog open={pendingDelete != null} onOpenChange={(next) => { if (!next) setPendingDelete(null) }}>
-        <AlertDialogContent className="sm:max-w-sm">
+        <AlertDialogContent className="sm:max-w-xl">
           <AlertDialogHeader className="w-full place-items-stretch text-left">
             <AlertDialogTitle className="text-left">폐기 대상을 삭제할까요?</AlertDialogTitle>
             {pendingDelete ? (

@@ -295,7 +295,7 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
     return years.map(y => ({ year: y, count: docs.filter(d => docNavYear(d) === y).length }))
   }, [allDocs, selectedCompany, selectedDocType])
 
-  const filteredDocs = useMemo(() => {
+  const matchedDocs = useMemo(() => {
     const keyword = query.trim().toLowerCase()
   
     const docs = allDocs.filter(d => {
@@ -456,6 +456,25 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
    
     query
    ])
+
+  // 같은 입고에서 나온 서류(이력카드 등)는 연도 폴더 안의 'LOT 범위' 폴더(예: 20261202-01 ~ 08)로 모은다.
+  // 검색·필터를 쓰는 중이면 폴더 없이 걸린 문서를 그대로 보여 준다.
+  const [lotGroup, setLotGroup] = useState<string | null>(null)
+  useEffect(() => { setLotGroup(null) }, [selectedCompany, selectedDocType, selectedYear])
+  const noFilters = !query.trim() && !startDate && !endDate && !lotNumber
+    && selectedCompanies.length === 0 && selectedDocTypes.length === 0 && selectedProducts.length === 0
+    && selectedMaterials.length === 0 && selectedSpecifications.length === 0
+  const groupingOn = !!selectedCompany && !!selectedDocType && !lotGroup && noFilters
+  const lotGroups = useMemo(() => {
+    if (!groupingOn) return []
+    const map = new Map<string, number>()
+    for (const doc of matchedDocs) if (doc.lotGroup) map.set(doc.lotGroup, (map.get(doc.lotGroup) ?? 0) + 1)
+    return [...map.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.name.localeCompare(a.name, 'ko-KR', { numeric: true }))
+  }, [matchedDocs, groupingOn])
+  const filteredDocs = useMemo(
+    () => lotGroup ? matchedDocs.filter(doc => doc.lotGroup === lotGroup) : groupingOn ? matchedDocs.filter(doc => !doc.lotGroup) : matchedDocs,
+    [matchedDocs, lotGroup, groupingOn],
+  )
 
   const cascadingOptions = useMemo(() => {
     const matches = (doc: DocumentMetadata, excluded: 'company' | 'documentType' | 'product' | 'material' | 'specification') => {
@@ -714,7 +733,8 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
       label: documentTypeLabel(selectedDocType),
       action: selectedYear ? () => setNav(n => ({ ...n, year: null })) : undefined
     } : selectedYear ? { label: '전체 유형', action: undefined } : null,
-    selectedDocType && selectedYear ? { label: selectedYear === 'ALL' ? '전체 연도' : `${selectedYear}년`, action: undefined } : null,
+    selectedDocType && selectedYear ? { label: selectedYear === 'ALL' ? '전체 연도' : `${selectedYear}년`, action: lotGroup ? () => setLotGroup(null) : undefined } : null,
+    selectedDocType && selectedYear && lotGroup ? { label: lotGroup, action: undefined } : null,
   ].filter(Boolean) as { label: string; action: (() => void) | undefined }[]
 
   const showDocs = !selectedCompany || level === 'files'
@@ -1114,7 +1134,27 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
                     </Button>
                   </div>
                 )}
-                {docList}
+                {lotGroups.length > 0 && (
+                  <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {lotGroups.map(group => (
+                      <button
+                        key={group.name}
+                        type="button"
+                        onClick={() => { setSelectedDocs([]); setLotGroup(group.name) }}
+                        className="group flex items-center gap-3 rounded-xl border border-border bg-card p-3.5 text-left transition-all hover:border-primary/40 hover:shadow-md"
+                      >
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/30">
+                          <Folder className="h-5 w-5 text-amber-500" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-mono text-sm font-bold text-foreground">{group.name}</p>
+                          <p className="text-xs text-muted-foreground">{group.count.toLocaleString()}장</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {lotGroups.length > 0 && filteredDocs.length === 0 ? null : docList}
               </>
             ) : level === 'docType' ? (
               docTypesForCompany.length === 0 ? (

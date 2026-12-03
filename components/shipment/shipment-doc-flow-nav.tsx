@@ -7,25 +7,28 @@ import { cn } from '@/lib/utils'
 
 export type ShipmentDocStep = 'inbound' | 'incoming' | 'lot-card' | 'outgoing'
 type Chain = Partial<Record<ShipmentDocStep, string>>
-export type ShipmentDocState = 'none' | 'wip' | 'done'
+export type ShipmentDocState = 'none' | 'wip' | 'done' | 'defect'
 
-/** 단계 상태 색: 작성 전 회색 · 작성 중 노랑 · 완료 초록 */
+/** 단계 상태 색: 작성 전 회색 · 작성 중 노랑 · 완료 초록 · 불량 빨강 */
 const STATE_CARD: Record<ShipmentDocState, string> = {
   none: 'border-slate-300 bg-slate-50 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/40',
   wip: 'border-amber-300 bg-amber-50 hover:bg-amber-100/80 dark:border-amber-800 dark:bg-amber-950/30',
   done: 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100/80 dark:border-emerald-800 dark:bg-emerald-950/30',
+  defect: 'border-red-300 bg-red-50 hover:bg-red-100/80 dark:border-red-800 dark:bg-red-950/30',
 }
 const STATE_BADGE: Record<ShipmentDocState, string> = {
   none: 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
   wip: 'bg-amber-200 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200',
   done: 'bg-emerald-200 text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200',
+  defect: 'bg-red-200 text-red-900 dark:bg-red-900/60 dark:text-red-200',
 }
 const STATE_TEXT: Record<ShipmentDocState, string> = {
   none: 'text-slate-500',
   wip: 'text-amber-700 dark:text-amber-300',
   done: 'text-emerald-700 dark:text-emerald-300',
+  defect: 'text-red-600 dark:text-red-300',
 }
-const STATE_LABEL: Record<ShipmentDocState, string> = { none: '작성 전', wip: '작성 중', done: '완료' }
+const STATE_LABEL: Record<ShipmentDocState, string> = { none: '작성 전', wip: '작성 중', done: '완료', defect: '불량' }
 
 const STEPS = [
   {
@@ -69,7 +72,7 @@ const NEXT_LABEL: Record<ShipmentDocStep, string | null> = {
   outgoing: null,
 }
 
-type Rec = { id?: string; sourceIncomingId?: string; sourceLotCardId?: string; barcode?: string; done?: boolean }
+type Rec = { id?: string; sourceIncomingId?: string; sourceLotCardId?: string; barcode?: string; done?: boolean; defect?: boolean }
 
 async function loadRecords(path: string): Promise<Rec[]> {
   try {
@@ -118,17 +121,18 @@ async function resolveChain(step: ShipmentDocStep, currentId: string): Promise<{
     cardId = reports.find((report) => report.id === currentId)?.sourceLotCardId
     sheetId = cards.find((card) => card.id === cardId)?.sourceIncomingId
   }
-  // 기록이 있으면 '완료'를 눌렀는지로 작성 중·완료를 가린다. 이력카드는 같은 입고 카드가 모두 완료여야 완료다.
-  const stateOf = (done: boolean | undefined): ShipmentDocState => (done ? 'done' : 'wip')
+  // 기록이 있으면 불량·완료 표시로 상태를 가린다. 이력카드는 한 장이라도 불량이면 불량, 모두 완료여야 완료다.
+  const stateOf = (docs: (Rec | undefined)[]): ShipmentDocState =>
+    docs.some((doc) => doc?.defect) ? 'defect' : docs.every((doc) => doc?.done) ? 'done' : 'wip'
   const card = cards.find((item) => item.id === cardId)
   const cardCode = card?.barcode?.trim().toUpperCase()
   const cardGroup = card
     ? cards.filter((item) => item.id === card.id || (cardCode && item.barcode?.trim().toUpperCase() === cardCode) || (card.sourceIncomingId && item.sourceIncomingId === card.sourceIncomingId))
     : []
   const states: Partial<Record<ShipmentDocStep, ShipmentDocState>> = {}
-  if (sheetId) states.incoming = stateOf(sheets.find((item) => item.id === sheetId)?.done)
-  if (card) states['lot-card'] = stateOf(cardGroup.every((item) => item.done))
-  if (reportId) states.outgoing = stateOf(reports.find((item) => item.id === reportId)?.done)
+  if (sheetId) states.incoming = stateOf([sheets.find((item) => item.id === sheetId)])
+  if (card) states['lot-card'] = stateOf(cardGroup)
+  if (reportId) states.outgoing = stateOf([reports.find((item) => item.id === reportId)])
   return { chain: { incoming: sheetId, 'lot-card': cardId, outgoing: reportId }, states }
 }
 

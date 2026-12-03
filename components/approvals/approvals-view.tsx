@@ -523,7 +523,7 @@ export function ApprovalsView() {
       </Dialog>
 
       <AlertDialog open={cancelling} onOpenChange={(open) => { if (!open) setCancelling(false) }}>
-        <AlertDialogContent className="sm:max-w-md">
+        <AlertDialogContent className="sm:max-w-xl">
           <AlertDialogHeader>
             <AlertDialogTitle>결재 요청을 철회할까요?</AlertDialogTitle>
             <AlertDialogDescription className="text-left">

@@ -53,8 +53,11 @@ function parseStatus(value: unknown, fallback: WorkflowStatus = 'not_started'): 
 }
 
 export async function GET(req: NextRequest) {
+  // ?includeHidden=1 이면 숨김 처리한 항목도 함께 내보낸다 (화면에서 woorihip 을 입력했을 때만 사용, 관리자만).
+  const user = await getUserFromHeaders(req.headers)
+  const includeHidden = req.nextUrl.searchParams.get('includeHidden') === '1' && !!user && canManageQualityRecords(user.role)
   return NextResponse.json({
-    data: sortByOccurrenceDate((await readCustomerNonconformities(variantOf(req))).map(normalizeCustomerRow)),
+    data: sortByOccurrenceDate((await readCustomerNonconformities(variantOf(req), includeHidden)).map(normalizeCustomerRow)),
   })
 }
 
@@ -133,6 +136,7 @@ export async function PATCH(req: NextRequest) {
     updates.defectQty = defectQty
   }
   if (typeof body.description === 'string') updates.description = body.description.trim()
+  if (typeof body.hidden === 'boolean') updates.hidden = body.hidden || undefined
   if (typeof body.remarks === 'string') updates.remarks = body.remarks.trim()
   if (body.countermeasurePlan !== undefined) updates.countermeasurePlan = parseStatus(body.countermeasurePlan)
   if (body.processingResult !== undefined) updates.processingResult = parseStatus(body.processingResult)

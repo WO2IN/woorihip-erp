@@ -14,9 +14,14 @@ const KEEP_DAYS = 7
 
 /**
  * 현장 작업 알림(작업 시작·완료·취소)을 받을 사람 (표시 이름).
- * 지금은 테스트로 나우인 계정만 받는다. 사람을 늘리려면 여기에 이름을 더한다.
+ * 모든 층 알림은 ALL 이 받고, 그 층 담당은 층별로 더 받는다. 사람을 늘리려면 여기에 이름을 더한다.
  */
-export const WORK_RECIPIENTS = ['나우인']
+const WORK_RECIPIENTS_ALL = ['나우인', '조승현', '강희권']
+const WORK_RECIPIENTS_BY_FLOOR: Record<number, string[]> = { 1: ['심문경'], 3: ['고은채'] }
+
+export function workRecipients(floor: number) {
+  return [...WORK_RECIPIENTS_ALL, ...(WORK_RECIPIENTS_BY_FLOOR[floor] ?? [])]
+}
 
 export async function pushNotification(input: Omit<AppNotification, 'id' | 'at'>) {
   if (input.recipients.length === 0) return

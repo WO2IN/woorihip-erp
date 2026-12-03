@@ -1,6 +1,8 @@
 'use client'
 
-import { ClipboardCheckIcon, ThermometerIcon, WrenchIcon, type LucideIcon } from 'lucide-react'
+import { ClipboardCheckIcon, StarIcon, ThermometerIcon, WrenchIcon, type LucideIcon } from 'lucide-react'
+import { usePathname } from 'next/navigation'
+import { navLinkFor, useFavorites } from '@/hooks/use-favorites'
 import { cn } from '@/lib/utils'
 
 /** 본문 페이지 여백·너비 (고객심사현황 기준) */
@@ -59,6 +61,11 @@ interface PageHeaderProps {
 /** 페이지 머리글: 위치 표시(eyebrow)와 제목만 보여준다. description·stat은 호출부 호환용으로 받기만 하고 그리지 않는다. */
 export function PageHeader({ icon, eyebrow, title, actions, leading, className }: PageHeaderProps) {
   const Icon = typeof icon === 'string' ? NAMED_PAGE_ICONS[icon] : icon
+  const pathname = usePathname()
+  const { favorites, toggle } = useFavorites()
+  // 사이드바 메뉴에 있는 화면이면 제목 옆에 즐겨찾기 별을 단다 (대시보드는 제외)
+  const menu = pathname === '/' ? undefined : navLinkFor(pathname)
+  const starred = !!menu && favorites.includes(menu.href)
 
   return (
     <header
@@ -77,6 +84,17 @@ export function PageHeader({ icon, eyebrow, title, actions, leading, className }
           <p className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground">{eyebrow}</p>
           <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-foreground sm:text-[26px]">{title}</h1>
         </div>
+        {menu && (
+          <button
+            type="button"
+            onClick={() => void toggle(menu.href)}
+            aria-label={starred ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+            title={starred ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-muted"
+          >
+            <StarIcon className={cn('size-5', starred ? 'fill-amber-400 text-amber-400' : 'text-slate-300 hover:text-amber-400')} />
+          </button>
+        )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>

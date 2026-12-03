@@ -143,8 +143,9 @@ export async function hideProcessLine(id: string) {
 // ─── Nonconformities ─────────────────────────────────────────────────────────
 
 // variant: 고객(기본) · 입고 · 출고 부적합. 같은 양식이라 같은 함수로 각자의 목록을 읽고 쓴다.
-export function readCustomerNonconformities(variant: NcVariant = 'customer') {
-  return listRecords<CustomerNonconformity>(NC_VARIANTS[variant].collection)
+// hidden: true 인 기록은 숨김 처리된 것이라 목록·KPI·대시보드 어디에도 나오지 않는다 (지우지 않고 값만 남겨 둔다).
+export async function readCustomerNonconformities(variant: NcVariant = 'customer', includeHidden = false) {
+  return (await listRecords<CustomerNonconformity>(NC_VARIANTS[variant].collection)).filter((row) => includeHidden || !row.hidden)
 }
 
 export async function appendCustomerNonconformity(record: CustomerNonconformity, variant: NcVariant = 'customer') {
@@ -159,8 +160,8 @@ export function deleteCustomerNonconformity(id: string, variant: NcVariant = 'cu
   return deleteRecord<CustomerNonconformity>(NC_VARIANTS[variant].collection, id)
 }
 
-export function readProcessNonconformities() {
-  return listRecords<ProcessNonconformity>('processNonconformities')
+export async function readProcessNonconformities(includeHidden = false) {
+  return (await listRecords<ProcessNonconformity>('processNonconformities')).filter((row) => includeHidden || !row.hidden)
 }
 
 export async function appendProcessNonconformity(record: ProcessNonconformity) {

@@ -50,6 +50,8 @@ type TextKey = keyof typeof TEXT_LIMITS
 
 export interface ChangeRequest {
   id: string
+  /** true 이면 숨김 처리: 변경점관리 목록(GET)에 나오지 않는다. 저장된 값은 그대로 남아 있다. */
+  hidden?: boolean
   docNo: string
   ourDraft: string
   ourReview: string

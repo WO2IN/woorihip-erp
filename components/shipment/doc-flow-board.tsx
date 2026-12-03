@@ -14,12 +14,13 @@ import { cn } from '@/lib/utils'
 type Doc = {
   id: string
   done?: boolean
+  defect?: boolean
   createdAt?: string
   updatedAt?: string
   [key: string]: unknown
 }
 
-type StepState = 'none' | 'wip' | 'done'
+type StepState = 'none' | 'wip' | 'done' | 'defect'
 type Chain = {
   key: string
   /** 입고등록 (바코드가 발급된 입고). 서류들은 이 바코드로 묶인다. */
@@ -38,7 +39,7 @@ type Chain = {
 
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const dayOf = (value: string) => (/^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '')
-const stateOf = (doc?: Doc): StepState => (!doc ? 'none' : doc.done ? 'done' : 'wip')
+const stateOf = (doc?: Doc): StepState => (!doc ? 'none' : doc.defect ? 'defect' : doc.done ? 'done' : 'wip')
 
 const barcodeKey = (value: unknown) => str(value).toUpperCase()
 
@@ -127,13 +128,14 @@ function StepPill({ chain, step }: { chain: Chain; step: (typeof STEPS)[number] 
       className={cn(
         'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors',
         state === 'done' && 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
+        state === 'defect' && 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300',
         state === 'wip' && 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
         state === 'none' && 'border-dashed border-border text-muted-foreground/60',
       )}
     >
       {state === 'done' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
       {step.label}
-      <span className="font-normal opacity-80">{step.id === 'inbound' ? (doc ? '등록' : '없음') : state === 'done' ? '완료' : state === 'wip' ? '작성중' : '대기'}</span>
+      <span className="font-normal opacity-80">{step.id === 'inbound' ? (doc ? '등록' : '없음') : state === 'done' ? '완료' : state === 'defect' ? '불량' : state === 'wip' ? '작성중' : '대기'}</span>
     </span>
   )
   if (!doc) return body
@@ -439,7 +441,7 @@ export function DocFlowBoard() {
       )}
 
       <AlertDialog open={pendingDelete != null} onOpenChange={(next) => { if (!next && !deleting) setPendingDelete(null) }}>
-        <AlertDialogContent className="sm:max-w-sm">
+        <AlertDialogContent className="sm:max-w-xl">
           <AlertDialogHeader className="w-full place-items-stretch text-left">
             <AlertDialogTitle className="text-left">이 묶음을 삭제할까요?</AlertDialogTitle>
             {pendingDelete ? (

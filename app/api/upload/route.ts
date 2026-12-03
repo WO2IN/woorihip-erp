@@ -81,6 +81,7 @@ export async function POST(req: NextRequest) {
     : lotStart && lotEndRaw
       ? buildLotEnd(lotStart, lotEndRaw)
       : lotEndRaw
+  const lotGroup = (formData.get('lotGroup') as string)?.trim() || undefined
   const product = (formData.get('product') as string) || ''
   const material = (formData.get('material') as string) || ''
   const specification = (formData.get('specification') as string) || ''
@@ -161,6 +162,7 @@ export async function POST(req: NextRequest) {
     shipmentFloor,
     floor: shipmentFloor,
     lotEnd: lotEnd || undefined,
+    lotGroup,
     specification: specification || undefined,
     quantity,
     quantityUnit,

@@ -39,10 +39,10 @@ export const NAV: NavSection[] = [
     id: 'quality', label: '품질관리', icon: ShieldCheck, minRole: 'admin', children: [
       { label: '부적합관리', href: '/quality/nonconformity' },
       { label: '폐기품 관리', href: '/quality/scrap', testing: true },
-      { label: '변경점관리 (4M)', href: '/quality/change-points', testing: true },
-      { label: '자격인증 관리', href: '/quality/qualifications', testing: true },
-      { label: 'IATF 16949', href: '/quality/iatf', testing: true },
-      { label: '내부심사', href: '/quality/internal-audit', testing: true },
+      { label: '변경점관리 (4M)', href: '/quality/change-points' },
+      { label: '자격인증 관리', href: '/quality/qualifications' },
+      { label: 'IATF 16949', href: '/quality/iatf' },
+      { label: '협력업체 평가', href: '/quality/supplier-evaluation', testing: true },
     ],
   },
   { id: 'risk', label: '위험성평가', icon: ShieldAlert, href: '/risk-assessment', minRole: 'admin' },
@@ -59,7 +59,7 @@ export const NAV: NavSection[] = [
   {
     id: 'equipment', label: '설비관리', icon: Wrench, children: [
       { label: 'MTBF · MTTR 현황', href: '/equipment/mtbf-mttr', testing: true },
-      { label: '계측기 이력관리', href: '/equipment/gauges', soon: true },
+      { label: '계측기 이력관리', href: '/equipment/gauges', testing: true },
       { label: '소모품 (설비재고)', href: '/equipment/consumables', soon: true },
     ],
   },
@@ -110,4 +110,38 @@ export function pageLabelFor(pathname: string): string | null {
   if (pathname === '/') return '대시보드'
   const found = PAGE_LABELS.find(([path]) => path !== '/' && (pathname === path || pathname.startsWith(`${path}/`)))
   return found?.[1] ?? null
+}
+
+/** 메뉴 검색·즐겨찾기에서 쓰는 화면 하나 (사이드바의 하위 메뉴 끝까지 펼친 것). */
+export interface NavLink {
+  href: string
+  label: string
+  /** 이 화면이 속한 메뉴 이름. 예) 품질관리 */
+  group: string
+  /** 소속 메뉴(사이드바 섹션)의 아이콘 */
+  icon: LucideIcon
+  minRole?: Role
+  testing?: boolean
+}
+
+function collectNavLinks(items: NavItem[], section: NavSection, inheritedRole: Role | undefined): NavLink[] {
+  return items.flatMap((item) => {
+    const minRole = item.minRole ?? inheritedRole
+    return [
+      ...(item.href && !item.soon ? [{ href: item.href, label: item.label, group: section.label, icon: section.icon, minRole, testing: item.testing }] : []),
+      ...collectNavLinks(item.children ?? [], section, minRole),
+    ]
+  })
+}
+
+export const NAV_LINKS: NavLink[] = NAV.flatMap((section) => [
+  ...(section.href ? [{ href: section.href, label: section.label, group: section.label, icon: section.icon, minRole: section.minRole, testing: section.testing }] : []),
+  ...collectNavLinks(section.children ?? [], section, section.minRole),
+])
+
+const ROLE_LEVEL: Record<Role, number> = { viewer: 1, editor: 2, admin: 3 }
+
+/** 이 권한으로 볼 수 있는 화면인지 (사이드바와 같은 기준) */
+export function canSeeNav(role: Role | undefined, minRole?: Role) {
+  return !minRole || !role || ROLE_LEVEL[role] >= ROLE_LEVEL[minRole]
 }

@@ -95,11 +95,11 @@ function splitTitle(title: string) {
 
 // Tailwind 는 클래스 이름을 문자열 그대로 찾으므로, 조각을 이어 붙이지 않고 전체 문자열을 적는다.
 const TAB_BASE =
-  'group relative flex max-w-[260px] shrink-0 items-center gap-2 rounded-t-xl border border-b-0 px-4 py-2 text-sm font-semibold transition-all duration-150'
+  'group relative flex max-w-[260px] shrink-0 items-center gap-2 rounded-t-xl border border-b-0 px-4 py-2 text-sm font-semibold transition-all duration-150 [&_button]:cursor-pointer'
 const TAB_ACTIVE =
   'z-10 border-transparent bg-card text-foreground shadow-[0_-3px_8px_-4px_rgba(15,23,42,0.25)] before:absolute before:-left-2 before:bottom-0 before:h-2 before:w-2 before:bg-[radial-gradient(circle_at_0_0,transparent_7px,var(--card)_7.5px)] after:absolute after:-right-2 after:bottom-0 after:h-2 after:w-2 after:bg-[radial-gradient(circle_at_100%_0,transparent_7px,var(--card)_7.5px)]'
 const TAB_IDLE =
-  'border-transparent bg-gradient-to-b from-white/75 to-white/45 text-slate-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] hover:from-white hover:to-white/80 hover:text-slate-900'
+  'border-slate-300/60 bg-slate-200/60 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
 
 /** 상단 탭 줄. 첫 탭은 현재 화면, 그 뒤는 메뉴에서 연 화면들이다. */
 export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mainHome?: boolean }) {
@@ -166,18 +166,25 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
   return (
     <div className="app-tabbar no-print flex shrink-0 items-end gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-400/70 bg-background px-3 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {!mainHome && (
-        <div className={tabClass(false)}>
-          <button type="button" onClick={goHome} className="flex h-5 items-center justify-center" title="대시보드" aria-label="대시보드">
+        // 탭 어디를 눌러도 홈으로 간다 (아이콘 버튼만 눌리면 가장자리가 안 눌린다)
+        <div className={cn(tabClass(false), 'cursor-pointer')} onClick={goHome}>
+          <button type="button" onClick={(event) => { event.stopPropagation(); goHome() }} className="flex h-5 items-center justify-center" title="대시보드" aria-label="대시보드">
             <House className="h-4 w-4" />
           </button>
         </div>
       )}
       {order.map((id) => {
         if (id === MAIN_TAB) return (
-        <div key={MAIN_TAB} {...(mainHome ? {} : dragProps(MAIN_TAB))} className={cn(tabClass(activeId === MAIN_TAB), dragging === MAIN_TAB && 'opacity-50')}>
+        <div
+          key={MAIN_TAB}
+          {...(mainHome ? {} : dragProps(MAIN_TAB))}
+          // 탭 여백을 눌러도 열린다
+          onClick={() => activate(MAIN_TAB)}
+          className={cn(tabClass(activeId === MAIN_TAB), dragging === MAIN_TAB && 'opacity-50', 'cursor-pointer')}
+        >
           <button
             type="button"
-            onClick={() => activate(MAIN_TAB)}
+            onClick={(event) => { event.stopPropagation(); activate(MAIN_TAB) }}
             className={cn('min-w-0 text-left', mainHome ? 'flex h-5 items-center justify-center' : 'truncate')}
             title={mainLabel}
             aria-label={mainHome ? mainLabel : undefined}
@@ -185,7 +192,7 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
             {mainHome ? <House className="h-4 w-4" /> : mainLabel}
           </button>
           {!mainHome && (
-            <button type="button" onClick={closeMain} aria-label={`${mainLabel} 탭 닫기`} className={closeButtonClass(activeId === MAIN_TAB)}>
+            <button type="button" onClick={(event) => { event.stopPropagation(); closeMain() }} aria-label={`${mainLabel} 탭 닫기`} className={closeButtonClass(activeId === MAIN_TAB)}>
               <X className="h-3.5 w-3.5" />
             </button>
           )}
@@ -194,8 +201,8 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
         const frame = frames.find((item) => item.id === id)!
         const { label, dev } = splitTitle(frame.title)
         return (
-          <div key={frame.id} {...dragProps(frame.id)} className={cn(tabClass(activeId === frame.id), dragging === frame.id && 'opacity-50')}>
-            <button type="button" onClick={() => activate(frame.id)} className="flex min-w-0 items-center gap-1.5 text-left" title={frame.title}>
+          <div key={frame.id} {...dragProps(frame.id)} onClick={() => activate(frame.id)} className={cn(tabClass(activeId === frame.id), dragging === frame.id && 'opacity-50', 'cursor-pointer')}>
+            <button type="button" onClick={(event) => { event.stopPropagation(); activate(frame.id) }} className="flex min-w-0 items-center gap-1.5 text-left" title={frame.title}>
               <span className="truncate">{label}</span>
               {dev && (
                 <span className="shrink-0 rounded-full border border-sky-200 bg-sky-100 px-1.5 py-px text-[10px] font-semibold leading-4 text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300">
@@ -205,7 +212,7 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
             </button>
             <button
               type="button"
-              onClick={() => close(frame.id)}
+              onClick={(event) => { event.stopPropagation(); close(frame.id) }}
               aria-label={`${frame.title} 탭 닫기`}
               className={closeButtonClass(activeId === frame.id)}
             >

@@ -30,6 +30,7 @@ const ADMIN_VIEW_KEY = 'inbound-register:admin-view'
 type Doc = {
   id: string
   done?: boolean
+  defect?: boolean
   barcode?: string
   sourceIncomingId?: string
   sourceLotCardId?: string
@@ -52,7 +53,7 @@ type Inbound = {
   flow?: boolean
 }
 
-type StepState = 'none' | 'wip' | 'done'
+type StepState = 'none' | 'wip' | 'done' | 'defect'
 type Row = { inbound: Inbound; sheets: Doc[]; cards: Doc[]; reports: Doc[] }
 
 type Form = { issueDate: string; company: string; product: string; floor: string; line: string; lotStart: string; quantity: string; quantityUnit: string }
@@ -72,6 +73,7 @@ function emptyForm(floor: string): Form {
 
 function stateOf(docs: Doc[]): StepState {
   if (docs.length === 0) return 'none'
+  if (docs.some((doc) => doc.defect)) return 'defect'
   return docs.every((doc) => doc.done) ? 'done' : 'wip'
 }
 
@@ -142,6 +144,7 @@ const ROW_ACTION_DANGER = 'border-red-200 bg-red-50 text-red-600 hover:border-re
 
 const STEP_TONE: Record<StepState, { node: string; label: string; state: string; text: string }> = {
   done: { node: 'bg-emerald-500 text-white ring-emerald-500', label: 'text-slate-900 dark:text-white', state: 'text-emerald-600 dark:text-emerald-400', text: '완료' },
+  defect: { node: 'bg-red-500 text-white ring-red-500', label: 'text-slate-900 dark:text-white', state: 'text-red-600 dark:text-red-400', text: '불량' },
   wip: { node: 'bg-amber-400 text-white ring-amber-400', label: 'text-slate-900 dark:text-white', state: 'text-amber-600 dark:text-amber-400', text: '작성중' },
   none: { node: 'bg-white text-slate-400 ring-slate-300 dark:bg-slate-900 dark:ring-slate-600', label: 'text-slate-500 dark:text-slate-400', state: 'text-slate-400', text: '대기' },
 }
@@ -472,36 +475,6 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
   }
 
   /** 바코드가 없는 예전 입고에 바코드를 발급한다. */
-  /** 입고는 두고 바코드만 뺀다. 바코드로 쓴 서류가 있으면 막는다. 바코드가 빠지면 진행현황 목록에서도 빠진다. */
-  async function removeBarcode(row: Row): Promise<boolean> {
-    const { inbound } = row
-    if (row.sheets.length + row.cards.length + row.reports.length > 0) {
-      toast.error('이 바코드로 작성한 서류가 있어 제거할 수 없습니다. 서류를 먼저 지우세요.')
-      return false
-    }
-    if (!(await confirmModal({ title: `바코드 ${inbound.barcode}를 제거할까요?`, description: '입고 기록은 그대로 남고, 진행현황 목록에서는 빠집니다.', confirmLabel: '제거', destructive: true }))) return false
-    setIssuing(inbound.id)
-    try {
-      const response = await fetch('/api/trace-barcodes', {
-        method: 'DELETE',
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ inventoryId: inbound.id }),
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || '바코드를 제거하지 못했습니다.')
-      setRows((current) => current.map((item) => (item.inbound.id === inbound.id ? { ...item, inbound: { ...item.inbound, barcode: '', flow: false } } : item)))
-      if (selectedId === inbound.id) setSelectedId('')
-      toast.success(`바코드 ${inbound.barcode}를 제거했습니다.`)
-      onChanged?.()
-      return true
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : '바코드를 제거하지 못했습니다.')
-      return false
-    } finally {
-      setIssuing('')
-    }
-  }
-
   async function issue(inbound: Inbound) {
     setIssuing(inbound.id)
     try {
@@ -845,10 +818,9 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                       type="button"
                       variant="outline"
                       className="text-destructive hover:text-destructive"
-                      disabled={issuing === barcodeRow.inbound.id}
-                      onClick={() => { const target = barcodeRow; void removeBarcode(target).then((done) => { if (done) setBarcodeViewId('') }) }}
+                      onClick={() => { const target = barcodeRow; setBarcodeViewId(''); requestDelete(target) }}
                     >
-                      {issuing === barcodeRow.inbound.id ? '제거 중…' : '바코드 제거'}
+                      <Trash2 className="h-3.5 w-3.5" />삭제
                     </Button>
                   </>
                 )}
@@ -1000,6 +972,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
         {pendingDelete ? (
           <>
             <span className="block">{pendingDelete.inbound.company} · {pendingDelete.inbound.product} 입고를 지웁니다.</span>
+            <span className="mt-2 block">진행현황 목록에서 빠지고, <b>입고 등록(입고 내역)과 발급한 바코드{pendingDelete.inbound.barcode ? ` ${pendingDelete.inbound.barcode}` : ''}도 함께 삭제</b>됩니다. 삭제하면 되돌릴 수 없습니다.</span>
             <span className="mt-2 block">함께 지워지는 서류: 수입검사 {pendingDelete.sheets.length}건 · 이력카드 {pendingDelete.cards.length}건 · 출하성적서 {pendingDelete.reports.length}건</span>
             {(() => {
               const done = [

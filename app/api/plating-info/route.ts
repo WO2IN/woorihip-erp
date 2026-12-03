@@ -112,6 +112,24 @@ export async function PUT(request: NextRequest) {
   }
 }
 
+/** 업체·품목 한 줄 추가 (출하성적서 품명 칸에서 새 품목을 만들 때). 이미 있으면 그대로 둔다. */
+export async function POST(request: NextRequest) {
+  const requestUser = await getUserFromHeaders(request.headers)
+  if (!requestUser || !canEdit(requestUser.role)) {
+    return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 })
+  }
+  const body = await request.json().catch(() => null) as { company?: unknown; product?: unknown } | null
+  const company = String(body?.company ?? '').trim()
+  const product = normalizeProductName(String(body?.product ?? ''))
+  if (!company || !product) return NextResponse.json({ error: '업체명과 품목은 필수입니다.' }, { status: 400 })
+
+  const rows = await readPlatingInfo()
+  const existing = rows.find((row) => row.company === company && row.product === product)
+  const row = existing ?? { company, product, gold: '', nickel: '', material: '', fullWidth: '', gap: '', plateWidth: '' }
+  if (!existing) await writePlatingInfo([...rows, row])
+  return NextResponse.json({ row })
+}
+
 export async function GET(request: NextRequest) {
   if (!await getUserFromHeaders(request.headers)) {
     return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })

@@ -16,7 +16,7 @@ export type WorkDialogTarget = {
   /** 게이지 100% 기준 (예: '300 Kg') */
   inboundQuantity: string
   /** 검사원 서류 진행 (수입검사 · 이력카드 · 출하성적서) */
-  steps?: { label: string; state: 'none' | 'wip' | 'done' }[]
+  steps?: { label: string; state: 'none' | 'wip' | 'done' | 'defect' }[]
 }
 
 /** 바코드 상태별 뱃지 색 */
@@ -94,6 +94,7 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
                           <span className={cn(
                             'flex h-6 w-6 items-center justify-center rounded-full ring-2',
                             step.state === 'done' ? 'bg-emerald-500 text-white ring-emerald-500'
+                              : step.state === 'defect' ? 'bg-red-500 text-white ring-red-500'
                               : step.state === 'wip' ? 'bg-amber-400 text-white ring-amber-400'
                                 : 'bg-white text-slate-400 ring-slate-300 dark:bg-slate-900 dark:ring-slate-600',
                           )}>
@@ -102,9 +103,9 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
                           <span className={cn('text-[13px] font-bold', step.state === 'none' ? 'text-slate-500' : 'text-slate-900 dark:text-white')}>{step.label}</span>
                           <span className={cn(
                             'text-[11px] font-semibold',
-                            step.state === 'done' ? 'text-emerald-600 dark:text-emerald-400' : step.state === 'wip' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400',
+                            step.state === 'done' ? 'text-emerald-600 dark:text-emerald-400' : step.state === 'defect' ? 'text-red-600 dark:text-red-400' : step.state === 'wip' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400',
                           )}>
-                            {step.state === 'done' ? '완료' : step.state === 'wip' ? '작성중' : '대기'}
+                            {step.state === 'done' ? '완료' : step.state === 'defect' ? '불량' : step.state === 'wip' ? '작성중' : '대기'}
                           </span>
                         </span>
                       </li>

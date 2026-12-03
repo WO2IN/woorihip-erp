@@ -1,7 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, Check, ChevronRight, FileSpreadsheet, Inbox, PenLine, Plus, Search, X } from 'lucide-react'
+import { useSecretToggle } from '@/hooks/use-secret-toggle'
+import { useAuth } from '@/components/auth/auth-context'
+import { JSON_HEADERS } from '@/lib/auth-client'
+import { CalendarDays, Check, ChevronRight, Eye, EyeOff, FileSpreadsheet, Inbox, PenLine, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -106,10 +109,29 @@ export function ChangePointMain({ onRegister, onEdit }: { onRegister: () => void
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
+  // woorihip 을 입력하면 숨김 버튼이 나오고, 숨긴 항목도 함께 보인다. 다시 입력하면 원래대로 돌아간다.
+  const [secret] = useSecretToggle()
+  const { user } = useAuth()
+  const showHide = secret && user?.role === 'admin'
+
+  async function toggleHidden(row: ChangeRequest) {
+    const hidden = !row.hidden
+    const response = await fetch(API, {
+      method: 'PATCH',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ id: row.id, hidden }),
+    })
+    if (!response.ok) {
+      toast.error('숨김 처리에 실패했습니다.')
+      return
+    }
+    setRows((prev) => prev.map((item) => (item.id === row.id ? { ...item, hidden: hidden || undefined } : item)))
+    toast.success(hidden ? '숨겼습니다. woorihip 을 다시 입력하면 목록에서 사라집니다.' : '숨김을 해제했습니다.')
+  }
 
   useEffect(() => {
     let ignore = false
-    fetch(API, { cache: 'no-store' })
+    fetch(secret ? `${API}?includeHidden=1` : API, { cache: 'no-store' })
       .then((response) => response.json())
       .then((body: { data?: ChangeRequest[] }) => {
         if (!ignore) setRows(Array.isArray(body.data) ? body.data : [])
@@ -123,7 +145,7 @@ export function ChangePointMain({ onRegister, onEdit }: { onRegister: () => void
     return () => {
       ignore = true
     }
-  }, [])
+  }, [secret])
 
   const vendors = useMemo(() => {
     const names = new Set(rows.map((row) => row.customerName.trim()).filter(Boolean))
@@ -353,20 +375,21 @@ export function ChangePointMain({ onRegister, onEdit }: { onRegister: () => void
                 <th className="px-3 py-3 text-left font-semibold">의뢰일</th>
                 <th className="px-3 py-3 text-left font-semibold">진행</th>
                 <th className="w-20 px-5 py-3 text-right font-semibold">경과</th>
+                {showHide ? <th className="px-3 py-3 text-center font-semibold">숨김</th> : null}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/5">
               {loading ? (
                 Array.from({ length: 3 }, (_, index) => (
                   <tr key={index}>
-                    <td colSpan={8} className="px-5 py-4">
+                    <td colSpan={showHide ? 9 : 8} className="px-5 py-4">
                       <div className="h-4 w-full animate-pulse rounded bg-slate-100 dark:bg-white/5" />
                     </td>
                   </tr>
                 ))
               ) : listed.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-16">
+                  <td colSpan={showHide ? 9 : 8} className="px-5 py-16">
                     <div className="flex flex-col items-center text-center">
                       <span className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/5">
                         <Inbox className="size-6" />
@@ -384,7 +407,7 @@ export function ChangePointMain({ onRegister, onEdit }: { onRegister: () => void
                   const stage = stageOf(row)
                   const wait = elapsedDays(row)
                   return (
-                    <tr key={row.id} className="group cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.03]" onClick={() => setSelectedId(row.id)}>
+                    <tr key={row.id} className={cn('group cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.03]', row.hidden && 'opacity-50')} onClick={() => setSelectedId(row.id)}>
                       <td className="px-5 py-4 text-xs font-semibold tabular-nums text-muted-foreground">{listed.length - index}</td>
                       <td className="max-w-[18rem] px-3 py-4">
                         <p className="truncate font-semibold text-slate-900 group-hover:text-emerald-700 dark:text-white dark:group-hover:text-emerald-300">{row.title || row.reason || '제목 없음'}</p>
@@ -406,6 +429,20 @@ export function ChangePointMain({ onRegister, onEdit }: { onRegister: () => void
                           <span className={cn('rounded-md px-1.5 py-0.5 text-xs font-semibold', wait > 30 ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40' : 'text-slate-500')}>{wait}일</span>
                         )}
                       </td>
+                      {showHide ? (
+                        <td className="px-3 py-4 text-center">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 gap-1 px-2 text-xs"
+                            onClick={(event) => { event.stopPropagation(); void toggleHidden(row) }}
+                          >
+                            {row.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+                            {row.hidden ? '숨김해제' : '숨김'}
+                          </Button>
+                        </td>
+                      ) : null}
                     </tr>
                   )
                 })

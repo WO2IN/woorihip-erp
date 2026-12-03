@@ -56,6 +56,8 @@ export interface DocumentMetadata {
   floor?: 1 | 2 | 3
   lotStart: string
   lotEnd?: string
+  /** 문서탐색기에서 같은 입고의 서식들을 한 폴더로 모으는 이름 (예: '20261202-01 ~ 08') */
+  lotGroup?: string
   product: string
   material: string
   specification?: string
