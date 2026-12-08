@@ -6,6 +6,7 @@ import { FIVE_S_CATALOG } from "@/lib/constants/five-s-catalog"
 import { canonicalFloor } from "@/lib/floor"
 import { assertFiveSSheetFloor, assertFiveSTargetFloor, floorForNewTarget, requireActor, requireManager } from "@/lib/check-access"
 import { checkStamp } from "@/lib/check-stamp"
+import type { FiveSEntryRow } from "@/lib/checksheet-rows"
 import { isDayOffDate, isWeekend, scheduledDaysForCycle } from "@/lib/date-utils"
 
 export async function getFiveSTargets() {
@@ -13,7 +14,7 @@ export async function getFiveSTargets() {
 }
 
 export async function getFiveSTargetById(id: number) {
-  return await findOne("fiveSTargets", (t: any) => t.id === id)
+  return await findOne("fiveSTargets", (t) => t.id === id)
 }
 
 export async function createFiveSTarget(data: { name: string; floor?: string; department?: string; manager?: string; standard?: string }) {
@@ -31,14 +32,14 @@ export async function createFiveSTarget(data: { name: string; floor?: string; de
 export async function deleteFiveSTarget(id: number) {
   const actor = await requireManager()
   await assertFiveSTargetFloor(actor, id)
-  const items = await selectWhere("fiveSCheckItems", (i: any) => i.targetId === id)
-  const sheets = await selectWhere("fiveSSheets", (s: any) => s.targetId === id)
-  const itemCodes = new Set(items.map((i: any) => i.code))
-  const sheetIds = new Set(sheets.map((s: any) => s.id))
-  await removeWhere("fiveSEntries", (e: any) => itemCodes.has(e.itemCode) || sheetIds.has(e.sheetId))
-  await removeWhere("fiveSCheckItems", (i: any) => i.targetId === id)
-  await removeWhere("fiveSSheets", (s: any) => s.targetId === id)
-  await removeWhere("fiveSTargets", (t: any) => t.id === id)
+  const items = await selectWhere("fiveSCheckItems", (i) => i.targetId === id)
+  const sheets = await selectWhere("fiveSSheets", (s) => s.targetId === id)
+  const itemCodes = new Set(items.map((i) => i.code))
+  const sheetIds = new Set(sheets.map((s) => s.id))
+  await removeWhere("fiveSEntries", (e) => itemCodes.has(e.itemCode) || sheetIds.has(e.sheetId))
+  await removeWhere("fiveSCheckItems", (i) => i.targetId === id)
+  await removeWhere("fiveSSheets", (s) => s.targetId === id)
+  await removeWhere("fiveSTargets", (t) => t.id === id)
   revalidatePath("/checksheets/5s")
 }
 
@@ -58,9 +59,9 @@ export async function updateFiveSTarget(id: number, data: { name?: string; floor
 }
 
 export async function getFiveSCheckItems(targetId: number) {
-  const existing = await selectWhere("fiveSCheckItems", (i: any) => i.targetId === targetId)
+  const existing = await selectWhere("fiveSCheckItems", (i) => i.targetId === targetId)
   if (existing.length > 0) {
-    return existing.sort((a: any, b: any) => a.category.localeCompare(b.category) || a.no - b.no)
+    return existing.sort((a, b) => a.category.localeCompare(b.category) || a.no - b.no)
   }
   // Seed with the default catalog on first access so existing behavior is preserved.
   return writeRows("fiveSCheckItems", {
@@ -81,8 +82,8 @@ export async function createFiveSCheckItem(
 ) {
   const actor = await requireManager()
   await assertFiveSTargetFloor(actor, targetId)
-  const siblings = await selectWhere("fiveSCheckItems", (i: any) => i.targetId === targetId && i.category === data.category)
-  const nextNo = siblings.length > 0 ? Math.max(...siblings.map((i: any) => i.no)) + 1 : 1
+  const siblings = await selectWhere("fiveSCheckItems", (i) => i.targetId === targetId && i.category === data.category)
+  const nextNo = siblings.length > 0 ? Math.max(...siblings.map((i) => i.no)) + 1 : 1
   const created = await insertRow("fiveSCheckItems", {
     targetId,
     category: data.category,
@@ -112,17 +113,17 @@ export async function updateFiveSCheckItem(
 export async function deleteFiveSCheckItem(id: number, targetId: number) {
   const actor = await requireManager()
   await assertFiveSTargetFloor(actor, targetId)
-  const item = await findOne<any>("fiveSCheckItems", (i: any) => i.id === id)
-  await removeWhere("fiveSCheckItems", (i: any) => i.id === id)
+  const item = await findOne("fiveSCheckItems", (i) => i.id === id)
+  await removeWhere("fiveSCheckItems", (i) => i.id === id)
   if (item) {
-    await removeWhere("fiveSEntries", (e: any) => e.itemCode === item.code)
+    await removeWhere("fiveSEntries", (e) => e.itemCode === item.code)
   }
   revalidatePath("/checksheets/5s")
   revalidatePath(`/checksheets/5s/${targetId}`)
 }
 
 export async function getOrCreateFiveSSheet(targetId: number, year: number, month: number) {
-  const existing = await findOne("fiveSSheets", (s: any) => s.targetId === targetId && s.year === year && s.month === month)
+  const existing = await findOne("fiveSSheets", (s) => s.targetId === targetId && s.year === year && s.month === month)
   if (existing) return existing
 
   return await insertRow("fiveSSheets", {
@@ -138,7 +139,7 @@ export async function getOrCreateFiveSSheet(targetId: number, year: number, mont
 }
 
 export async function getFiveSEntries(sheetId: number) {
-  return await selectWhere("fiveSEntries", (e: any) => e.sheetId === sheetId)
+  return await selectWhere("fiveSEntries", (e) => e.sheetId === sheetId)
 }
 
 export async function upsertFiveSEntry(sheetId: number, itemCode: string, day: number, value: string) {
@@ -147,11 +148,11 @@ export async function upsertFiveSEntry(sheetId: number, itemCode: string, day: n
   const stamp = checkStamp(actor, value || null)
   const existing = await findOne(
     "fiveSEntries",
-    (e: any) => e.sheetId === sheetId && e.itemCode === itemCode && e.day === day,
+    (e) => e.sheetId === sheetId && e.itemCode === itemCode && e.day === day,
   )
 
   if (existing) {
-    await updateById("fiveSEntries", (existing as any).id, { value, ...stamp })
+    await updateById("fiveSEntries", existing.id, { value, ...stamp })
   } else {
     await insertRow("fiveSEntries", { sheetId, itemCode, day, value, ...stamp })
   }
@@ -170,23 +171,23 @@ export async function bulkFillFiveSEntries(
 ) {
   const actor = await requireActor()
   await assertFiveSSheetFloor(actor, sheetId)
-  const sheet = await findOne<any>("fiveSSheets", (s: any) => s.id === sheetId)
+  const sheet = await findOne("fiveSSheets", (s) => s.id === sheetId)
   const holidays: number[] = sheet?.holidays ?? []
   const workdays: number[] = sheet?.workdays ?? []
   const isDayOff = (day: number) => isDayOffDate(year, month, day, holidays, workdays)
   const startDay = Math.max(1, fromDay)
 
-  const sheetEntries = await selectWhere<any>("fiveSEntries", (e: any) => e.sheetId === sheetId)
-  const byKey = new Map<string, any>()
+  const sheetEntries = await selectWhere("fiveSEntries", (e) => e.sheetId === sheetId)
+  const byKey = new Map<string, { id?: number; value: string | null }>()
   for (const entry of sheetEntries) {
     const key = `${entry.itemCode}:${entry.day}`
     if (!byKey.has(key)) byKey.set(key, entry)
   }
-  const insert: Record<string, any>[] = []
-  const patch: { id: number; patch: Record<string, any> }[] = []
+  const insert: Omit<FiveSEntryRow, "id">[] = []
+  const patch: { id: number; patch: Partial<FiveSEntryRow> }[] = []
 
   for (const item of items) {
-    const hasNA = sheetEntries.some((e: any) => e.itemCode === item.code && e.value === "N/A")
+    const hasNA = sheetEntries.some((e) => e.itemCode === item.code && e.value === "N/A")
     if (hasNA) continue
 
     const scheduledDays = scheduledDaysForCycle(
@@ -203,7 +204,7 @@ export async function bulkFillFiveSEntries(
       const existing = byKey.get(key)
       if (existing?.value) continue
       const stamp = checkStamp(actor, symbol)
-      if (existing) patch.push({ id: existing.id, patch: { value: symbol, ...stamp } })
+      if (existing?.id !== undefined) patch.push({ id: existing.id, patch: { value: symbol, ...stamp } })
       else insert.push({ sheetId, itemCode: item.code, day, value: symbol, ...stamp })
       byKey.set(key, { ...existing, value: symbol })
     }
@@ -216,7 +217,7 @@ export async function bulkFillFiveSEntries(
 export async function clearFiveSSheetEntries(sheetId: number) {
   const actor = await requireManager()
   await assertFiveSSheetFloor(actor, sheetId)
-  await removeWhere("fiveSEntries", (e: any) => e.sheetId === sheetId)
+  await removeWhere("fiveSEntries", (e) => e.sheetId === sheetId)
   revalidatePath("/checksheets/5s")
   revalidatePath("/checksheets/5s/[targetId]", "layout")
 }
@@ -235,7 +236,7 @@ export async function updateFiveSSheetFields(
 export async function toggleFiveSHoliday(sheetId: number, day: number) {
   const actor = await requireManager()
   await assertFiveSSheetFloor(actor, sheetId)
-  const sheet = await findOne<any>("fiveSSheets", (s: any) => s.id === sheetId)
+  const sheet = await findOne("fiveSSheets", (s) => s.id === sheetId)
   if (!sheet) return []
   if (isWeekend(sheet.year, sheet.month, day)) {
     const current: number[] = sheet.workdays ?? []
@@ -243,7 +244,7 @@ export async function toggleFiveSHoliday(sheetId: number, day: number) {
     const next = opening ? [...current, day].sort((a, b) => a - b) : current.filter((d) => d !== day)
     await updateById("fiveSSheets", sheetId, { workdays: next })
     if (!opening) {
-      await removeWhere("fiveSEntries", (e: any) => e.sheetId === sheetId && e.day === day)
+      await removeWhere("fiveSEntries", (e) => e.sheetId === sheetId && e.day === day)
     }
     revalidatePath("/checksheets/5s")
     revalidatePath("/checksheets/5s/[targetId]", "layout")
@@ -254,7 +255,7 @@ export async function toggleFiveSHoliday(sheetId: number, day: number) {
   const next = adding ? [...current, day].sort((a, b) => a - b) : current.filter((d) => d !== day)
   await updateById("fiveSSheets", sheetId, { holidays: next })
   if (adding) {
-    await removeWhere("fiveSEntries", (e: any) => e.sheetId === sheetId && e.day === day)
+    await removeWhere("fiveSEntries", (e) => e.sheetId === sheetId && e.day === day)
   }
   revalidatePath("/checksheets/5s")
   revalidatePath("/checksheets/5s/[targetId]", "layout")

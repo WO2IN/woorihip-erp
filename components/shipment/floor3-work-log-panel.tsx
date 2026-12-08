@@ -40,6 +40,7 @@ const emptyForm = (company: string, product: string, unit: string, floor: 1 | 2 
   workQuantity: '',
   defectQuantity: '',
   sampleQuantity: '',
+  note: '',
 })
 
 function compactDate(value: string) {
@@ -214,6 +215,7 @@ export function Floor3WorkLogPanel({
           workQuantity: Number(form.workQuantity || 0),
           defectQuantity: Number(form.defectQuantity || 0),
           sampleQuantity: Number(form.sampleQuantity || 0),
+          note: form.note,
         }),
       })
       const result = await response.json().catch(() => ({}))
@@ -239,6 +241,7 @@ export function Floor3WorkLogPanel({
       workQuantity: String(row.workQuantity || ''),
       defectQuantity: String(row.defectQuantity || ''),
       sampleQuantity: String(row.sampleQuantity || ''),
+      note: row.note || '',
     })
     setOpen(true)
   }
@@ -277,7 +280,7 @@ export function Floor3WorkLogPanel({
         <table className="w-full min-w-[1040px] text-sm">
           <thead className="border-b bg-slate-50 text-left text-xs font-medium text-slate-500 dark:bg-muted dark:text-slate-400">
             <tr>
-              {['날짜', ...(floor === 'all' ? ['층'] : []), '업체', '품목', '작업수량', '불량수', '검사시료', '양품', '총 작업수량', ...(editable ? [''] : [])].map((head) => (
+              {['날짜', ...(floor === 'all' ? ['층'] : []), '업체', '품목', '작업수량', '불량수', '검사시료', '양품', '총 작업수량', '비고', ...(editable ? [''] : [])].map((head) => (
                 <th key={head || 'actions'} className={cn('px-4 py-2.5 font-medium', ['작업수량', '불량수', '검사시료', '양품', '총 작업수량'].includes(head) && 'text-right')}>{head}</th>
               ))}
             </tr>
@@ -285,7 +288,7 @@ export function Floor3WorkLogPanel({
           <tbody className="divide-y divide-slate-100 dark:divide-white/10">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={editable ? (floor === 'all' ? 10 : 9) : (floor === 'all' ? 9 : 8)} className="px-4 py-16 text-center text-muted-foreground">
+                <td colSpan={editable ? (floor === 'all' ? 11 : 10) : (floor === 'all' ? 10 : 9)} className="px-4 py-16 text-center text-muted-foreground">
                   등록된 작업일보가 없습니다.
                 </td>
               </tr>
@@ -318,6 +321,7 @@ export function Floor3WorkLogPanel({
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{formatQuantity(row.sampleQuantity)}</td>
                 <td className={cn('whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums', goodQuantity(row) < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white')}>{formatQuantity(goodQuantity(row), row.unit)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-slate-900 dark:text-white">{formatQuantity(row.totalQuantity, row.unit)}</td>
+                <td className="max-w-60 whitespace-pre-wrap break-words px-4 py-3 text-slate-600 dark:text-slate-300">{row.note}</td>
                 {editable && (
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-0.5">
@@ -367,6 +371,7 @@ export function Floor3WorkLogPanel({
                 <td className="px-4 py-2.5 text-right text-xs text-slate-400" title="누적 작업수량은 항목마다 달라 합산하지 않습니다.">
                   —
                 </td>
+                <td />
                 {editable && <td />}
               </tr>
             </tfoot>
@@ -462,6 +467,10 @@ export function Floor3WorkLogPanel({
             <label className="space-y-1.5 text-sm font-medium">
               <span>검사시료</span>
               <Input type="number" min="0" step="any" value={form.sampleQuantity} onChange={(event) => setForm({ ...form, sampleQuantity: event.target.value })} placeholder="0" />
+            </label>
+            <label className="space-y-1.5 text-sm font-medium sm:col-span-2">
+              <span>비고</span>
+              <Input value={form.note} maxLength={200} onChange={(event) => setForm({ ...form, note: event.target.value })} placeholder="(선택)" />
             </label>
             <DialogFooter className="sm:col-span-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>취소</Button>

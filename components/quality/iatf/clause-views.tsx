@@ -7,15 +7,12 @@ import type { Proc } from '@/lib/iatf/model'
 import { cn } from '@/lib/utils'
 import { canPreview, fileUrl, PreviewDialog, sizeText } from './proc-file'
 import { useIatf } from './store'
-import { Chip, Empty, INPUT } from './ui'
+import { Chip, Empty } from './ui'
 
 /** IATF 16949 장(章) 이름: 조항 번호 앞자리 */
 const CHAPTERS: [string, string][] = [['4', '조직상황'], ['5', '리더십'], ['6', '기획'], ['7', '지원'], ['8', '운용'], ['9', '성과평가'], ['10', '개선']]
 const chapterOf = (no: string) => no.split('.')[0]
 const CHAPTER_NAME = Object.fromEntries(CHAPTERS)
-
-/** 화면 높이에 맞춘 칸. 이 안에서만 스크롤해서 페이지가 길어지지 않는다. */
-const PANE_HEIGHT = 'h-[calc(100dvh-21rem)] min-h-[26rem]'
 
 /** 장 구분 막대 + 상태(전체/미연결) 구분 막대 + 검색: 조항 라이브러리와 매트릭스가 같이 쓴다. */
 function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (value: T) => void; options: { id: T; label: React.ReactNode }[] }) {
@@ -104,7 +101,6 @@ function useClauseFilter() {
 
 /* ===== IATF 16949 조항 라이브러리: 왼쪽 목록 + 오른쪽 상세 ===== */
 export function ClauseLibrary() {
-  const { S } = useIatf()
   const f = useClauseFilter()
   const [picked, setPicked] = useState(CL[0][0])
   const [previewing, setPreviewing] = useState<Proc | null>(null)

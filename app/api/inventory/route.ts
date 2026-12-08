@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { apiError, authorize, largeJson } from '@/lib/api-helpers'
 import { appendAuditLog, appendInventory, deleteInventory, readFloor3WorkLogs, readInventory, recomputeFloor3WorkLogTotals, saveFloor3WorkLog, type Floor3WorkLog, updateInventory, type InventoryRecord } from '@/lib/storage'
-import { canEdit, isWorkerUser, getUserFromHeaders } from '@/lib/auth'
+import { canEdit, isWorkerUser } from '@/lib/auth'
 import { canOperateFloor } from '@/lib/access'
 import { normalizeIssueDate } from '@/lib/lot'
+import { localIsoDate } from '@/lib/date-nav'
 import { normalizeProductName } from '@/lib/product-name'
 import { canIssueTraceBarcode, issueTraceBarcode, TRACE_BARCODE_COLLECTION } from '@/lib/trace-barcode'
 import { lineName, linesOf } from '@/lib/production-lines'
@@ -77,28 +79,30 @@ function parseIssueDate(value: unknown) {
   }
 }
 
-export async function GET() {
-  return NextResponse.json({ data: await readInventory() })
+export async function GET(request: NextRequest) {
+  return largeJson(request, { data: await readInventory() })
 }
 
 export async function DELETE(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role) || isWorkerUser(requestUser)) {
-    return NextResponse.json({ error: isWorkerUser(requestUser) ? '작업자 계정은 수정·삭제할 수 없습니다.' : '입고 삭제 권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
+  if (!canEdit(requestUser.role) || isWorkerUser(requestUser)) {
+    return apiError(isWorkerUser(requestUser) ? '작업자 계정은 수정·삭제할 수 없습니다.' : '입고 삭제 권한이 없습니다.', 403)
   }
 
   const { id } = await req.json().catch(() => ({}))
   if (!id || typeof id !== 'string') {
-    return NextResponse.json({ error: '삭제할 입고 ID가 필요합니다.' }, { status: 400 })
+    return apiError('삭제할 입고 ID가 필요합니다.', 400)
   }
 
   const target = (await readInventory()).find((item) => item.id === id)
   if (target && !canOperateFloor(requestUser, target.floor)) {
-    return NextResponse.json({ error: '다른 층 입고는 삭제할 수 없습니다.' }, { status: 403 })
+    return apiError('다른 층 입고는 삭제할 수 없습니다.', 403)
   }
   const removed = await deleteInventory(id)
   if (!removed) {
-    return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
+    return apiError('입고 내역을 찾을 수 없습니다.', 404)
   }
   // 반품으로 이어 둔 작업일보는 연결만 푼다.
   await linkReturnedWorkLogs(id, [])
@@ -120,33 +124,35 @@ export async function DELETE(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role) || isWorkerUser(requestUser)) {
-    return NextResponse.json({ error: isWorkerUser(requestUser) ? '작업자 계정은 수정·삭제할 수 없습니다.' : '입고 수정 권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
+  if (!canEdit(requestUser.role) || isWorkerUser(requestUser)) {
+    return apiError(isWorkerUser(requestUser) ? '작업자 계정은 수정·삭제할 수 없습니다.' : '입고 수정 권한이 없습니다.', 403)
   }
 
   const body = await req.json().catch(() => ({}))
   if (!body.id || typeof body.id !== 'string') {
-    return NextResponse.json({ error: '수정할 입고 ID가 필요합니다.' }, { status: 400 })
+    return apiError('수정할 입고 ID가 필요합니다.', 400)
   }
   const previous = (await readInventory()).find((item) => item.id === body.id)
   // 반품 처리 / 반품 취소: 입고내역에는 남기고 재고 계산에서만 뺀다.
   if (('returned' in body || 'returnedQuantity' in body) && body.quantity == null) {
-    if (!previous) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
+    if (!previous) return apiError('입고 내역을 찾을 수 없습니다.', 404)
     if (!canOperateFloor(requestUser, previous.floor)) {
-      return NextResponse.json({ error: '다른 층 입고는 반품 처리할 수 없습니다.' }, { status: 403 })
+      return apiError('다른 층 입고는 반품 처리할 수 없습니다.', 403)
     }
     // returnedQuantity: 반품 수량 (0 = 반품 취소, 입고 수량과 같으면 전량). 예전 방식 returned: true 는 전량.
     const total = Number(previous.quantity) || 0
     const asked = 'returnedQuantity' in body ? Number(body.returnedQuantity) : body.returned === true ? total : 0
-    if (!Number.isFinite(asked) || asked < 0) return NextResponse.json({ error: '반품 수량이 올바르지 않습니다.' }, { status: 400 })
-    if (asked > total) return NextResponse.json({ error: `반품 수량은 입고 수량(${total.toLocaleString('ko-KR')})보다 많을 수 없습니다.` }, { status: 400 })
+    if (!Number.isFinite(asked) || asked < 0) return apiError('반품 수량이 올바르지 않습니다.', 400)
+    if (asked > total) return apiError(`반품 수량은 입고 수량(${total.toLocaleString('ko-KR')})보다 많을 수 없습니다.`, 400)
     const returnedQuantity = Math.round(asked * 1000) / 1000
     const returned = returnedQuantity > 0
     const updated = await updateInventory(body.id, returned
       ? { returned: returnedQuantity >= total, returnedQuantity, returnedAt: new Date().toISOString(), returnedBy: requestUser.displayName }
       : { returned: false, returnedQuantity: 0, returnedAt: '', returnedBy: '' })
-    if (!updated) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
+    if (!updated) return apiError('입고 내역을 찾을 수 없습니다.', 404)
     // 이 자재로 한 작업일보도 같이 반품 처리 (반품 취소면 연결을 모두 푼다).
     const linkedDates = Array.isArray(body.returnedWorkLogIds) || !returned
       ? await linkReturnedWorkLogs(body.id, returned ? body.returnedWorkLogIds.map(String) : [])
@@ -165,13 +171,13 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ success: true, data: updated })
   }
   if ('workStage' in body && body.quantity == null) {
-    if (!previous) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
+    if (!previous) return apiError('입고 내역을 찾을 수 없습니다.', 404)
     if (!canOperateFloor(requestUser, previous.floor)) {
-      return NextResponse.json({ error: '다른 층 소재는 바꿀 수 없습니다.' }, { status: 403 })
+      return apiError('다른 층 소재는 바꿀 수 없습니다.', 403)
     }
     const stage: WorkStage | undefined = body.workStage === 'working' || body.workStage === 'ready' ? body.workStage : undefined
     const updated = await updateInventory(body.id, { workStage: stage })
-    if (!updated) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
+    if (!updated) return apiError('입고 내역을 찾을 수 없습니다.', 404)
     await appendAuditLog({
       action: 'UPDATE',
       target: 'inventory',
@@ -183,23 +189,23 @@ export async function PATCH(req: NextRequest) {
   }
   const quantity = Number(body.quantity)
   if (!Number.isFinite(quantity) || quantity < 0) {
-    return NextResponse.json({ error: '수량은 0 이상이어야 합니다.' }, { status: 400 })
+    return apiError('수량은 0 이상이어야 합니다.', 400)
   }
   let issueDate: string | undefined
   try {
     issueDate = parseIssueDate(body.issueDate) || undefined
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : '입고일자가 올바르지 않습니다.' }, { status: 400 })
+    return apiError(error instanceof Error ? error.message : '입고일자가 올바르지 않습니다.', 400)
   }
   const floor = body.floor == null ? undefined : Math.min(3, Math.max(1, Number(body.floor) || 1)) as 1 | 2 | 3
-  if (!previous) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
+  if (!previous) return apiError('입고 내역을 찾을 수 없습니다.', 404)
   const nextFloor = floor ?? previous.floor
   if (!canOperateFloor(requestUser, previous.floor) || !canOperateFloor(requestUser, nextFloor)) {
-    return NextResponse.json({ error: '다른 층 입고는 수정할 수 없습니다.' }, { status: 403 })
+    return apiError('다른 층 입고는 수정할 수 없습니다.', 403)
   }
   const line = body.line == null ? undefined : Number(body.line) || 0
   if (line && !linesOf(nextFloor ?? 1).some((item) => item.no === line)) {
-    return NextResponse.json({ error: '라인이 올바르지 않습니다.' }, { status: 400 })
+    return apiError('라인이 올바르지 않습니다.', 400)
   }
   let quality: { defectQuantity?: number; sampleQuantity?: number } = {}
   try {
@@ -210,7 +216,7 @@ export async function PATCH(req: NextRequest) {
       quality = { defectQuantity: 0, sampleQuantity: 0 }
     }
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : '수량이 올바르지 않습니다.' }, { status: 400 })
+    return apiError(error instanceof Error ? error.message : '수량이 올바르지 않습니다.', 400)
   }
   const updated = await updateInventory(body.id, {
     quantity,
@@ -223,7 +229,7 @@ export async function PATCH(req: NextRequest) {
     ...(body.lotStart != null ? { lotStart: String(body.lotStart).trim() } : {}),
     ...quality,
   } as Partial<InventoryRecord>)
-  if (!updated) return NextResponse.json({ error: '입고 내역을 찾을 수 없습니다.' }, { status: 404 })
+  if (!updated) return apiError('입고 내역을 찾을 수 없습니다.', 404)
 
   const changes = previous ? inventoryChanges(previous, updated) : [`수량 ${updated.quantity}${updated.quantityUnit}`]
   // 바뀐 게 없으면 (예: 반품 수량만 바꿔 저장) 기록을 남기지 않는다. 반품은 따로 기록된다.
@@ -238,21 +244,20 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '입고 등록 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '입고 등록 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
 
-  const body = await req.json()
+  const body = await req.json().catch(() => ({}))
   if (!body.company || !body.product || !body.quantity || Number(body.quantity) <= 0) {
-    return NextResponse.json({ error: '업체명, 품목, 수량은 필수입니다.' }, { status: 400 })
+    return apiError('업체명, 품목, 수량은 필수입니다.', 400)
   }
 
   const now = new Date().toISOString()
-  let issueDate = now.slice(0, 10)
+  let issueDate = localIsoDate()
   const floor = Math.min(3, Math.max(1, Number(body.floor) || 1)) as 1 | 2 | 3
   if (!canOperateFloor(requestUser, floor)) {
-    return NextResponse.json({ error: '다른 층에는 입고를 등록할 수 없습니다.' }, { status: 403 })
+    return apiError('다른 층에는 입고를 등록할 수 없습니다.', 403)
   }
   let defectQuantity = 0
   let sampleQuantity = 0
@@ -263,11 +268,11 @@ export async function POST(req: NextRequest) {
       sampleQuantity = parseNonNegative(body.sampleQuantity, '검사시료수')
     }
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : '입고일자가 올바르지 않습니다.' }, { status: 400 })
+    return apiError(error instanceof Error ? error.message : '입고일자가 올바르지 않습니다.', 400)
   }
   const line = Number(body.line) || 0
   if (line && !linesOf(floor).some((item) => item.no === line)) {
-    return NextResponse.json({ error: '라인이 올바르지 않습니다.' }, { status: 400 })
+    return apiError('라인이 올바르지 않습니다.', 400)
   }
   const id = crypto.randomUUID()
   // 입고등록 한 건마다 제품 바코드를 하나 만든다. 이후 이력카드·출하성적서는 이 바코드에 묶인다.

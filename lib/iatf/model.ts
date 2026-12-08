@@ -52,7 +52,6 @@ export const today = () => {
 }
 /** 2026-10-27 → '2026. 10. 27.' (서식 날짜) */
 export const fd = (d?: string) => (d ? `${d.replace(/-/g, '. ')}.` : '20 .   .   .')
-/* eslint-disable @typescript-eslint/no-explicit-any */
 export const getP = (o: any, p: string): any => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o)
 export function setP(o: any, p: string, v: unknown) {
   const ks = p.split('.')
@@ -63,7 +62,6 @@ export function setP(o: any, p: string, v: unknown) {
   }
   x[ks[ks.length - 1]] = v
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 /* ===== 상태 ===== */
 export function defSettings(): Settings {

@@ -15,6 +15,7 @@ export type ApprovalTarget =
   | { kind: 'lot-card'; cardId: string; label: string }
   | { kind: 'incoming-inspection'; sheetId: string; label: string }
   | { kind: 'outgoing-report'; sheetId: string; label: string }
+  | { kind: 'liquid-analysis'; floor: number; date: string; step: (typeof SUITABILITY_STEPS)[number] }
 
 const CHANGE_STAMP_LABEL: Record<StampKey, string> = {
   ourDraft: '우리하이피 · 입안',
@@ -81,6 +82,15 @@ export function readApprovalTarget(value: unknown): ApprovalTarget | undefined |
     if (!sheetId) return { error: '출하성적서 결재 대상이 올바르지 않습니다.' }
     return { kind: 'outgoing-report', sheetId, label }
   }
+  if (raw.kind === 'liquid-analysis') {
+    const floor = Number(raw.floor)
+    const date = clip(raw.date, 10)
+    const step = raw.step
+    if (![1, 2, 3].includes(floor) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof step !== 'string' || !SUITABILITY_STEPS.includes(step as (typeof SUITABILITY_STEPS)[number])) {
+      return { error: '액분석 결재 칸이 올바르지 않습니다.' }
+    }
+    return { kind: 'liquid-analysis', floor, date, step: step as (typeof SUITABILITY_STEPS)[number] }
+  }
   return { error: '결재 대상이 올바르지 않습니다.' }
 }
 
@@ -90,6 +100,7 @@ export function approvalTargetKey(target: ApprovalTarget) {
   if (target.kind === 'lot-card') return `lot-card:${target.cardId}`
   if (target.kind === 'incoming-inspection') return `incoming-inspection:${target.sheetId}`
   if (target.kind === 'outgoing-report') return `outgoing-report:${target.sheetId}`
+  if (target.kind === 'liquid-analysis') return `liquid-analysis:${target.floor}:${target.date}:${target.step}`
   return `change-request:${target.requestId}:${target.stamp}`
 }
 
@@ -245,6 +256,7 @@ export function approvalTargetLabel(target: ApprovalTarget) {
     const exam = target.examKind === 'auditor' ? '내부심사원 평가' : '검사원 평가'
     return `${exam} · ${target.examinee} · ${target.step}`
   }
+  if (target.kind === 'liquid-analysis') return `액분석 · ${target.floor}층 ${target.date} · ${target.step}`
   return `4M 변경점 · ${target.docLabel} · ${CHANGE_STAMP_LABEL[target.stamp]}`
 }
 

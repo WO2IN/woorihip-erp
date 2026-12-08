@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { readConfig, writeConfig, appendAuditLog } from '@/lib/storage'
 import { normalizeProductName } from '@/lib/product-name'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+
 import { readMetadata } from '@/lib/storage'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 const VALID_CONFIGS = ['companies', 'document-types', 'materials', 'specifications', 'products', 'shipment-categories']
 const CONFIG_ALIASES: Record<string, string> = {
@@ -48,29 +49,22 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const name = normalizeConfigName(searchParams.get('name'))
   if (!name || !VALID_CONFIGS.includes(name)) {
-    return NextResponse.json({ error: '유효하지 않은 설정 파일입니다.' }, { status: 400 })
+    return apiError('유효하지 않은 설정 파일입니다.', 400)
   }
   const data = await readConfig(name)
   return NextResponse.json({ data })
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user || !canEdit(user.role)) {
-    return NextResponse.json(
-      { error: '권한이 없습니다.' },
-      { status: 403 }
-    )
-  }
-  const body = await req.json()
+  const auth = await authorize(req, { editDenied: '권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  const body = await req.json().catch(() => ({}))
   const name = normalizeConfigName(body.name)
   const { value } = body
 
   if (!name || !VALID_CONFIGS.includes(name) || !value?.trim()) {
-    return NextResponse.json(
-      { error: '유효하지 않은 요청입니다.' },
-      { status: 400 }
-    )
+    return apiError('유효하지 않은 요청입니다.', 400)
   }
 
   const data = await readConfig(name)
@@ -93,19 +87,15 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user || !canEdit(user.role)) {
-    return NextResponse.json(
-      { error: '권한이 없습니다.' },
-      { status: 403 }
-    )
-  }
-  const body = await req.json()
+  const auth = await authorize(req, { editDenied: '권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  const body = await req.json().catch(() => ({}))
   const name = normalizeConfigName(body.name)
   const { value: rawValue, force } = body
   const value = typeof rawValue === 'string' ? normalizeConfigEntry(rawValue) : ''
   if (!name || !VALID_CONFIGS.includes(name) || !value) {
-    return NextResponse.json({ error: '유효하지 않은 요청입니다.' }, { status: 400 })
+    return apiError('유효하지 않은 요청입니다.', 400)
   }
 
   const metadata = await readMetadata()

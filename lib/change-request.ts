@@ -1,3 +1,5 @@
+import { cleanText } from '@/lib/text'
+
 export const REASON_OPTIONS = ['신규', '사양변경', '불량개선', '기타'] as const
 export const TARGET_OPTIONS = ['사람', '자재', '기계·설비·JIG', '방법', '환경'] as const
 export const CONTENT_OPTIONS = [
@@ -90,10 +92,6 @@ export interface ChangeRequest {
   updatedAt: string
 }
 
-function text(value: unknown, limit: number) {
-  return typeof value === 'string' ? value.trim().slice(0, limit) : ''
-}
-
 function choices(value: unknown, allowed: readonly string[]) {
   const selected = Array.isArray(value) ? value : []
   return allowed.filter((item) => selected.includes(item))
@@ -104,14 +102,14 @@ function stampSigns(value: unknown): Partial<Record<StampKey, string>> {
   const source = value as Record<string, unknown>
   const next: Partial<Record<StampKey, string>> = {}
   for (const key of STAMP_KEYS) {
-    const id = text(source[key], 80)
+    const id = cleanText(source[key], 80)
     if (id) next[key] = id
   }
   return next
 }
 
 function fileNames(value: unknown) {
-  return (Array.isArray(value) ? value : []).map((item) => text(item, 120)).filter((name) => /\.(png|jpe?g|gif|webp)$/i.test(name)).slice(0, 20)
+  return (Array.isArray(value) ? value : []).map((item) => cleanText(item, 120)).filter((name) => /\.(png|jpe?g|gif|webp)$/i.test(name)).slice(0, 20)
 }
 
 export function emptySubmissions(): Record<SubmissionKey, SubmissionValue> {
@@ -162,7 +160,7 @@ export function emptyChangeRequest(): ChangeRequest {
 export function normalizeChangeRequest(value: unknown, previous?: ChangeRequest | null): ChangeRequest | null {
   if (!value || typeof value !== 'object') return null
   const row = value as Record<string, unknown>
-  const id = text(row.id, 80)
+  const id = cleanText(row.id, 80)
   if (!id) return null
 
   const next = emptyChangeRequest()
@@ -170,7 +168,7 @@ export function normalizeChangeRequest(value: unknown, previous?: ChangeRequest 
   next.company = ''
   next.product = ''
   for (const key of Object.keys(TEXT_LIMITS) as TextKey[]) {
-    let field = text(row[key], TEXT_LIMITS[key])
+    let field = cleanText(row[key], TEXT_LIMITS[key])
     if (key === 'applyDate' && field && !/^\d{4}-\d{2}-\d{2}$/.test(field)) field = ''
     next[key] = field
   }

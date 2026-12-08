@@ -13,7 +13,7 @@ import { SectionTabs } from '@/components/shared/section-tabs'
 import { Pick, BTN, BTN_BLUE, BTN_DANGER, BTN_PRIMARY, BTN_SM, Card, Empty, Field, INPUT, TABLE, TD, TH, Tag, type TagTone } from '@/components/quality/iatf/ui'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import {
-  addD, blankEv, CERTS, evGrade, fmt, latest, sampleDb, SETS, SUP_STATES, supInfo, today, total, TYPES, uid,
+  addD, blankEv, CERTS, evGrade, fmt, latest, sampleDb, SUP_STATES, supInfo, today, total, TYPES, uid,
   type Evaluation, type Grade, type Supplier, type SupplierDb, type SupType,
 } from '@/lib/supplier-eval'
 import { cn } from '@/lib/utils'

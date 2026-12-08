@@ -30,6 +30,35 @@ function hostOf(url: string) {
   }
 }
 
+/**
+ * 바로가기 아이콘: 서버가 그 사이트에서 찾아 준 아이콘(/api/external-links/[id]/icon). 없거나 못 불러오면(너무 작은 빈 그림 포함) 이름 첫 글자.
+ * 외부 아이콘 서비스(구글 등)를 거치지 않는다. 주소를 바꾸면 v= 가 바뀌어 새로 받는다.
+ */
+function LinkIcon({ link, tone }: { link: ExternalLink; tone: string }) {
+  const src = `/api/external-links/${encodeURIComponent(link.id)}/icon?v=${encodeURIComponent(link.url)}`
+  const [failed, setFailed] = useState(false)
+  const letter = Array.from(link.title)[0]?.toUpperCase()
+  if (failed) {
+    return <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl text-base font-bold', tone)}>{letter}</span>
+  }
+  return (
+    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-100 dark:ring-slate-600">
+      {/* eslint-disable-next-line @next/next/no-img-element -- 외부 사이트 아이콘이라 next/image 최적화를 쓰지 않는다 */}
+      <img
+        src={src}
+        alt=""
+        width={24}
+        height={24}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className="h-6 w-6 object-contain"
+        onError={() => setFailed(true)}
+        onLoad={(event) => { if (event.currentTarget.naturalWidth < 8) setFailed(true) }}
+      />
+    </span>
+  )
+}
+
 export function ExternalLinks() {
   const { user } = useAuth()
   const editable = user?.role === 'editor' || user?.role === 'admin'
@@ -148,9 +177,7 @@ export function ExternalLinks() {
                   onPointerDown={(event) => event.stopPropagation()}
                   className="flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 text-center hover:bg-slate-100 dark:hover:bg-slate-800/70"
                 >
-                  <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl text-base font-bold', TONES[index % TONES.length])}>
-                    {Array.from(link.title)[0]?.toUpperCase()}
-                  </span>
+                  <LinkIcon key={link.url} link={link} tone={TONES[index % TONES.length]} />
                   <span className="line-clamp-2 break-keep text-xs font-medium leading-tight text-slate-700 dark:text-slate-200">{link.title}</span>
                 </a>
                 {editable && (

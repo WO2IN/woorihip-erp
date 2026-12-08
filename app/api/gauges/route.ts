@@ -1,27 +1,26 @@
 import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
 import { GAUGES_COLLECTION, parseGaugeInput, type Gauge } from '@/lib/gauges'
 import { insertRecordPrepared, listRecords } from '@/lib/records'
 import { appendAuditLog } from '@/lib/storage'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  if (!await getUserFromHeaders(request.headers)) {
-    return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
-  }
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
   const rows = await listRecords<Gauge>(GAUGES_COLLECTION)
   return NextResponse.json({ data: [...rows].sort((a, b) => a.no.localeCompare(b.no, 'ko', { numeric: true })) })
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
-  if (!canEdit(user.role)) return NextResponse.json({ error: '계측기를 등록할 권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(request, { editDenied: '계측기를 등록할 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user } = auth
 
   const parsed = parseGaugeInput(await request.json().catch(() => null))
-  if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
+  if ('error' in parsed) return apiError(parsed.error, 400)
 
   const now = new Date().toISOString()
   const duplicate = new Error('duplicate-no')
@@ -34,7 +33,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     if (error !== duplicate) throw error
-    return NextResponse.json({ error: `관리번호 ${parsed.value.no} 는 이미 등록되어 있습니다.` }, { status: 409 })
+    return apiError(`관리번호 ${parsed.value.no} 는 이미 등록되어 있습니다.`, 409)
   }
 
   await appendAuditLog({

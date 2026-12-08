@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+
 import { GAUGES_COLLECTION, type Calibration, type Gauge } from '@/lib/gauges'
 import { patchRecord } from '@/lib/records'
 import { softDeleteStoredFile } from '@/lib/stored-files'
 import { appendAuditLog } from '@/lib/storage'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,9 +12,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; calibrationId: string }> },
 ) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
-  if (!canEdit(user.role)) return NextResponse.json({ error: '교정 이력을 삭제할 권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(request, { editDenied: '교정 이력을 삭제할 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user } = auth
 
   const { id, calibrationId } = await params
   // 잠금 안에서 찾은 이력을 밖으로 꺼내기 위한 그릇
@@ -25,9 +26,9 @@ export async function DELETE(
       ...(found.item ? { updatedAt: new Date().toISOString() } : {}),
     }
   })
-  if (!updated) return NextResponse.json({ error: '계측기를 찾을 수 없습니다.' }, { status: 404 })
+  if (!updated) return apiError('계측기를 찾을 수 없습니다.', 404)
   const removed = found.item
-  if (!removed) return NextResponse.json({ error: '교정 이력을 찾을 수 없습니다.' }, { status: 404 })
+  if (!removed) return apiError('교정 이력을 찾을 수 없습니다.', 404)
 
   if (removed.fileId) await softDeleteStoredFile(removed.fileId)
   await appendAuditLog({

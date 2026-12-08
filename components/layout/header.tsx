@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Sun, Moon, Menu } from 'lucide-react'
+import Link from 'next/link'
+import { Sun, Moon, Menu, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Image from "next/image"
 import { NotificationBell } from '@/components/layout/notification-bell'
@@ -71,6 +72,15 @@ export function Header({ currentPage, onMenuToggle }: HeaderProps) {
 
       <div className="flex-1" />
       <BarcodeScanButton variant="header" />
+      {/* 모바일 화면(/m)으로 바꾸기. /m 위쪽의 [PC] 로 다시 돌아온다. */}
+      <Link
+        href="/m"
+        title="모바일 화면으로 보기"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <Smartphone className="h-4 w-4" />
+        <span className="hidden sm:inline">모바일</span>
+      </Link>
       <NotificationBell />
       {/* Dark mode toggle */}
       <Button

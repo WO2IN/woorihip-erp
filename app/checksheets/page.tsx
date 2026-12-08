@@ -4,6 +4,7 @@ import { getTempHumidityTargets } from '@/app/actions/temp-humidity'
 import { getTodayCheckStatuses } from '@/app/actions/today-status'
 import { FloorHome } from '@/components/checksheets/floor-home'
 import { FLOOR_OPTIONS, detectFloor } from '@/lib/floor'
+import { lineName } from '@/lib/production-lines'
 import { currentActor } from '@/lib/check-access'
 import { currentYearMonth } from '@/lib/date-utils'
 import { recordFloor, recordLineId, type ProcessCheckRecord, type ProcessTemplate } from '@/lib/process-checklist'
@@ -160,14 +161,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       icon: 'factory' as const,
       tone: 'emerald' as const,
       missingCount: 0,
-      items: filteredProcessLines.map((template) => ({
-        id: template.id,
-        name: template.name,
-        meta: template.department?.trim() || undefined,
-        inspector: template.inspector?.trim() || undefined,
-        href: `/process-check?floor=${template.floor}&line=${encodeURIComponent(template.id)}`,
-        ...processStatusOf(template),
-      })),
+      // 라인 순서대로 묶는다. 라인을 정하지 않은 점검표는 맨 뒤.
+      items: [...filteredProcessLines]
+        .sort((a, b) => a.floor - b.floor || (a.lineNo ?? 99) - (b.lineNo ?? 99))
+        .map((template) => ({
+          id: template.id,
+          // 층을 고르지 않고 모두 볼 때는 층이 섞이므로 '1층 5·6 라인' 처럼 층을 붙인다.
+          group: `${selectedFloor ? '' : `${template.floor}층 `}${lineName(template.floor, template.lineNo) || '라인 미지정'}`,
+          name: template.name,
+          meta: template.department?.trim() || undefined,
+          inspector: template.inspector?.trim() || undefined,
+          href: `/process-check?floor=${template.floor}&line=${encodeURIComponent(template.id)}`,
+          ...processStatusOf(template),
+        })),
     },
   ]
 

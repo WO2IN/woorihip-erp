@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { canOperateFloor } from '@/lib/access'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+import { isWorkerUser } from '@/lib/auth'
 import { findRecords, patchRecord } from '@/lib/records'
 import { linesOf, lineName } from '@/lib/production-lines'
 import { pushNotification, workRecipients } from '@/lib/notifications'
 import { appendAuditLog, updateInventory } from '@/lib/storage'
 import { findTraceBarcode, stageForStatus, TRACE_BARCODE_COLLECTION } from '@/lib/trace-barcode'
 import { type BarcodeStatus, type TraceBarcode } from '@/lib/trace'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,10 +28,20 @@ type WorkCard = {
   workDoneBy?: string
   /** 이 롤을 작업한 생산 라인 번호 (lib/production-lines). 0 = 안 고름 */
   workLine?: number
+  /** 현장에서 체크한 불량 표시 */
+  workDefect?: boolean
+  /** 현장 비고 */
+  workNote?: string
 }
 
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const ACTION_LABEL = { start: '작업 시작', done: '작업 완료', reset: '작업 취소' } as const
+
+/** 공용 현장 계정(작업자)이 지우는 동작을 할 때 넣는 관리자 번호. .env 의 WORK_ADMIN_PIN */
+function pinOk(pin: unknown) {
+  const expected = (process.env.WORK_ADMIN_PIN ?? '').trim()
+  return !!expected && str(pin) === expected
+}
 
 /**
  * 현장 작업: 이력카드 한 장(롤 하나)의 작업을 시작·완료·취소한다.
@@ -39,25 +50,57 @@ const ACTION_LABEL = { start: '작업 시작', done: '작업 완료', reset: '�
  *   모두 끝나면 '작업완료'를 거쳐 바로 '출하대기'로 넘긴다. (출하완료된 바코드는 건드리지 않는다.)
  */
 export async function POST(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user || !canEdit(user.role)) return NextResponse.json({ error: '작업 상태를 바꿀 권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(request, { editDenied: '작업 상태를 바꿀 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user } = auth
 
   const body = await request.json().catch(() => ({}))
   const id = str(body.id)
   const action = body.action as keyof typeof ACTION_LABEL
-  if (!id || !(action in ACTION_LABEL || body.action === 'line')) return NextResponse.json({ error: '요청이 올바르지 않습니다.' }, { status: 400 })
+  if (!id || !(action in ACTION_LABEL || body.action === 'line' || body.action === 'memo')) return apiError('요청이 올바르지 않습니다.', 400)
 
   const [card] = await findRecords<WorkCard>('lot-cards', (row) => row.id === id, 1)
-  if (!card) return NextResponse.json({ error: '이력카드를 찾을 수 없습니다.' }, { status: 404 })
-  if (!canOperateFloor(user, card.floor ?? '1')) return NextResponse.json({ error: '다른 층 작업은 바꿀 수 없습니다.' }, { status: 403 })
+  if (!card) return apiError('이력카드를 찾을 수 없습니다.', 404)
+  if (!canOperateFloor(user, card.floor ?? '1')) return apiError('다른 층 작업은 바꿀 수 없습니다.', 403)
+
+  // 작업자 계정은 지우는 동작(작업 취소 · 불량 표시 해제)에 관리자 번호가 필요하다.
+  const erasing = action === 'reset' || (body.action === 'memo' && body.defect === false && card.workDefect === true)
+  if (erasing && isWorkerUser(user) && !pinOk(body.pin)) {
+    return NextResponse.json({ error: '관리자 번호가 맞지 않습니다.', needPin: true }, { status: 403 })
+  }
+
+  // 불량 체크 · 비고: 작업 상태는 그대로 두고 이 두 칸만 바꾼다.
+  if (body.action === 'memo') {
+    const memo: Partial<WorkCard> = {}
+    if (typeof body.defect === 'boolean') memo.workDefect = body.defect
+    if (typeof body.note === 'string') memo.workNote = body.note.trim().slice(0, 500)
+    const saved = await patchRecord<WorkCard>('lot-cards', id, memo)
+    if (!saved) return apiError('이력카드를 찾을 수 없습니다.', 404)
+    const what = [[str(card.partner), str(card.product) || str(card.spec)].filter(Boolean).join(' · '), `${card.floor ?? '1'}층 · LOT ${str(card.lotNo) || '-'}`].join('\n')
+    if (memo.workDefect === true && !card.workDefect) {
+      await pushNotification({
+        title: `불량 체크 · ${user.displayName}`,
+        body: [what, str(saved.workNote)].filter(Boolean).join('\n'),
+        recipients: workRecipients(Number(card.floor ?? 1)),
+      }).catch(() => undefined)
+    }
+    const changes = [
+      ...(memo.workDefect !== undefined && memo.workDefect !== !!card.workDefect ? [memo.workDefect ? '불량 체크' : '불량 해제'] : []),
+      ...(memo.workNote !== undefined && memo.workNote !== str(card.workNote) ? [`비고: ${memo.workNote || '(지움)'}`] : []),
+    ]
+    if (changes.length) {
+      await appendAuditLog({ action: 'UPDATE', target: 'lot-card', detail: `${what}\n${changes.join(' · ')}`, userId: user.id, userName: user.displayName })
+    }
+    return NextResponse.json({ data: saved })
+  }
 
   // 라인 고르기: 작업 상태는 그대로 두고 라인만 바꾼다.
   if (body.action === 'line') {
     const floor = Number(card.floor ?? 1)
     const line = Number(body.line ?? 0)
-    if (line && !linesOf(floor).some((item) => item.no === line)) return NextResponse.json({ error: '이 층에 없는 라인입니다.' }, { status: 400 })
+    if (line && !linesOf(floor).some((item) => item.no === line)) return apiError('이 층에 없는 라인입니다.', 400)
     const saved = await patchRecord<WorkCard>('lot-cards', id, { workLine: line })
-    if (!saved) return NextResponse.json({ error: '이력카드를 찾을 수 없습니다.' }, { status: 404 })
+    if (!saved) return apiError('이력카드를 찾을 수 없습니다.', 404)
     await appendAuditLog({
       action: 'UPDATE',
       target: 'lot-card',
@@ -76,7 +119,7 @@ export async function POST(request: NextRequest) {
         ? { workStatus: 'done', workStartedAt: card.workStartedAt || now, workStartedBy: card.workStartedBy || user.displayName, workDoneAt: now, workDoneBy: user.displayName }
         : { workStatus: '', workStartedAt: '', workStartedBy: '', workDoneAt: '', workDoneBy: '' }
   const updated = await patchRecord<WorkCard>('lot-cards', id, patch)
-  if (!updated) return NextResponse.json({ error: '이력카드를 찾을 수 없습니다.' }, { status: 404 })
+  if (!updated) return apiError('이력카드를 찾을 수 없습니다.', 404)
 
   // 바코드 상태 맞추기
   const code = str(card.barcode).toUpperCase()

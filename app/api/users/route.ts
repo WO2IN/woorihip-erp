@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'node:crypto'
-import { listUsers, insertUser, hashPassword, getUserFromHeaders, canManageUsers } from '@/lib/auth'
+import { listUsers, insertUser, hashPassword, canManageUsers } from '@/lib/auth'
 import type { User } from '@/lib/types'
 import { isAllowedJobTitle, parseJobTitle } from '@/lib/user-job-titles'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export async function GET(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canManageUsers(requestUser.role)) {
-    return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
+  if (!canManageUsers(requestUser.role)) {
+    return apiError('권한이 없습니다.', 403)
   }
 
   const users = (await listUsers()).map(u => ({
@@ -28,28 +31,30 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canManageUsers(requestUser.role)) {
-    return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
+  if (!canManageUsers(requestUser.role)) {
+    return apiError('권한이 없습니다.', 403)
   }
 
-  const body = await req.json()
+  const body = await req.json().catch(() => ({}))
   const { username, displayName, password, role, floor, jobTitle } = body
 
   if (!username || !displayName || !password || !role) {
-    return NextResponse.json({ error: '모든 필드를 입력해주세요.' }, { status: 400 })
+    return apiError('모든 필드를 입력해주세요.', 400)
   }
 
   if (floor !== undefined && floor !== '' && ![1, 2, 3].includes(Number(floor))) {
-    return NextResponse.json({ error: '유효하지 않은 층입니다.' }, { status: 400 })
+    return apiError('유효하지 않은 층입니다.', 400)
   }
 
   if (!['viewer', 'editor', 'admin'].includes(role)) {
-    return NextResponse.json({ error: '유효하지 않은 권한입니다.' }, { status: 400 })
+    return apiError('유효하지 않은 권한입니다.', 400)
   }
 
   if (!isAllowedJobTitle(jobTitle)) {
-    return NextResponse.json({ error: '유효하지 않은 직급입니다.' }, { status: 400 })
+    return apiError('유효하지 않은 직급입니다.', 400)
   }
   const parsedJobTitle = parseJobTitle(jobTitle)
 
@@ -65,7 +70,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (!(await insertUser(newUser))) {
-    return NextResponse.json({ error: '이미 사용 중인 아이디입니다.' }, { status: 409 })
+    return apiError('이미 사용 중인 아이디입니다.', 409)
   }
 
   return NextResponse.json({

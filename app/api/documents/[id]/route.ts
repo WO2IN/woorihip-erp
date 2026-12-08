@@ -8,7 +8,8 @@ import {
 } from '@/lib/storage'
 import { removeDocumentFile } from '@/lib/object-storage'
 import { getStoredFile, removeStoredFileObject, softDeleteStoredFile } from '@/lib/stored-files'
-import { getUserFromHeaders, canEdit } from '@/lib/auth'
+
+import { apiError, authorize } from '@/lib/api-helpers'
 
 const CONFIG_FIELDS = {
   companies: 'company',
@@ -17,7 +18,6 @@ const CONFIG_FIELDS = {
   specifications: 'specification',
   products: 'product',
 } as const
-
 
 async function cleanupUnusedConfigValues() {
   const documents = await readMetadata()
@@ -50,19 +50,15 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '문서 삭제 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '문서 삭제 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
 
   const { id } = await params
 
   const existing = (await readMetadata()).find((doc) => doc.id === id)
   if (!existing) {
-    return NextResponse.json(
-      { error: '문서를 찾을 수 없습니다.' },
-      { status: 404 }
-    )
+    return apiError('문서를 찾을 수 없습니다.', 404)
   }
 
   try {
@@ -77,15 +73,12 @@ export async function DELETE(
     }
   } catch (err) {
     console.error('파일 삭제 실패:', err)
-    return NextResponse.json({ error: '파일 삭제에 실패했습니다.' }, { status: 500 })
+    return apiError('파일 삭제에 실패했습니다.', 500)
   }
 
   const removed = await deleteMetadata(id)
   if (!removed) {
-    return NextResponse.json(
-      { error: '문서를 찾을 수 없습니다.' },
-      { status: 404 }
-    )
+    return apiError('문서를 찾을 수 없습니다.', 404)
   }
 
   // 사용하지 않는 설정값 자동 제거

@@ -402,7 +402,7 @@ export function RecordForm({
         </div>
       </section>
 
-      <div className="sticky bottom-0 z-20 -mx-4 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:mx-0 md:rounded-2xl md:border md:pb-3 md:shadow-sm">
+      <div className="-mx-4 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mx-0 md:rounded-2xl md:border md:pb-3 md:shadow-sm">
         <div className="flex items-center gap-2">
           <Button variant="outline" className="h-11" disabled={sectionIndex === 0} onClick={() => goSection(sectionIndex - 1)}>
             <ChevronLeft className="h-4 w-4" />

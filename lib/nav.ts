@@ -43,6 +43,7 @@ export const NAV: NavSection[] = [
       { label: '자격인증 관리', href: '/quality/qualifications' },
       { label: 'IATF 16949', href: '/quality/iatf' },
       { label: '협력업체 평가', href: '/quality/supplier-evaluation', testing: true },
+      { label: '교육관리', href: '/quality/education', testing: true },
     ],
   },
   { id: 'risk', label: '위험성평가', icon: ShieldAlert, href: '/risk-assessment', minRole: 'admin' },

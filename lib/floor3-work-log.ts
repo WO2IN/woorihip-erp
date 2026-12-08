@@ -9,6 +9,8 @@ export interface Floor3WorkLog {
   defectQuantity: number
   sampleQuantity: number
   totalQuantity: number
+  /** 비고 */
+  note?: string
   createdAt: string
   createdBy?: string
   createdById?: string

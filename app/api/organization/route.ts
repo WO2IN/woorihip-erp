@@ -3,6 +3,7 @@ import { getUserFromHeaders } from '@/lib/auth'
 import { appendAuditLog } from '@/lib/storage'
 import { getSetting, setSetting } from '@/lib/records'
 import type { UserRole } from '@/lib/types'
+import { apiError } from '@/lib/api-helpers'
 
 const DEFAULT_EXECUTIVES = [
   { label: '회장 배준기', kind: 'person' },
@@ -38,17 +39,17 @@ export async function PUT(request: NextRequest) {
   const role = user?.role as UserRole | undefined
 
   if (role !== 'admin') {
-    return NextResponse.json({ error: '수정 권한이 없습니다.' }, { status: 403 })
+    return apiError('수정 권한이 없습니다.', 403)
   }
 
-  const body = await request.json()
+  const body = await request.json().catch(() => null)
   if (!Array.isArray(body?.departments)) {
-    return NextResponse.json({ error: '조직도 데이터가 올바르지 않습니다.' }, { status: 400 })
+    return apiError('조직도 데이터가 올바르지 않습니다.', 400)
   }
 
   const executive = body.executive
   if (!executive || typeof executive !== 'object' || !Array.isArray(executive.people) || executive.people.length === 0 || executive.people.some((person: unknown) => !person || typeof person !== 'object' || typeof (person as { label?: unknown }).label !== 'string' || !(person as { kind?: unknown }).kind || (person as { kind?: unknown }).kind !== 'person')) {
-    return NextResponse.json({ error: '임원 데이터가 올바르지 않습니다.' }, { status: 400 })
+    return apiError('임원 데이터가 올바르지 않습니다.', 400)
   }
 
   const data = { executive, departments: body.departments }

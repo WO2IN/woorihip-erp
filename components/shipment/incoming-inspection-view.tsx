@@ -19,270 +19,12 @@ import { saveSheetDocument } from '@/lib/sheet-document'
 import { INCOMING_INSPECTION_TYPE } from '@/lib/file-types'
 import { useEmbedPreview } from '@/hooks/use-embed-preview'
 import { cn } from '@/lib/utils'
-import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { SignatureOrName } from '@/components/shared/signature-or-name'
 import { defaultLotNo } from '@/lib/lot'
+import { nextLotNo } from '@/components/shipment/lot-card/model'
 import { localIsoDate } from '@/lib/date-nav'
-
-const APPEARANCE_SPEC = '① 외관 변형이 없을 것\n② 스크래치가 없을 것\n③ 감김(Winding)이 균일할 것\n④ 제품 변형 및 REEL 파손이 없을 것'
-// 예전 기본 문구로 저장된 성적서는 열 때 새 문구로 바꾼다 (직접 고친 문구는 그대로 둔다)
-const APPEARANCE_SPEC_PREVIOUS = [
-  '1)외관 변형 없을것.\n2)스크래치 없을 것.\n3)감김상태(Widing)는\n균일하고 제품의 변형,\nREEL 파손 등이 없을것.',
-  '1) 외관 변형 없을것.\n스크래치 없을것.\n2) 끝말림(Widing) 변형 없을것.\nREEL 파손 등이 없을것.',
-  '1)외관 변형 없을것.\n스크래치 없을것.\n2)끝말림(Widing)은\n감김으로 제품의 변형,\nREEL 파손 등이 없을것.',
-]
-
-/** 한빛티앤아이는 현미경 검사를 5번으로 더 한다. */
-const HANBIT_APPEARANCE_SPEC = `${APPEARANCE_SPEC}\n⑤ 현미경 검사`
-
-/**
- * 업체에 맞는 외관 검사 기준. 지금 문구가 기본 문구(예전 문구 포함)일 때만 바꾸고, 직접 고친 문구는 그대로 둔다.
- */
-function appearanceSpecFor(company: string, current: string) {
-  const isDefault = !current || current === APPEARANCE_SPEC || current === HANBIT_APPEARANCE_SPEC || APPEARANCE_SPEC_PREVIOUS.includes(current)
-  if (!isDefault) return current
-  return company.includes('한빛') ? HANBIT_APPEARANCE_SPEC : APPEARANCE_SPEC
-}
-
-type Judgment = '' | '합격' | '불합격'
-
-/**
- * 새 이력카드의 기본값: OK/NG 칸은 OK. 공정 판정은 비워 두고, 이력카드에서 측정값을 적으면 합격이 자동으로 들어간다.
- * 마스킹 · 도금 공정(Ni·Au·Sn)의 TAPE·마모·밀착검사는 여기서 넣지 않는다: 데이터(마스킹 측정값 · 도금 스펙)가 적힌 공정만 이력카드에서 OK 가 들어간다.
- */
-const NEW_CARD_OK = {
-  adhesion: 'OK', solder: 'OK', salt: 'OK',
-}
-
-/** 검사 시료 칸의 '시료 참조' 버튼들. 고른 항목은 remark에 ' · '로 이어 저장한다. */
-const SAMPLE_REFS = ['실물 보관'] as const
-
-/** 시료 사진을 긴 변 1200px JPEG로 줄여 성적서에 같이 저장한다. */
-async function shrinkPhoto(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
-  return canvas.toDataURL('image/jpeg', 0.75)
-}
-type Floor = '1' | '2' | '3'
-
-type Sheet = {
-  id: string
-  /** 고른 양식 id (lib/doc-forms.ts). 없으면 기본 양식. */
-  formId?: string
-  floor: Floor
-  done: boolean
-  /** 불량 표시 (부적합 등록함) */
-  defect?: boolean
-  createdAt: string
-  updatedAt: string
-  inspectedOn: string
-  inspector: string
-  company: string
-  model: string
-  lotWeight: string
-  lotWeightUnit: 'Kg' | 'EA'
-  lotRoll: string
-  spec: string
-  material: string
-  appearanceSpec: string
-  appearanceResult: string
-  thicknessSpec: string
-  lengthSpec: string
-  thicknessResult: string
-  widthResult: string
-  /** 실제로 잰 두께·전폭 값 */
-  thicknessValue: string
-  widthValue: string
-  dimensionResult: string
-  drawLength: string
-  drawThickness: string
-  judgment: Judgment
-  writer: string
-  approver: string
-  /** 입고등록에서 발급한 바코드. 이력카드·출하성적서까지 그대로 이어진다. */
-  barcode: string
-  /** 연동한 입고등록 id (직접 등록한 바코드는 빈 값) */
-  inventoryId: string
-  /** 입고등록에 적은 로트번호 */
-  lotNo: string
-  /** 입고일자 (입고등록 기준) */
-  receivedAt: string
-  /** 시료 참조 (예: 실물 보관 · 입고 바코드 참조) */
-  remark: string
-  /** 검사 시료 사진 (줄인 JPEG data URL). 없으면 빈칸 */
-  samplePhoto: string
-}
-
-function emptySheet(): Sheet {
-  const now = new Date().toISOString()
-  return {
-    id: crypto.randomUUID(),
-    floor: '1',
-    done: false,
-    createdAt: now,
-    updatedAt: now,
-    inspectedOn: '',
-    inspector: '',
-    company: '',
-    model: '',
-    lotWeight: '',
-    lotWeightUnit: 'Kg',
-    lotRoll: '',
-    spec: '',
-    material: '',
-    appearanceSpec: APPEARANCE_SPEC,
-    appearanceResult: 'OK',
-    thicknessSpec: '',
-    lengthSpec: '',
-    thicknessResult: 'OK',
-    widthResult: 'OK',
-    thicknessValue: '',
-    widthValue: '',
-    dimensionResult: '',
-    drawLength: '',
-    drawThickness: '',
-    judgment: '합격',
-    writer: '',
-    approver: '',
-    barcode: '',
-    inventoryId: '',
-    lotNo: '',
-    receivedAt: '',
-    remark: '',
-    samplePhoto: '',
-  }
-}
-
-function normalizeSheet(saved: Partial<Sheet> | null): Sheet {
-  const base = emptySheet()
-  if (!saved) return base
-  return {
-    ...base,
-    ...saved,
-    id: saved.id || base.id,
-    floor: saved.floor === '2' || saved.floor === '3' ? saved.floor : '1',
-    done: saved.done === true,
-    judgment: saved.judgment === '합격' || saved.judgment === '불합격' ? saved.judgment : '',
-    appearanceSpec: appearanceSpecFor(saved.company ?? '', saved.appearanceSpec ?? ''),
-    appearanceResult: saved.appearanceResult === 'NG' ? 'NG' : 'OK',
-    // 측정결과는 기본 OK. NG로 고른 것만 NG로 남긴다.
-    thicknessResult: saved.thicknessResult === 'NG' ? 'NG' : 'OK',
-    widthResult: saved.widthResult === 'NG' ? 'NG' : 'OK',
-    dimensionResult: '',
-    lotWeightUnit: saved.lotWeightUnit === 'EA' ? 'EA' : 'Kg',
-  }
-}
-
-type CatalogRow = { company: string; spec: string; material: string }
-type LinkField = 'company' | 'spec' | 'material'
-
-function parseSpec(spec: string) {
-  const match = spec.trim().match(/^(\d+(?:\.\d+)?)\s*[*x×X]\s*(\d+(?:\.\d+)?)/)
-  if (!match) return null
-  return { thickness: match[1], length: match[2] }
-}
-
-function thicknessText(value: string) {
-  return `${value}±0.01`
-}
-
-function widthText(value: string) {
-  return `${value} -0.1`
-}
-
-function catalogValues(rows: CatalogRow[], field: LinkField, picked: Record<LinkField, string>) {
-  return [...new Set(rows.filter((row) => (
-    (field === 'company' || !picked.company || row.company === picked.company)
-    && (field === 'spec' || !picked.spec || row.spec === picked.spec)
-    && (field === 'material' || !picked.material || row.material === picked.material)
-  )).map((row) => row[field]).filter(Boolean))]
-}
-
-function settleLink(rows: CatalogRow[], picked: Record<LinkField, string>, locked: LinkField) {
-  const next = { ...picked }
-  for (let pass = 0; pass < 3; pass += 1) {
-    let changed = false
-    for (const field of ['company', 'spec', 'material'] as const) {
-      if (field === locked) continue
-      const options = catalogValues(rows, field, { ...next, [field]: '' })
-      const resolved = next[field] && options.includes(next[field]) ? next[field] : options.length === 1 ? options[0] : ''
-      if (resolved !== next[field]) {
-        next[field] = resolved
-        changed = true
-      }
-    }
-    if (!changed) break
-  }
-  return next
-}
-
-function koDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return ''
-  const [year, month, day] = value.slice(0, 10).split('-')
-  return `${year}년${month}월${day}일`
-}
-
-function stampDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return ''
-  return value.slice(0, 10).replaceAll('-', '.')
-}
-
-function ResultMark({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
-  return (
-    <div className="flex items-center justify-center">
-      <div className="flex items-center justify-center gap-1 print:hidden">
-      {(['OK', 'NG'] as const).map((option) => {
-        const selected = value === option
-        return (
-          <button
-            key={option}
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange(option)}
-            className={cn(
-              'h-7 min-w-10 rounded border px-2 text-[12px] font-bold',
-              selected ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-400',
-              disabled && 'pointer-events-none',
-            )}
-          >
-            {option}
-          </button>
-        )
-      })}
-      </div>
-      <span className="hidden text-[13px] font-bold print:inline">{value}</span>
-    </div>
-  )
-}
-
-function Field({
-  value,
-  onChange,
-  className,
-  type = 'text',
-  placeholder,
-}: {
-  value: string
-  onChange: (value: string) => void
-  className?: string
-  type?: string
-  placeholder?: string
-}) {
-  return (
-    <input
-      type={type}
-      value={value}
-      placeholder={placeholder}
-      onChange={(event) => onChange(event.target.value)}
-      className={cn('w-full bg-transparent px-1 text-center text-[13px] text-slate-900 outline-none placeholder:text-slate-300', className)}
-    />
-  )
-}
+import { appearanceSpecFor, NEW_CARD_OK, MAX_NEW_ROLLS, SAMPLE_REFS, shrinkPhoto, type Floor, type Sheet, emptySheet, normalizeSheet, type CatalogRow, type LinkField, parseSpec, thicknessText, widthText, catalogValues, settleLink, koDate, stampDate } from './incoming-inspection/model'
+import { ResultMark, Field, CatalogField, PassStamp } from './incoming-inspection/parts'
 
 export function IncomingInspectionView() {
   const router = useRouter()
@@ -583,7 +325,6 @@ export function IncomingInspectionView() {
     patch({ thicknessSpec: nextThickness, lengthSpec: nextWidth })
   }, [ready, sheet?.id, sheet?.spec, sheet?.thicknessSpec, sheet?.lengthSpec])
 
-
   function removeSheet() {
     if (!pendingDelete) return
     const next = sheets.filter((item) => item.id !== pendingDelete.id)
@@ -634,12 +375,23 @@ export function IncomingInspectionView() {
         incomingDate: fill(existing?.incomingDate, sheet.inspectedOn),
         incomingJudge: fill(existing?.incomingJudge, sheet.judgment),
       }
-      const saved = await fetch('/api/lot-cards', {
+      // 처음 넘길 때는 성적서의 롤 수(R)만큼 이력카드(롤)를 한 번에 만든다. 현장 작업 목록에 롤이 바로 뜨게.
+      const rollTotal = existing ? 1 : Math.min(Math.max(parseInt(sheet.lotRoll, 10) || 1, 1), MAX_NEW_ROLLS)
+      const cards = [{ ...card, ...(rollTotal > 1 ? { sortOrder: 1 } : {}) }]
+      for (let index = 1; index < rollTotal; index += 1) {
+        cards.push({
+          ...card,
+          id: crypto.randomUUID(),
+          lotNo: nextLotNo(card.lotNo, cards.map((item) => item.lotNo)),
+          sortOrder: index + 1,
+        })
+      }
+      const results = await Promise.all(cards.map((item) => fetch('/api/lot-cards', {
         method: 'PUT',
         headers: JSON_HEADERS,
-        body: JSON.stringify(card),
-      })
-      if (!saved.ok) throw new Error('save')
+        body: JSON.stringify(item),
+      })))
+      if (results.some((result) => !result.ok)) throw new Error('save')
       router.push(withShipmentBundle(card.id, '/shipment/lot-card'))
     } catch {
       toast.error('이력카드로 넘기지 못했습니다.')
@@ -975,54 +727,6 @@ export function IncomingInspectionView() {
       >
         이 수입검사 성적서를 목록에서 삭제합니다.
       </ConfirmDeleteDialog>
-    </div>
-  )
-}
-
-function CatalogField({
-  configName,
-  options,
-  value,
-  onChange,
-  disabled,
-}: {
-  configName: string
-  options: string[]
-  value: string
-  onChange: (value: string) => void
-  disabled: boolean
-}) {
-  return (
-    <SearchableCombobox
-      configName={configName}
-      options={options}
-      listAll
-      listClassName="max-h-[min(24rem,70vh)]"
-      value={value}
-      onChange={onChange}
-      placeholder=""
-      creatable={false}
-      disabled={disabled}
-      className="sheet-combo h-8 justify-start rounded-none border-0 bg-transparent px-1 text-left text-[13px] font-normal text-slate-900 shadow-none hover:bg-transparent"
-    />
-  )
-}
-
-function PassStamp({ judgment, date }: { judgment: Judgment; date: string }) {
-  const pass = judgment === '합격'
-  const ink = pass ? 'border-blue-700 text-blue-700' : 'border-rose-600 text-rose-600'
-  // 도장처럼 살짝 기울이고, 바깥 테두리와 안쪽 테두리를 겹쳐 두 겹으로 보이게 한다.
-  return (
-    <div className={cn('relative flex h-[30mm] w-[30mm] -rotate-[8deg] items-center justify-center rounded-full border-[3px] opacity-90 mix-blend-multiply', ink)}>
-      <div className={cn('absolute inset-[1.5mm] rounded-full border-[1.2px]', ink)} />
-      <div className="flex flex-col items-center text-center leading-tight">
-        <span className="text-[9px] font-semibold tracking-[0.25em]">우리하이피</span>
-        <span className="my-0.5 h-px w-[18mm] bg-current" />
-        <span className="text-[19px] font-black tracking-[0.12em]">{judgment}</span>
-        <span className="my-0.5 h-px w-[18mm] bg-current" />
-        <span className="text-[9px] font-semibold">{date}</span>
-        <span className="text-[9px] font-semibold tracking-[0.3em]">QC</span>
-      </div>
     </div>
   )
 }

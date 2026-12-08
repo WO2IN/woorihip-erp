@@ -50,7 +50,7 @@ export function floorForNewTarget(actor: CheckActor, floor: string | null | unde
 }
 
 export async function assertEquipmentFloor(actor: CheckActor, equipmentId: number) {
-  const row = await findOne<{ id: number; floor: string | null; name: string }>(
+  const row = await findOne(
     'equipment',
     (item) => item.id === equipmentId,
   )
@@ -59,7 +59,7 @@ export async function assertEquipmentFloor(actor: CheckActor, equipmentId: numbe
 }
 
 export async function assertDailySheetFloor(actor: CheckActor, sheetId: number) {
-  const sheet = await findOne<{ id: number; equipmentId: number }>(
+  const sheet = await findOne(
     'dailyCheckSheets',
     (item) => item.id === sheetId,
   )
@@ -68,7 +68,7 @@ export async function assertDailySheetFloor(actor: CheckActor, sheetId: number) 
 }
 
 export async function assertFiveSTargetFloor(actor: CheckActor, targetId: number) {
-  const row = await findOne<{ id: number; floor: string | null; name: string }>(
+  const row = await findOne(
     'fiveSTargets',
     (item) => item.id === targetId,
   )
@@ -77,13 +77,13 @@ export async function assertFiveSTargetFloor(actor: CheckActor, targetId: number
 }
 
 export async function assertFiveSSheetFloor(actor: CheckActor, sheetId: number) {
-  const sheet = await findOne<{ id: number; targetId: number }>('fiveSSheets', (item) => item.id === sheetId)
+  const sheet = await findOne('fiveSSheets', (item) => item.id === sheetId)
   if (!sheet) throw new Error('점검표를 찾을 수 없습니다.')
   await assertFiveSTargetFloor(actor, sheet.targetId)
 }
 
 export async function assertTempTargetFloor(actor: CheckActor, targetId: number) {
-  const row = await findOne<{ id: number; floor: string | null; name: string }>(
+  const row = await findOne(
     'tempHumidityTargets',
     (item) => item.id === targetId,
   )
@@ -92,7 +92,7 @@ export async function assertTempTargetFloor(actor: CheckActor, targetId: number)
 }
 
 export async function assertTempSheetFloor(actor: CheckActor, sheetId: number) {
-  const sheet = await findOne<{ id: number; targetId: number }>(
+  const sheet = await findOne(
     'tempHumiditySheets',
     (item) => item.id === sheetId,
   )

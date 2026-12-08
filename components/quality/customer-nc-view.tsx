@@ -1,28 +1,16 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, Eye, EyeOff, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
-import type { CustomerNcStatusFilter, CustomerNonconformity, WorkflowStatus } from '@/lib/non-conformity'
-import {
-  CUSTOMER_NC_DEFECT_TYPES,
-  CUSTOMER_NC_RESPONSE_DAYS,
-  addDaysToIsoDate,
-  customerNcDefectType,
-  isCustomerNcClosed,
-  isCustomerNcOverdue,
-  ncResponseDueDate,
-  todayOccurrenceDate,
-  WORKFLOW_STATUS_LABEL,
-  daysUntil,
-} from '@/lib/non-conformity'
+import { Eye, EyeOff, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
+import type { CustomerNcStatusFilter, CustomerNonconformity } from '@/lib/non-conformity'
+import { CUSTOMER_NC_DEFECT_TYPES, CUSTOMER_NC_RESPONSE_DAYS, customerNcDefectType, isCustomerNcClosed, isCustomerNcOverdue, ncResponseDueDate, todayOccurrenceDate, WORKFLOW_STATUS_LABEL, daysUntil } from '@/lib/non-conformity'
 import { useAuth } from '@/components/auth/auth-context'
 import { useSecretToggle } from '@/hooks/use-secret-toggle'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   DialogContent,
@@ -33,185 +21,49 @@ import {
 } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { CountermeasurePdfButton } from '@/components/quality/countermeasure-pdf-button'
-import { NC_DOC_SLOTS, NC_VARIANTS, type NcVariant } from '@/lib/non-conformity'
+import { NC_DOC_SLOTS, NC_VARIANTS, type NcDocSlot, type NcVariant } from '@/lib/non-conformity'
 import { LedgerPager } from '@/components/quality/ledger-pager'
 import { WorkflowStatusPicker } from '@/components/quality/workflow-status-dot'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { cn } from '@/lib/utils'
+import { FILTER_ALL, PAGE_SIZE, dateInputClass, selectTriggerClass, STATUS_FILTERS, STAGES, type CustomerNcSortKey, SORT_COLUMNS, STAGE_BADGE, yearStartIso, stageIndex, stageStatuses, formatQty, compareCustomerNc, type CustomerNcForm, emptyCustomerNcForm, customerRowToForm, formPayload, sortByOccurrence } from './customer-nc/model'
+import { CustomerNcFields } from './customer-nc/fields'
+import { SummaryCard, StageTrack, DetailNote, DetailField, CustomerNcInsetField } from './customer-nc/parts'
 
-const FILTER_ALL = '__all__'
-const PAGE_SIZE = 15
-const dateInputClass = 'h-7 min-w-0 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0 [&::-webkit-calendar-picker-indicator]:ml-0'
-const selectTriggerClass = 'h-7 min-h-0 w-full border-0 bg-transparent px-0 py-0 text-[13px] shadow-none focus-visible:ring-0'
+/** 회신기한 옆 작은 D-day 표시. 지나면 진한 빨강, 7일 이내면 빨강, 그 밖은 회색. 종결 건은 표시하지 않는다. */
+const URGENT_DAYS = 7
 
-const STATUS_FILTERS: { key: CustomerNcStatusFilter; label: string }[] = [
-  { key: 'all', label: '전체' },
-  { key: 'in_progress', label: '진행중' },
-  { key: 'closed', label: '종결' },
-  { key: 'overdue', label: '기한 초과' },
-]
-
-const STAGES = ['접수', '원인분석', '대책수립', '고객 회신', '유효성 확인', '종결'] as const
-
-type CustomerNcSortKey = 'code' | 'date' | 'company' | 'part' | 'type' | 'qty' | 'description' | 'due' | 'stage' | 'dday'
-
-const SORT_COLUMNS: { key: CustomerNcSortKey; label: string }[] = [
-  { key: 'code', label: 'No' },
-  { key: 'date', label: '접수일' },
-  { key: 'company', label: '고객사' },
-  { key: 'part', label: '품번' },
-  { key: 'type', label: '불량유형' },
-  { key: 'qty', label: '불량 수량' },
-  { key: 'description', label: '부적합 내용' },
-  { key: 'due', label: '회신기한' },
-  { key: 'stage', label: '진행상태' },
-  { key: 'dday', label: 'D-day' },
-]
-
-const STAGE_BADGE = [
-  'bg-slate-100 text-slate-600',
-  'bg-sky-50 text-sky-700',
-  'bg-amber-50 text-amber-800',
-  'bg-violet-50 text-violet-700',
-  'bg-blue-50 text-blue-700',
-  'bg-emerald-50 text-emerald-700',
-]
-
-
-function yearStartIso() {
-  return `${new Date().getFullYear()}-01-01`
+function DdayBadge({ days }: { days: number }) {
+  const label = days < 0 ? `D+${Math.abs(days)}` : days === 0 ? 'D-day' : `D-${days}`
+  const tone = days < 0 ? 'bg-rose-600 text-white' : days <= URGENT_DAYS ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-white/50'
+  return (
+    <span className={cn('inline-flex items-center rounded px-1 py-0.5 text-[10px] leading-none font-bold tabular-nums', tone)} title={days < 0 ? `회신기한 ${Math.abs(days)}일 초과` : `회신기한까지 ${days}일`}>
+      {label}
+    </span>
+  )
 }
 
-function stageIndex(row: CustomerNonconformity) {
-  if (isCustomerNcClosed(row)) return 5
-  if (row.effectivenessVerification !== 'not_started') return 4
-  if (row.processingResult !== 'not_started') return 3
-  if (row.countermeasurePlan === 'done') return 2
-  if (row.countermeasurePlan === 'in_progress') return 1
-  return 0
-}
+/** 목록의 증빙 칸: 서류마다 한 글자 칸. 올린 것은 초록, 안 올린 것은 흐리게. 불량현상은 입고 부적합에만 있다. */
+const EVIDENCE_SHORT: Record<NcDocSlot, string> = { countermeasure: '대', phenomenon: '현', car: 'C', reply: '회', validity: '유' }
 
-function stageStatuses(index: number): Pick<CustomerNonconformity, 'countermeasurePlan' | 'processingResult' | 'effectivenessVerification'> {
-  const steps: Array<[WorkflowStatus, WorkflowStatus, WorkflowStatus]> = [
-    ['not_started', 'not_started', 'not_started'],
-    ['in_progress', 'not_started', 'not_started'],
-    ['done', 'not_started', 'not_started'],
-    ['done', 'in_progress', 'not_started'],
-    ['done', 'done', 'in_progress'],
-    ['done', 'done', 'done'],
-  ]
-  const [countermeasurePlan, processingResult, effectivenessVerification] = steps[index] ?? steps[0]
-  return { countermeasurePlan, processingResult, effectivenessVerification }
-}
-
-function formatQty(value: number | null | undefined) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
-  return value.toLocaleString('ko-KR')
-}
-
-function compareText(a: string, b: string) {
-  return a.localeCompare(b, 'ko', { numeric: true, sensitivity: 'base' })
-}
-
-function compareCustomerNc(
-  a: CustomerNonconformity,
-  b: CustomerNonconformity,
-  key: CustomerNcSortKey,
-  order: 'asc' | 'desc',
-  today: string,
-  codeById: Map<string, string>,
-) {
-  const sign = order === 'asc' ? 1 : -1
-  let result = 0
-  switch (key) {
-    case 'code':
-      result = compareText(codeById.get(a.id) ?? '', codeById.get(b.id) ?? '')
-      break
-    case 'date':
-      result = a.occurrenceDate.localeCompare(b.occurrenceDate) || a.createdAt.localeCompare(b.createdAt)
-      break
-    case 'company':
-      result = compareText(a.occurrenceCompany, b.occurrenceCompany)
-      break
-    case 'part':
-      result = compareText(a.partNo ?? '', b.partNo ?? '')
-      break
-    case 'type':
-      result = compareText(customerNcDefectType(a), customerNcDefectType(b))
-      break
-    case 'qty': {
-      const left = typeof a.defectQty === 'number' ? a.defectQty : null
-      const right = typeof b.defectQty === 'number' ? b.defectQty : null
-      if (left == null || right == null) return left == null && right == null ? 0 : left == null ? 1 : -1
-      result = left - right
-      break
-    }
-    case 'description':
-      result = compareText(a.description, b.description)
-      break
-    case 'due':
-      result = ncResponseDueDate(a).localeCompare(ncResponseDueDate(b))
-      break
-    case 'stage':
-      result = stageIndex(a) - stageIndex(b)
-      break
-    case 'dday': {
-      const left = isCustomerNcClosed(a) ? null : daysUntil(today, ncResponseDueDate(a))
-      const right = isCustomerNcClosed(b) ? null : daysUntil(today, ncResponseDueDate(b))
-      if (left == null || right == null) return left == null && right == null ? 0 : left == null ? 1 : -1
-      result = left - right
-      break
-    }
-  }
-  if (result !== 0) return result * sign
-  return b.occurrenceDate.localeCompare(a.occurrenceDate) || b.createdAt.localeCompare(a.createdAt)
-}
-
-export type CustomerNcForm = ReturnType<typeof emptyCustomerNcForm>
-
-export const emptyCustomerNcForm = () => ({
-  occurrenceDate: todayOccurrenceDate(),
-  responseDueDate: addDaysToIsoDate(todayOccurrenceDate(), CUSTOMER_NC_RESPONSE_DAYS),
-  occurrenceCompany: '',
-  partNo: '',
-  defectQty: '',
-  defectType: '',
-  description: '',
-  remarks: '',
-  countermeasurePlan: 'not_started' as WorkflowStatus,
-  processingResult: 'not_started' as WorkflowStatus,
-  effectivenessVerification: 'not_started' as WorkflowStatus,
-})
-
-function customerRowToForm(row: CustomerNonconformity): CustomerNcForm {
-  return {
-    occurrenceDate: row.occurrenceDate,
-    responseDueDate: ncResponseDueDate(row),
-    occurrenceCompany: row.occurrenceCompany,
-    partNo: row.partNo ?? '',
-    defectQty: typeof row.defectQty === 'number' ? String(row.defectQty) : '',
-    defectType: row.defectType ?? customerNcDefectType(row),
-    description: row.description,
-    remarks: row.remarks ?? '',
-    countermeasurePlan: row.countermeasurePlan,
-    processingResult: row.processingResult,
-    effectivenessVerification: row.effectivenessVerification,
-  }
-}
-
-export function formPayload(form: CustomerNcForm) {
-  return {
-    ...form,
-    defectQty: form.defectQty.trim() === '' ? null : Number(form.defectQty.replace(/,/g, '')),
-  }
-}
-
-
-function sortByOccurrence(rows: CustomerNonconformity[]) {
-  return [...rows].sort(
-    (a, b) =>
-      b.occurrenceDate.localeCompare(a.occurrenceDate) || b.createdAt.localeCompare(a.createdAt),
+function EvidenceChips({ row, variant }: { row: CustomerNonconformity; variant: NcVariant }) {
+  const slots = (Object.keys(NC_DOC_SLOTS) as NcDocSlot[]).filter((slot) => slot !== 'phenomenon' || variant === 'incoming')
+  const has = (slot: NcDocSlot) => Boolean(row[NC_DOC_SLOTS[slot].field])
+  const title = slots.map((slot) => `${NC_DOC_SLOTS[slot].label} ${has(slot) ? '있음' : '없음'}`).join(' · ')
+  return (
+    <div className="inline-flex gap-0.5" title={title} aria-label={title}>
+      {slots.map((slot) => (
+        <span
+          key={slot}
+          className={cn(
+            'inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold',
+            has(slot) ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-300 dark:bg-white/5 dark:text-white/20',
+          )}
+        >
+          {EVIDENCE_SHORT[slot]}
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -684,7 +536,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
           />
         </div>
 
-        <div className="grid items-stretch gap-3 lg:grid-cols-[minmax(0,1.75fr)_minmax(18rem,0.78fr)]">
+        <div className="grid items-stretch gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,0.77fr)]">
           <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
             <header className="flex items-baseline justify-between gap-3 border-b px-4 py-3">
               <div>
@@ -721,6 +573,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
                         </th>
                       )
                     })}
+                    <th className="px-1.5 py-1.5 text-center font-medium whitespace-nowrap">증빙</th>
                     {secret && editable ? <th className="px-1.5 py-1.5 text-center font-medium whitespace-nowrap">숨김</th> : null}
                   </tr>
                 </thead>
@@ -749,20 +602,26 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
                         aria-selected={active}
                       >
                         <td className="px-2.5 py-2.5 font-semibold whitespace-nowrap text-slate-800 dark:text-foreground">{codeById.get(row.id)}</td>
-                        <td className="px-2.5 py-2.5 whitespace-nowrap tabular-nums">{formatDotDate(row.occurrenceDate)}</td>
-                        <td className="max-w-[8rem] truncate px-2.5 py-2.5">{row.occurrenceCompany || '—'}</td>
-                        <td className="max-w-[8rem] truncate px-2.5 py-2.5 text-muted-foreground">{row.partNo || '—'}</td>
-                        <td className="px-2.5 py-2.5 whitespace-nowrap">{customerNcDefectType(row)}</td>
-                        <td className="px-2.5 py-2.5 text-center tabular-nums">{formatQty(row.defectQty)}</td>
-                        <td className="max-w-[16rem] truncate px-2.5 py-2.5">{row.description || '—'}</td>
-                        <td className={cn('px-2.5 py-2.5 whitespace-nowrap tabular-nums', days != null && days < 0 && 'font-semibold text-rose-600')}>{formatDotDate(due)}</td>
                         <td className="px-2.5 py-2.5 text-center">
                           <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', STAGE_BADGE[stage])}>
                             {STAGES[stage]}
                           </span>
                         </td>
-                        <td className={cn('px-2.5 py-2.5 whitespace-nowrap tabular-nums', days != null && days < 0 ? 'font-semibold text-rose-600' : 'text-slate-500')}>
-                          {days == null ? '—' : days < 0 ? `초과 ${Math.abs(days)}일` : `${days}일`}
+                        <td className="px-2.5 py-2.5 whitespace-nowrap tabular-nums">{formatDotDate(row.occurrenceDate)}</td>
+                        <td className="max-w-[8rem] truncate px-2.5 py-2.5">{row.occurrenceCompany || '—'}</td>
+                        <td className="max-w-[8rem] truncate px-2.5 py-2.5 text-muted-foreground">{row.partNo || '—'}</td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">{customerNcDefectType(row)}</td>
+                        <td className="px-2.5 py-2.5 text-center tabular-nums">{formatQty(row.defectQty)}</td>
+                        <td className="max-w-[13rem] truncate px-2.5 py-2.5">{row.description || '—'}</td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap tabular-nums">
+                          {/* D-day 자리는 늘 같은 너비로 비워 둬서 표시가 없는 행과 날짜 위치가 같게 한다. */}
+                          <span className="inline-flex items-center gap-1">
+                            {formatDotDate(due)}
+                            <span className="flex w-9">{days != null ? <DdayBadge days={days} /> : null}</span>
+                          </span>
+                        </td>
+                        <td className="px-1.5 py-2.5">
+                          <EvidenceChips row={row} variant={variant} />
                         </td>
                         {secret && editable ? (
                           <td className="px-1.5 py-2.5 text-center">
@@ -826,7 +685,7 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
                       <span className="text-xs font-medium text-muted-foreground">회신기한</span>
                       <Input
                         type="date"
-                        className="h-8 text-[13px]"
+                        className="h-8 min-w-0 px-1.5 text-xs tabular-nums tracking-tight [&::-webkit-calendar-picker-indicator]:ml-0.5 [&::-webkit-calendar-picker-indicator]:h-3.5 [&::-webkit-calendar-picker-indicator]:w-3.5"
                         value={selectedDue}
                         onChange={(event) => { void patchField(selected.id, { responseDueDate: event.target.value }) }}
                       />
@@ -862,8 +721,9 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
                   <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-white/5"><span className="text-muted-foreground">등록</span><span className="font-bold text-slate-900 dark:text-white">{selected.createdBy || '—'}</span><span className="ml-1 border-l border-slate-300 pl-2 font-medium tabular-nums text-muted-foreground dark:border-white/15">{formatDotDate(selected.createdAt.slice(0, 10))}</span></span>
                   {selected.updatedAt && selected.updatedAt !== selected.createdAt ? <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-white/5"><span className="text-muted-foreground">수정</span><span className="font-bold text-slate-900 dark:text-white"><span className="tabular-nums">{formatDotDate(selected.updatedAt.slice(0, 10))}</span></span></span> : null}
                 </div>
-                <div className="flex gap-1.5">
-                  {(['countermeasure', 'car', 'reply', 'validity'] as const).map((slot) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {/* 불량현상 칸은 입고 부적합에만 둔다. 칸이 5개라 좁으면 다음 줄로 넘긴다. */}
+                  {(['countermeasure', 'phenomenon', 'car', 'reply', 'validity'] as const).filter((slot) => slot !== 'phenomenon' || variant === 'incoming').map((slot) => (
                     <CountermeasurePdfButton
                       key={slot}
                       kind={variant}
@@ -941,258 +801,5 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
         </AlertDialogContent>
       </AlertDialog>
     </>
-  )
-}
-
-function SummaryCard({
-  label,
-  value,
-  unit,
-  hint,
-  tone,
-}: {
-  label: string
-  value: string
-  unit?: string
-  hint: string
-  tone?: 'amber' | 'rose' | 'emerald'
-}) {
-  const valueClass = tone === 'rose' ? 'text-rose-600' : tone === 'amber' ? 'text-amber-600' : tone === 'emerald' ? 'text-emerald-700' : 'text-slate-900 dark:text-foreground'
-  return (
-    <div className="rounded-xl border bg-card px-3.5 py-3">
-      <p className="text-[11px] font-medium text-slate-500">{label}</p>
-      <p className={cn('mt-1 text-[1.65rem] font-bold leading-none tracking-tight tabular-nums', valueClass)}>
-        {value}
-        {unit ? <span className="ml-1 text-sm font-semibold text-slate-400">{unit}</span> : null}
-      </p>
-      <p className="mt-1.5 truncate text-[11px] text-muted-foreground" title={hint}>{hint}</p>
-    </div>
-  )
-}
-
-function StageTrack({ current, onSelect }: { current: number; onSelect?: (index: number) => void }) {
-  return (
-    <div className="flex px-1" role="group" aria-label="진행 단계">
-      {STAGES.map((label, index) => {
-        const done = index < current
-        const active = index === current
-        const reached = index <= current
-        return (
-          <button
-            key={label}
-            type="button"
-            disabled={!onSelect}
-            aria-pressed={active}
-            onClick={() => onSelect?.(index)}
-            className={cn('flex min-w-0 flex-1 flex-col items-center border-0 bg-transparent p-0', onSelect ? 'cursor-pointer' : 'disabled:opacity-100')}
-          >
-            <span className="flex h-7 w-full items-center">
-              <span className={cn('h-0.5 flex-1 rounded-full', index === 0 ? 'bg-transparent' : reached ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-muted')} />
-              <span
-                className={cn(
-                  'relative z-10 flex shrink-0 items-center justify-center rounded-full border-2',
-                  active ? 'size-6 border-emerald-500 bg-emerald-500' : 'size-4',
-                  done && 'border-emerald-500 bg-emerald-500',
-                  !done && !active && 'border-slate-300 bg-white dark:border-muted-foreground/40 dark:bg-background',
-                )}
-                aria-hidden
-              >
-                {active ? <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" /> : null}
-                {done ? <Check className="relative size-2.5 text-white" strokeWidth={3} /> : null}
-              </span>
-              <span className={cn('h-0.5 flex-1 rounded-full', index === STAGES.length - 1 ? 'bg-transparent' : done ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-muted')} />
-            </span>
-            <span className={cn(
-              'mt-1.5 w-full text-center text-xs leading-tight font-semibold',
-              active ? 'text-emerald-700 dark:text-emerald-300' : done ? 'text-slate-700 dark:text-foreground' : 'text-slate-400',
-              onSelect && !active && 'hover:text-emerald-700',
-            )}>
-              {label}
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-function DetailNote({ label, tone, children }: { label: string; tone: 'rose' | 'emerald'; children: ReactNode }) {
-  return (
-    <section className="flex min-h-24 flex-1 flex-col overflow-hidden rounded-lg border bg-slate-50/70 dark:bg-muted/30">
-      <p className="flex items-center gap-1.5 border-b bg-white/70 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:bg-transparent dark:text-slate-300">
-        <span className={cn('size-1.5 rounded-full', tone === 'rose' ? 'bg-rose-500' : 'bg-emerald-500')} aria-hidden />
-        {label}
-      </p>
-      <div className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap px-3 py-2 text-sm leading-relaxed text-slate-800 dark:text-foreground">
-        {children}
-      </div>
-    </section>
-  )
-}
-
-function DetailField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate font-medium">{value}</dd>
-    </div>
-  )
-}
-
-function CustomerNcInsetField({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={cn('flex h-[3.25rem] min-w-0 flex-col justify-center rounded-lg border border-slate-200 bg-white px-3 dark:border-border dark:bg-background', className)}>
-      <p className="mb-0.5 text-[10px] font-medium leading-none text-slate-400">{label}</p>
-      <div className="flex h-7 items-center">{children}</div>
-    </div>
-  )
-}
-
-function productsForCompany(productsByCompany: Record<string, string[]>, company: string) {
-  const name = company.trim().replace(/\s+/g, ' ')
-  if (!name) return []
-  const key = Object.keys(productsByCompany).find((item) => item.trim().replace(/\s+/g, ' ') === name)
-  const list = key ? productsByCompany[key] : []
-  return [...new Set(list.map((item) => item.trim()).filter(Boolean))]
-}
-
-export function CustomerNcFields({
-  form,
-  setForm,
-  companies,
-  productsByCompany,
-  onCompaniesChange,
-  wide = false,
-  showCountermeasure = true,
-}: {
-  form: CustomerNcForm
-  setForm: React.Dispatch<React.SetStateAction<CustomerNcForm>>
-  companies: string[]
-  productsByCompany: Record<string, string[]>
-  onCompaniesChange: (next: string[]) => void
-  wide?: boolean
-  showCountermeasure?: boolean
-}) {
-  const companyProducts = productsForCompany(productsByCompany, form.occurrenceCompany)
-  const [partManual, setPartManual] = useState(false)
-  useEffect(() => {
-    if (!form.occurrenceCompany && !form.partNo) setPartManual(false)
-  }, [form.occurrenceCompany, form.partNo])
-  const fieldLabel = 'text-xs font-medium text-slate-500'
-  const noteClass = 'h-28 min-h-28 resize-none overflow-auto leading-relaxed'
-  return (
-    <div className="space-y-4">
-      <div className={cn('grid gap-3', wide ? 'sm:grid-cols-4' : 'grid-cols-1')}>
-        <label className="block space-y-1.5">
-          <span className={fieldLabel}>접수일</span>
-          <Input type="date" value={form.occurrenceDate} onChange={(e) => setForm((f) => ({ ...f, occurrenceDate: e.target.value }))} />
-        </label>
-        <label className="block space-y-1.5">
-          <span className={fieldLabel}>회신기한</span>
-          <Input type="date" value={form.responseDueDate} onChange={(e) => setForm((f) => ({ ...f, responseDueDate: e.target.value }))} />
-        </label>
-        <label className="block space-y-1.5">
-          <span className={fieldLabel}>불량수량</span>
-          <Input inputMode="decimal" placeholder="EA" value={form.defectQty} onChange={(e) => setForm((f) => ({ ...f, defectQty: e.target.value }))} />
-        </label>
-        <label className="block space-y-1.5">
-          <span className={fieldLabel}>불량유형</span>
-          <Select
-            value={form.defectType || FILTER_ALL}
-            onValueChange={(defectType) => setForm((f) => ({ ...f, defectType: !defectType || defectType === FILTER_ALL ? '' : defectType }))}
-          >
-            <SelectTrigger className="w-full">
-              {form.defectType || '선택'}
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value={FILTER_ALL}>선택</SelectItem>
-                {CUSTOMER_NC_DEFECT_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>{type}</SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </label>
-      </div>
-      <div className={cn('grid gap-3', wide && 'sm:grid-cols-2')}>
-        <div className="space-y-1.5">
-          <p className={fieldLabel}>고객사</p>
-          <SearchableCombobox
-            appearance="form"
-            configName="companies"
-            options={companies}
-            recentOptions={companies.slice(0, 5)}
-            listAll
-            value={form.occurrenceCompany}
-            onChange={(occurrenceCompany) => setForm((f) => {
-              const parts = productsForCompany(productsByCompany, occurrenceCompany)
-              const keepPart = partManual || parts.includes(f.partNo)
-              return { ...f, occurrenceCompany, partNo: keepPart ? f.partNo : '' }
-            })}
-            onOptionsChange={onCompaniesChange}
-            placeholder="고객사 검색"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <p className={fieldLabel}>품번</p>
-            <button
-              type="button"
-              onClick={() => setPartManual((current) => !current)}
-              className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
-            >
-              {partManual ? '목록에서 선택' : '직접 입력'}
-            </button>
-          </div>
-          {partManual ? (
-            <Input
-              value={form.partNo}
-              onChange={(e) => setForm((f) => ({ ...f, partNo: e.target.value }))}
-              placeholder="품번을 입력해 주세요"
-              className="h-10"
-            />
-          ) : (
-            <SearchableCombobox
-              key={form.occurrenceCompany.trim() || 'part'}
-              appearance="form"
-              configName="products"
-              options={companyProducts}
-              listAll
-              clearable
-              disabled={!form.occurrenceCompany.trim()}
-              value={form.partNo}
-              onChange={(partNo) => setForm((f) => ({ ...f, partNo }))}
-              placeholder={form.occurrenceCompany.trim() ? (companyProducts.length ? `${form.occurrenceCompany.trim()} 품번` : '성적서·입고에 품번이 없습니다') : '고객사를 먼저 선택해 주세요'}
-              listCaption={form.occurrenceCompany.trim() ? `${form.occurrenceCompany.trim()} 품번 ${companyProducts.length}개` : undefined}
-            />
-          )}
-        </div>
-      </div>
-      <div className={cn('grid gap-3', wide && showCountermeasure && 'sm:grid-cols-2')}>
-        <label className="block space-y-1.5">
-          <span className={fieldLabel}>부적합 내용</span>
-          <Textarea
-            placeholder="부적합 내용을 입력해 주세요"
-            value={form.description}
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            style={{ fieldSizing: 'fixed' }}
-            className={noteClass}
-          />
-        </label>
-        {showCountermeasure ? (
-          <label className="block space-y-1.5">
-            <span className={fieldLabel}>대책 내용</span>
-            <Textarea
-              placeholder="대책 내용을 입력해 주세요"
-              value={form.remarks}
-              onChange={(e) => setForm((f) => ({ ...f, remarks: e.target.value }))}
-              style={{ fieldSizing: 'fixed' }}
-              className={noteClass}
-            />
-          </label>
-        ) : null}
-      </div>
-    </div>
   )
 }

@@ -45,7 +45,7 @@ export default async function TempHumidityPage({
   const entries = await getTempHumidityEntries(sheet.id)
   const issues = await getTempHumidityIssues(sheet.id)
   const placeName = target.floor && !String(target.name).includes(`${target.floor}층`) ? `${target.floor}층 ${target.name}` : target.name
-  const holidays: number[] = (sheet as any).holidays ?? []
+  const holidays: number[] = sheet.holidays ?? []
 
   const tempLower = target.tempLower ?? 10
   const tempUpper = target.tempUpper ?? 30
@@ -191,7 +191,7 @@ export default async function TempHumidityPage({
             entries={entries}
             manager={target.manager || ''}
             holidays={holidays}
-            workdays={(sheet as any).workdays ?? []}
+            workdays={sheet.workdays ?? []}
             onToggleHoliday={canManage ? toggleHoliday : undefined}
             canManage={canManage}
           />

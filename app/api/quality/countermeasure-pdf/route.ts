@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canManageQualityRecords, getUserFromHeaders } from '@/lib/auth'
+import { canManageQualityRecords } from '@/lib/auth'
 import { NC_DOC_SLOTS, type CountermeasureFile, type CustomerNonconformity, type NcDocSlot, type ProcessNonconformity } from '@/lib/non-conformity'
 import {
   readCustomerNonconformities,
@@ -8,6 +8,7 @@ import {
   updateProcessNonconformity,
 } from '@/lib/storage'
 import { getStoredFile, putStoredFile, removeStoredFileObject, softDeleteStoredFile } from '@/lib/stored-files'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 const MAX_BYTES = 20 * 1024 * 1024
 
@@ -58,9 +59,11 @@ async function discard(file: CountermeasureFile | null | undefined) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user || !canManageQualityRecords(user.role)) {
-    return NextResponse.json({ error: '관리자만 등록할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  if (!canManageQualityRecords(user.role)) {
+    return apiError('관리자만 등록할 수 있습니다.', 403)
   }
   const form = await req.formData().catch(() => null)
   const kind = form?.get('kind')
@@ -68,19 +71,19 @@ export async function POST(req: NextRequest) {
   const file = form?.get('file')
   // slot 이 없으면 예전처럼 대책서
   const slot = form?.get('slot') ?? 'countermeasure'
-  if (!isSlot(slot)) return NextResponse.json({ error: '서류 종류가 올바르지 않습니다.' }, { status: 400 })
-  if (!isKind(kind) || !id) return NextResponse.json({ error: '대상 항목이 없습니다.' }, { status: 400 })
-  if (!(file instanceof File)) return NextResponse.json({ error: '파일이 없습니다.' }, { status: 400 })
+  if (!isSlot(slot)) return apiError('서류 종류가 올바르지 않습니다.', 400)
+  if (!isKind(kind) || !id) return apiError('대상 항목이 없습니다.', 400)
+  if (!(file instanceof File)) return apiError('파일이 없습니다.', 400)
   const name = file.name.trim() || `${NC_DOC_SLOTS[slot].label}.pdf`
   const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? ''
   if (!ALLOWED[ext]) {
-    return NextResponse.json({ error: 'PDF, 엑셀(xls·xlsx), 파워포인트(ppt·pptx) 파일만 올릴 수 있습니다.' }, { status: 400 })
+    return apiError('PDF, 엑셀(xls·xlsx), 파워포인트(ppt·pptx) 파일만 올릴 수 있습니다.', 400)
   }
   if (file.size <= 0 || file.size > MAX_BYTES) {
-    return NextResponse.json({ error: '파일은 20MB까지 올릴 수 있습니다.' }, { status: 400 })
+    return apiError('파일은 20MB까지 올릴 수 있습니다.', 400)
   }
   const current = await findRow(kind, id)
-  if (!current) return NextResponse.json({ error: '항목을 찾을 수 없습니다.' }, { status: 404 })
+  if (!current) return apiError('항목을 찾을 수 없습니다.', 404)
 
   const stored = await putStoredFile({
     domain: 'quality',
@@ -98,7 +101,7 @@ export async function POST(req: NextRequest) {
   const updated = await saveFile(kind, id, slot, saved)
   if (!updated) {
     await discard(saved)
-    return NextResponse.json({ error: '항목을 찾을 수 없습니다.' }, { status: 404 })
+    return apiError('항목을 찾을 수 없습니다.', 404)
   }
   const previous = fileOf(current, slot)
   if (previous?.id && previous.id !== stored.id) await discard(previous)
@@ -106,20 +109,22 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user || !canManageQualityRecords(user.role)) {
-    return NextResponse.json({ error: '관리자만 삭제할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  if (!canManageQualityRecords(user.role)) {
+    return apiError('관리자만 삭제할 수 있습니다.', 403)
   }
   const body = await req.json().catch(() => ({}))
   const kind = body.kind
   const id = typeof body.id === 'string' ? body.id : ''
   const slot = body.slot ?? 'countermeasure'
-  if (!isSlot(slot)) return NextResponse.json({ error: '서류 종류가 올바르지 않습니다.' }, { status: 400 })
-  if (!isKind(kind) || !id) return NextResponse.json({ error: '대상 항목이 없습니다.' }, { status: 400 })
+  if (!isSlot(slot)) return apiError('서류 종류가 올바르지 않습니다.', 400)
+  if (!isKind(kind) || !id) return apiError('대상 항목이 없습니다.', 400)
   const current = await findRow(kind, id) as (CustomerNonconformity | ProcessNonconformity) | null
-  if (!current) return NextResponse.json({ error: '항목을 찾을 수 없습니다.' }, { status: 404 })
+  if (!current) return apiError('항목을 찾을 수 없습니다.', 404)
   const updated = await saveFile(kind, id, slot, null)
-  if (!updated) return NextResponse.json({ error: '항목을 찾을 수 없습니다.' }, { status: 404 })
+  if (!updated) return apiError('항목을 찾을 수 없습니다.', 404)
   await discard(fileOf(current, slot))
   return NextResponse.json({ data: null })
 }

@@ -8,16 +8,14 @@ import {
   touchUserLastSeen,
 } from '@/lib/auth'
 import { clearAttempts, clientIp, LOGIN_BY_IP, LOGIN_BY_USER, lockedSeconds, lockMessage, recordAttempt } from '@/lib/login-throttle'
+import { apiError } from '@/lib/api-helpers'
 
 export async function POST(req: NextRequest) {
-  const body = await req.json()
+  const body = await req.json().catch(() => ({}))
   const { username, password } = body
 
   if (!username || !password) {
-    return NextResponse.json(
-      { error: '아이디와 비밀번호를 입력해주세요.' },
-      { status: 400 }
-    )
+    return apiError('아이디와 비밀번호를 입력해주세요.', 400)
   }
 
   // 같은 아이디나 같은 접속 주소로 계속 틀리면 잠시 막는다
@@ -33,17 +31,11 @@ export async function POST(req: NextRequest) {
   if (!user) {
     recordAttempt(userKey, LOGIN_BY_USER)
     recordAttempt(ipKey, LOGIN_BY_IP)
-    return NextResponse.json(
-      { error: '아이디 또는 비밀번호가 올바르지 않습니다.' },
-      { status: 401 }
-    )
+    return apiError('아이디 또는 비밀번호가 올바르지 않습니다.', 401)
   }
 
   if (user.status === 'pending') {
-    return NextResponse.json(
-      { error: '관리자 승인 대기 중입니다. 승인 후 로그인할 수 있습니다.' },
-      { status: 403 }
-    )
+    return apiError('관리자 승인 대기 중입니다. 승인 후 로그인할 수 있습니다.', 403)
   }
 
   clearAttempts(userKey)

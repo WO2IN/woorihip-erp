@@ -31,8 +31,8 @@ async function deleteUpload(url: string) {
 
 export async function getEquipmentList() {
   return (await selectAll("equipment")).sort((a, b) => {
-    const floorA = Number.parseInt(a.floor, 10) || 999
-    const floorB = Number.parseInt(b.floor, 10) || 999
+    const floorA = Number.parseInt(a.floor ?? "", 10) || 999
+    const floorB = Number.parseInt(b.floor ?? "", 10) || 999
     return floorA - floorB || a.name.localeCompare(b.name)
   })
 }

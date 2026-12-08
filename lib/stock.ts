@@ -479,8 +479,8 @@ export function buildLedger(movements: StockMovement[], startDate = '', endDate 
   const inboundSections: DraftSection[] = []
   const queue: DraftSection[] = []
   const sectionsByInbound = new Map<string, DraftSection>()
-  let unknown = blankSection('unknown', 'unknown')
-  let uncovered = blankSection('uncovered', 'uncovered')
+  const unknown = blankSection('unknown', 'unknown')
+  const uncovered = blankSection('uncovered', 'uncovered')
   let band = 0
 
   const append = (section: DraftSection, movement: StockMovement, closedLots: ClosedInboundLot[] = [], consumedFrom?: ClosedInboundLot) => {

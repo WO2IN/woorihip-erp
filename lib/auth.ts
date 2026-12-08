@@ -198,6 +198,7 @@ const PATCH_COLUMNS: Record<keyof UserPatch, string> = {
 
 export async function updateUser(id: string, patch: UserPatch): Promise<User | null> {
   await usersReady()
+  sessionUserCache.delete(id)
   const entries = (Object.keys(PATCH_COLUMNS) as (keyof UserPatch)[]).filter((key) => patch[key] !== undefined)
   if (entries.length === 0) return findUserById(id)
   const sets = entries.map((key, index) => `${PATCH_COLUMNS[key]} = $${index + 2}`)
@@ -220,6 +221,7 @@ export async function updateUser(id: string, patch: UserPatch): Promise<User | n
 
 export async function deleteUser(id: string) {
   await usersReady()
+  sessionUserCache.delete(id)
   await query('DELETE FROM users WHERE id = $1', [id])
 }
 
@@ -328,13 +330,27 @@ export function createSessionToken(user: User) {
   return `${payload}.${signSession(payload, user.passwordHash)}`
 }
 
+// 요청마다 proxy 와 API 핸들러가 각각 사용자를 DB 에서 읽던 것을 줄이는 짧은 캐시.
+// 이 프로세스에서 사용자를 고치거나 지우면 바로 비우고, 다른 프로세스에서 바뀐 경우에만 최대 TTL 만큼 늦게 반영된다.
+const SESSION_USER_TTL_MS = 10_000
+const globalForSessionUsers = globalThis as unknown as { sessionUserCache?: Map<string, { user: User | null; at: number }> }
+const sessionUserCache = (globalForSessionUsers.sessionUserCache ??= new Map())
+
+async function findSessionUser(id: string): Promise<User | null> {
+  const hit = sessionUserCache.get(id)
+  if (hit && Date.now() - hit.at < SESSION_USER_TTL_MS) return hit.user
+  const user = await findUserById(id)
+  sessionUserCache.set(id, { user, at: Date.now() })
+  return user
+}
+
 export async function verifySessionToken(token: string | null | undefined): Promise<User | null> {
   if (!token) return null
   const [id, expires, signature, ...rest] = token.split('.')
   if (!id || !expires || !signature || rest.length) return null
   if (!(Number(expires) > Date.now())) return null
 
-  const user = await findUserById(id)
+  const user = await findSessionUser(id)
   if (!user || user.status === 'pending') return null
 
   const expected = signSession(`${id}.${expires}`, user.passwordHash)

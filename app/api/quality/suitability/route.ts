@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canManageQualityRecords, getUserFromHeaders } from '@/lib/auth'
+import { canManageQualityRecords } from '@/lib/auth'
 import type { SuitabilitySheetPersisted } from '@/lib/suitability-ledger-bridge'
 import { appendAuditLog } from '@/lib/storage'
 import { getSetting, setSetting } from '@/lib/records'
-import type { UserRole } from '@/lib/types'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 const KEY = 'suitability-sheet'
 
@@ -43,15 +43,17 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  const role = user?.role as UserRole | undefined
-  if (!user || !role || !canManageQualityRecords(role)) {
-    return NextResponse.json({ error: '관리자만 저장할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  const role = user.role
+  if (!canManageQualityRecords(role)) {
+    return apiError('관리자만 저장할 수 있습니다.', 403)
   }
 
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== 'object') {
-    return NextResponse.json({ error: '적격성평가 데이터가 올바르지 않습니다.' }, { status: 400 })
+    return apiError('적격성평가 데이터가 올바르지 않습니다.', 400)
   }
 
   const data = normalizeStore(body.data ?? body)

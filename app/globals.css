@@ -138,6 +138,15 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
+    /* 화면 글자는 드래그로 선택되지 않게 한다. 입력칸 · 편집 영역은 그대로 선택된다 */
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable='false']) {
+    user-select: text;
+    -webkit-user-select: text;
   }
 }
 
@@ -2933,4 +2942,161 @@ html.embed-preview .outgoing-report-screen {
 html.embed-preview .outgoing-sheet-scroll {
   overflow: visible !important;
   cursor: default !important;
+}
+
+/* 액분석 기록시트 출력: 사이드바·상단바·조작 버튼을 숨기고 시트만 A4 세로 2장 안에 찍는다. */
+@page liquid-sheet {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@media print {
+  body.liquid-print {
+    page: liquid-sheet;
+    margin: 0 !important;
+    background: white !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body.liquid-print main,
+  body.liquid-print .liquid-sheet {
+    display: block !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.liquid-print .liquid-table {
+    min-width: 0;
+    margin-top: 2mm;
+    color: black;
+    font-size: 8.5pt;
+  }
+
+  body.liquid-print .liquid-table :is(th, td) {
+    height: var(--liquid-row);
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 1.1;
+    border-color: #64748b;
+  }
+
+  body.liquid-print .liquid-table input {
+    display: block;
+    height: calc(var(--liquid-row) - 0.5mm);
+    padding: 0;
+    font-size: inherit;
+    color: inherit;
+    appearance: textfield;
+  }
+
+  /* 좁은 칸에서 글자·배지가 칸 밖으로 나가지 않게, 모두 표 글자 크기에 맞춘다. */
+  body.liquid-print .liquid-table {
+    width: 100% !important;
+  }
+
+  body.liquid-print .liquid-table :is(th, td) {
+    padding-left: 0.4mm;
+    padding-right: 0.4mm;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  body.liquid-print .liquid-table :is(th, td) span {
+    padding: 0;
+    font-size: inherit;
+  }
+
+  body.liquid-print .liquid-table thead th {
+    font-size: 8pt;
+  }
+
+  body.liquid-print .liquid-table td.liquid-gap {
+    height: 2.5mm;
+    border: 0;
+  }
+
+  body.liquid-print .liquid-table input::-webkit-inner-spin-button {
+    display: none;
+  }
+
+  body.liquid-print .liquid-table tbody {
+    break-inside: avoid;
+  }
+
+  body.liquid-print .app-shell > aside,
+  body.liquid-print .app-shell-column > header,
+  body.liquid-print .no-print {
+    display: none !important;
+  }
+
+  body.liquid-print .app-shell,
+  body.liquid-print .app-shell-column,
+  body.liquid-print .app-shell-main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+    background-image: none !important;
+    padding: 0 !important;
+  }
+}
+
+/* 액분석 추이 출력: A4 가로 한 장에 그래프만 찍는다. (표·조작 버튼은 no-print) */
+@page liquid-trend {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+@media print {
+  body.liquid-trend-print {
+    page: liquid-trend;
+    margin: 0 !important;
+    background: white !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body.liquid-trend-print .app-shell,
+  body.liquid-trend-print .app-shell-column,
+  body.liquid-trend-print .app-shell-main,
+  body.liquid-trend-print main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+    background-image: none !important;
+  }
+
+  body.liquid-trend-print .app-shell > aside,
+  body.liquid-trend-print .app-shell-column > header,
+  body.liquid-trend-print .no-print,
+  body.liquid-trend-print .liquid-trend .recharts-tooltip-wrapper {
+    display: none !important;
+  }
+
+  body.liquid-trend-print .liquid-trend {
+    color: black;
+  }
+
+  body.liquid-trend-print .liquid-trend :is(.rounded-2xl, .rounded-xl) {
+    border-radius: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  /* 출력용 그래프(고정 크기 1040×540)를 페이지 폭에 맞춰 늘린다. svg 에 viewBox 가 있어 비율대로 커진다. */
+  body.liquid-trend-print .liquid-print-chart .recharts-wrapper,
+  body.liquid-trend-print .liquid-print-chart .recharts-wrapper > svg {
+    width: 100% !important;
+    height: auto !important;
+  }
 }

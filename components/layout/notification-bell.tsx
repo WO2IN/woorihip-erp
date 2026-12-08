@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Bell, BellOff, CheckCircle2, ChevronRight, PlayCircle, RotateCcw, Settings, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { AlertTriangle, Bell, BellOff, CheckCircle2, ChevronRight, PlayCircle, RotateCcw, Settings, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAuth } from '@/components/auth/auth-context'
 import { JSON_HEADERS } from '@/lib/auth-client'
@@ -151,8 +151,10 @@ function timeText(iso: string) {
   return date.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-/** 알림 종류별 모양: 시작(파랑), 완료(초록), 취소(회색) */
+/** 알림 종류별 모양: 시작(파랑), 완료(초록), 취소(회색), 불량(빨강), 규격 이탈(주황) */
 function kindOf(title: string) {
+  if (title.startsWith('규격 이탈')) return { label: '규격 이탈', Icon: AlertTriangle, accent: 'bg-orange-500', icon: 'bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300' }
+  if (title.startsWith('불량 체크')) return { label: '불량 체크', Icon: AlertTriangle, accent: 'bg-red-500', icon: 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300' }
   if (title.startsWith('작업 완료')) return { label: '작업 완료', Icon: CheckCircle2, accent: 'bg-emerald-500', icon: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300' }
   if (title.startsWith('작업 취소')) return { label: '작업 취소', Icon: RotateCcw, accent: 'bg-slate-400', icon: 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-300' }
   return { label: '작업 시작', Icon: PlayCircle, accent: 'bg-sky-500', icon: 'bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300' }

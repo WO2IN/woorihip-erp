@@ -3,22 +3,18 @@ import { PassThrough } from 'stream'
 import { ZipArchive } from 'archiver'
 import { readMetadata } from '@/lib/storage'
 import { loadDocumentFile } from '@/lib/object-storage'
-import { getUserFromHeaders } from '@/lib/auth'
 import { documentDownloadName } from '@/lib/file-types'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const runtime = 'nodejs'
 
 export async function POST(req: NextRequest) {
-  if (!await getUserFromHeaders(req.headers)) {
-    return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
-  }
-  const { ids } = await req.json()
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { ids } = await req.json().catch(() => ({}))
 
-  if (!ids || ids.length === 0) {
-    return NextResponse.json(
-      { error: '파일 없음' },
-      { status: 400 }
-    )
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return apiError('파일 없음', 400)
   }
 
   const metadata = await readMetadata()

@@ -62,10 +62,6 @@ export function findInbound(items: InboundItem[], code: string) {
   return upper ? items.find((item) => item.barcode.toUpperCase() === upper) : undefined
 }
 
-export function inboundQuantityText(item: Pick<InboundItem, 'quantity' | 'quantityUnit'>) {
-  return item.quantity > 0 ? `${item.quantity.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} ${item.quantityUnit}` : ''
-}
-
 /** 입고 수량 → 수입검사 성적서의 'LOT 중량 / R' 칸. 단위가 R(롤)이면 롤 칸에, 그 외는 중량 칸에 넣는다. */
 export function sheetQuantityFields(item: Pick<InboundItem, 'quantity' | 'quantityUnit'>) {
   const qty = item.quantity > 0 ? String(item.quantity) : ''

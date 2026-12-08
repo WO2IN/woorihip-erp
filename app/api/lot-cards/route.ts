@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
 import { deleteRecord, findRecords, listRecords, patchRecord, patchRecordsWhere, putRecord } from '@/lib/records'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 const COLLECTION = 'lot-cards'
-const WORK_FIELDS = ['workStatus', 'workStartedAt', 'workStartedBy', 'workDoneAt', 'workDoneBy', 'workLine']
+const WORK_FIELDS = ['workStatus', 'workStartedAt', 'workStartedBy', 'workDoneAt', 'workDoneBy', 'workLine', 'workDefect', 'workNote']
 
 type LotCardRecord = { id: string; floor?: string }
 
@@ -17,10 +17,8 @@ function asCard(body: unknown): LotCardRecord | null {
 }
 
 export async function GET(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser) {
-    return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
-  }
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
   // ?barcode= 를 주면 그 바코드의 이력카드만 보낸다 (현장 작업 칸 등에서 전체 목록을 받지 않도록).
   const barcode = (req.nextUrl.searchParams.get('barcode') ?? '').trim().toUpperCase()
   const data = barcode
@@ -30,12 +28,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '이력카드 저장 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '이력카드 저장 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
   const card = asCard(await req.json().catch(() => null))
-  if (!card) return NextResponse.json({ error: '이력카드 내용이 올바르지 않습니다.' }, { status: 400 })
+  if (!card) return apiError('이력카드 내용이 올바르지 않습니다.', 400)
   const [previous] = await findRecords<Record<string, unknown>>(COLLECTION, (row) => row.id === card.id, 1)
   // 현장 작업 기록은 /api/lot-cards/work 에서만 바꾼다. 이력카드 화면이 예전 값을 들고 저장해도 덮어쓰지 않게 서버 값을 유지한다.
   if (previous) {
@@ -57,13 +53,11 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '이력카드 삭제 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '이력카드 삭제 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
   const body = await req.json().catch(() => null)
   const id = String(body?.id ?? '').trim()
-  if (!id) return NextResponse.json({ error: '삭제할 이력카드가 없습니다.' }, { status: 400 })
+  if (!id) return apiError('삭제할 이력카드가 없습니다.', 400)
   await deleteRecord(COLLECTION, id)
   return NextResponse.json({ ok: true })
 }

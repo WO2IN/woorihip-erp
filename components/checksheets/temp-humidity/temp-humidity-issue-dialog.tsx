@@ -52,7 +52,7 @@ interface TempHumidityIssueDialogProps {
   placeName: string
   year: number
   month: number
-  entries: { day: number; temperature: string | null; humidity: string | null; checkedAt?: string | null }[]
+  entries: { day: number; temperature?: string | null; humidity?: string | null; checkedAt?: string | null }[]
   issues: TempHumidityIssueRow[]
   tempLower: number
   tempUpper: number
@@ -149,7 +149,7 @@ function timeFromStamp(value?: string | null) {
 }
 
 function outOfRange(
-  entry: { temperature: string | null; humidity: string | null },
+  entry: { temperature?: string | null; humidity?: string | null },
   limits: { tempLower: number; tempUpper: number; humidityLower: number; humidityUpper: number },
 ) {
   const temperature = entry.temperature != null && entry.temperature !== '' ? Number(entry.temperature) : null
@@ -384,11 +384,10 @@ export function TempHumidityIssueDialog({
     setOpen(false)
   }, [sheetId])
 
-  const limits = { tempLower, tempUpper, humidityLower, humidityUpper }
-  const outliers = useMemo(
-    () => entries.filter((entry) => outOfRange(entry, limits)).sort((a, b) => a.day - b.day),
-    [entries, tempLower, tempUpper, humidityLower, humidityUpper],
-  )
+  const outliers = useMemo(() => {
+    const limits = { tempLower, tempUpper, humidityLower, humidityUpper }
+    return entries.filter((entry) => outOfRange(entry, limits)).sort((a, b) => a.day - b.day)
+  }, [entries, tempLower, tempUpper, humidityLower, humidityUpper])
 
   function setField(key: keyof typeof emptyForm, value: string) {
     setForm((current) => ({ ...emptyForm, ...current, [key]: value }))

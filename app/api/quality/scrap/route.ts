@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+import { canEdit } from '@/lib/auth'
 import { getSetting, setSetting } from '@/lib/records'
-import type { UserRole } from '@/lib/types'
+import { apiError, authorize } from '@/lib/api-helpers'
+import { cleanText } from '@/lib/text'
 
 export const runtime = 'nodejs'
 
@@ -9,31 +10,27 @@ const KEY = 'quality-scrap'
 const KINDS = new Set(['원자재', '반제품', '완제품', '부자재', '기타'])
 const STATUSES = new Set(['등록', '검토중', '승인대기', '폐기승인'])
 
-function text(value: unknown) {
-  return typeof value === 'string' ? value.trim() : ''
-}
-
 function normalizeRow(item: unknown) {
   if (!item || typeof item !== 'object') return null
   const row = item as Record<string, unknown>
-  const id = text(row.id)
-  const name = text(row.name)
-  const reason = text(row.reason)
+  const id = cleanText(row.id)
+  const name = cleanText(row.name)
+  const reason = cleanText(row.reason)
   if (!id || !name || !reason) return null
   return {
     id,
-    no: text(row.no),
-    registeredOn: text(row.registeredOn),
-    kind: KINDS.has(text(row.kind)) ? text(row.kind) : '기타',
-    company: text(row.company),
-    department: text(row.department),
+    no: cleanText(row.no),
+    registeredOn: cleanText(row.registeredOn),
+    kind: KINDS.has(cleanText(row.kind)) ? cleanText(row.kind) : '기타',
+    company: cleanText(row.company),
+    department: cleanText(row.department),
     name,
-    lotNo: text(row.lotNo),
-    qty: text(row.qty),
+    lotNo: cleanText(row.lotNo),
+    qty: cleanText(row.qty),
     reason,
-    location: text(row.location),
-    owner: text(row.owner),
-    status: STATUSES.has(text(row.status)) ? text(row.status) : '등록',
+    location: cleanText(row.location),
+    owner: cleanText(row.owner),
+    status: STATUSES.has(cleanText(row.status)) ? cleanText(row.status) : '등록',
   }
 }
 
@@ -48,15 +45,17 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  const role = user?.role as UserRole | undefined
-  if (!user || !role || !canEdit(role)) {
-    return NextResponse.json({ error: '수정 권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  const role = user.role
+  if (!canEdit(role)) {
+    return apiError('수정 권한이 없습니다.', 403)
   }
 
   const body = await request.json().catch(() => null)
   if (!Array.isArray(body?.rows)) {
-    return NextResponse.json({ error: '폐기품 데이터가 올바르지 않습니다.' }, { status: 400 })
+    return apiError('폐기품 데이터가 올바르지 않습니다.', 400)
   }
 
   const rows = body.rows.map(normalizeRow).filter((row: ReturnType<typeof normalizeRow>) => row !== null)

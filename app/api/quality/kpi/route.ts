@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canManageQualityRecords, getUserFromHeaders } from '@/lib/auth'
+import { canManageQualityRecords } from '@/lib/auth'
 import { appendAuditLog, readConfig, readCustomerNonconformities, readFloor3WorkLogs, readInventory, readMetadata, readProcessNonconformities } from '@/lib/storage'
 import { getSetting, setSetting } from '@/lib/records'
 import { DEFAULT_TARGET, KPI_KINDS, kpiKind, lotsFromCertificates, lotsFromCustomerNonconformities, normalizeState, shipmentCountIndex, type KpiState } from '@/lib/incoming-kpi'
-import type { UserRole } from '@/lib/types'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export async function GET(request: NextRequest) {
   const kind = kpiKind(new URL(request.url).searchParams.get('kind'))
@@ -85,10 +85,12 @@ function splitCsv(line: string) {
 }
 
 export async function PUT(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  const role = user?.role as UserRole | undefined
-  if (!user || !role || !canManageQualityRecords(role)) {
-    return NextResponse.json({ error: '관리자만 수정할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  const role = user.role
+  if (!canManageQualityRecords(role)) {
+    return apiError('관리자만 수정할 수 있습니다.', 403)
   }
 
   const body = await request.json().catch(() => null)
@@ -96,7 +98,7 @@ export async function PUT(request: NextRequest) {
   const spec = KPI_KINDS[kind]
   const next = normalizeState(body?.state)
   if (!next) {
-    return NextResponse.json({ error: '검사 일자와 업체명은 꼭 입력해야 합니다.' }, { status: 400 })
+    return apiError('검사 일자와 업체명은 꼭 입력해야 합니다.', 400)
   }
 
   const previous = normalizeState(await getSetting<unknown>(spec.key, null))
@@ -121,7 +123,7 @@ export async function PUT(request: NextRequest) {
     for (const [id, lot] of before) if (!after.has(id)) touched.add(lot.date.slice(0, 7))
     const blocked = [...touched].filter((key) => locked.has(key) && next.closed.includes(key))
     if (blocked.length > 0) {
-      return NextResponse.json({ error: `${blocked[0].replace('-', '년 ')}월은 마감되어 수정할 수 없습니다.` }, { status: 409 })
+      return apiError(`${blocked[0].replace('-', '년 ')}월은 마감되어 수정할 수 없습니다.`, 409)
     }
   }
 

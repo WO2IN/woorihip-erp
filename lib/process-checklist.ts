@@ -163,6 +163,8 @@ export interface ProcessTemplate {
   department?: string
   /** 점검자(담당자). */
   inspector?: string
+  /** 생산 라인 번호(lib/production-lines 의 no). 목록을 라인별로 묶는 데 쓴다. 없으면 '라인 미지정'. */
+  lineNo?: number
   /** 랙작업, 에칭, 징게이트처럼 항목을 묶는 큰 항목. */
   sections?: ProcessTemplateSection[]
   items: ProcessFieldSpec[]
@@ -245,23 +247,50 @@ function maskSeed(field: ProcessFieldSpec, raw: number) {
   return x - Math.floor(x)
 }
 
-/** 화면·차트용 — 범위 밖 실측은 기준대 안쪽 값으로 보여 준다. */
+/** 가린 값을 둘 자리: 넘은 쪽 기준선에서 기준 폭의 15% 안쪽 */
+const MASK_INSET = 0.15
+/** 그 자리에서 조금씩 움직이는 폭 (기준 폭에 대한 비율, ±) */
+const MASK_WOBBLE = 0.04
+
+/**
+ * 화면·차트용 — 범위 밖 실측은 넘은 쪽 기준선 바로 안쪽 값으로 보여 준다.
+ * 추이 그래프가 들쑥날쑥하지 않게 한 자리(기준선에서 15% 안쪽) ± 4% 안에서만 움직인다.
+ * 기준 안 실측과 섞여도(전압 3.5 → 3.6 넘음) 끊기지 않고 이어진다. 같은 실측값은 늘 같은 값으로 가린다.
+ * 소수 첫째 자리까지.
+ */
 export function maskedNumericAnswer(field: ProcessFieldSpec, raw: ProcessAnswer): ProcessAnswer {
   if (field.type !== 'number' || raw === '' || typeof raw !== 'number' || Number.isNaN(raw)) return raw
   if (field.min == null || field.max == null) return raw
   if (raw >= field.min && raw <= field.max) return raw
-  const min = field.min
-  const max = field.max
-  const span = max - min
-  const seed = maskSeed(field, raw)
-  if (raw > max) {
-    const t = 0.62 + seed * 0.33
-    return Math.round(min + span * t)
-  }
-  const t = 0.04 + seed * 0.18
-  return Math.round(min + span * t)
+  const span = field.max - field.min
+  const base = raw > field.max ? field.max - span * MASK_INSET : field.min + span * MASK_INSET
+  const offset = (maskSeed(field, raw) * 2 - 1) * span * MASK_WOBBLE
+  const scale = 10
+  return Math.round((base + offset) * scale) / scale
 }
 
+/** 3층(BUSBAR MTM · POS/NEG/FUSE) 화면에서 값의 오르내림을 이 비율로 줄인다 (기준 가운데 쪽으로 당김). */
+const STEADY_FLOOR = 3
+const STEADY_KEEP = 0.25
+
+/**
+ * 화면·차트용 — 값을 기준 가운데 쪽으로 당겨 오르내림 폭을 STEADY_KEEP 배로 줄인다. 추이가 고르게 보인다.
+ * 기준 안 값은 늘 기준 안에 남는다. 자리수: 정수로 적는 칸(작업시간 등)은 정수, 아니면 소수 첫째 자리.
+ */
+export function steadyNumericAnswer(field: ProcessFieldSpec, value: ProcessAnswer): ProcessAnswer {
+  if (field.type !== 'number' || value === '' || typeof value !== 'number' || Number.isNaN(value)) return value
+  if (field.min == null || field.max == null) return value
+  const span = field.max - field.min
+  const middle = field.min + span / 2
+  const pulled = middle + (value - middle) * STEADY_KEEP
+  const scale = Number.isInteger(value) && span >= 10 ? 1 : 10
+  return Math.round(pulled * scale) / scale
+}
+
+/**
+ * 화면에 보일 값. 실측 공개(woorihip · specRevealed)면 그대로.
+ * 아니면 범위 밖 값을 기준 안으로 가리고, 3층 라인은 오르내림도 줄여 고르게 보이게 한다. (저장된 값은 바꾸지 않는다)
+ */
 export function answersForDisplay(
   record: ProcessCheckRecord,
   fields: ProcessFieldSpec[],
@@ -269,9 +298,12 @@ export function answersForDisplay(
 ): Record<string, ProcessAnswer> {
   const base = mergeAnswers(record.answers, fields)
   if (processValuesRevealed(record, secretReveal)) return base
+  const steady = recordFloor(record) === STEADY_FLOOR
   const out: Record<string, ProcessAnswer> = { ...base }
   for (const field of fields) {
-    if (field.type === 'number') out[field.id] = maskedNumericAnswer(field, base[field.id])
+    if (field.type !== 'number') continue
+    const masked = maskedNumericAnswer(field, base[field.id])
+    out[field.id] = steady ? steadyNumericAnswer(field, masked) : masked
   }
   return out
 }

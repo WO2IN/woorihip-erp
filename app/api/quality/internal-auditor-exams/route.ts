@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canManageQualityRecords, getUserFromHeaders } from '@/lib/auth'
+import { canManageQualityRecords } from '@/lib/auth'
 import {
   APPROVAL_STEPS,
   INTERNAL_AUDITOR_EXAM_COLLECTION,
@@ -11,14 +11,11 @@ import {
 import { mergeExamApprovalsForSave } from '@/lib/approval-apply'
 import { insertRecord, listRecords } from '@/lib/records'
 import { appendAuditLog } from '@/lib/storage'
+import { apiError, authorize } from '@/lib/api-helpers'
+import { cleanText } from '@/lib/text'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-function text(value: unknown, max: number) {
-  if (typeof value !== 'string') return ''
-  return value.trim().slice(0, max)
-}
 
 function approvals(value: unknown): InternalAuditorExamApproval[] | null {
   if (value == null) return []
@@ -32,8 +29,8 @@ function approvals(value: unknown): InternalAuditorExamApproval[] | null {
     steps.add(step)
     rows.push({
       step: step as ApprovalStep,
-      signedById: text((item as { signedById?: unknown }).signedById, 80),
-      signedByName: text((item as { signedByName?: unknown }).signedByName, 40),
+      signedById: cleanText((item as { signedById?: unknown }).signedById, 80),
+      signedByName: cleanText((item as { signedByName?: unknown }).signedByName, 40),
     })
   }
   return rows
@@ -45,35 +42,37 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user || !canManageQualityRecords(user.role)) {
-    return NextResponse.json({ error: '관리자만 저장할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  if (!canManageQualityRecords(user.role)) {
+    return apiError('관리자만 저장할 수 있습니다.', 403)
   }
 
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== 'object') {
-    return NextResponse.json({ error: '시험 기록이 올바르지 않습니다.' }, { status: 400 })
+    return apiError('시험 기록이 올바르지 않습니다.', 400)
   }
 
-  const examinee = text((body as { examinee?: unknown }).examinee, 40)
-  const examineeId = text((body as { examineeId?: unknown }).examineeId, 80)
-  const examDate = text((body as { examDate?: unknown }).examDate, 10)
-  const supervisor = text((body as { supervisor?: unknown }).supervisor, 40)
-  const paperId = text((body as { paperId?: unknown }).paperId, 40)
+  const examinee = cleanText((body as { examinee?: unknown }).examinee, 40)
+  const examineeId = cleanText((body as { examineeId?: unknown }).examineeId, 80)
+  const examDate = cleanText((body as { examDate?: unknown }).examDate, 10)
+  const supervisor = cleanText((body as { supervisor?: unknown }).supervisor, 40)
+  const paperId = cleanText((body as { paperId?: unknown }).paperId, 40)
   const rawAnswers = (body as { answers?: unknown }).answers
   const signed = approvals((body as { approvals?: unknown }).approvals)
-  const basedOnId = text((body as { basedOnId?: unknown }).basedOnId, 80)
+  const basedOnId = cleanText((body as { basedOnId?: unknown }).basedOnId, 80)
 
   if (!examinee || !/^\d{4}-\d{2}-\d{2}$/.test(examDate) || !supervisor) {
-    return NextResponse.json({ error: '응시자, 시험일, 감독자를 확인해 주세요.' }, { status: 400 })
+    return apiError('응시자, 시험일, 감독자를 확인해 주세요.', 400)
   }
   if (!Array.isArray(rawAnswers) || rawAnswers.some((value) => typeof value !== 'number') || !signed) {
-    return NextResponse.json({ error: '답안이 올바르지 않습니다.' }, { status: 400 })
+    return apiError('답안이 올바르지 않습니다.', 400)
   }
 
   const graded = scoreExam(paperId, rawAnswers)
   if (!graded) {
-    return NextResponse.json({ error: '모든 문항을 고른 뒤 저장해 주세요.' }, { status: 400 })
+    return apiError('모든 문항을 고른 뒤 저장해 주세요.', 400)
   }
 
   const mergedApprovals = await mergeExamApprovalsForSave(

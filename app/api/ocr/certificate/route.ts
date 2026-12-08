@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+
 import { readConfig, readMetadata } from '@/lib/storage'
 import { recognizeCertificateHeader, renderPdfFirstPage } from '@/lib/ocr/certificate-ocr'
 import {
@@ -7,6 +7,7 @@ import {
   type CertificateCandidates,
 } from '@/lib/ocr/certificate-parse'
 import { fileKind, isCertificate } from '@/lib/file-types'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const runtime = 'nodejs'
 
@@ -42,15 +43,13 @@ async function loadCandidates(): Promise<CertificateCandidates> {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user || !canEdit(user.role)) {
-    return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '권한이 없습니다.' })
+  if ('response' in auth) return auth.response
 
   const formData = await req.formData()
   const file = formData.get('file')
   if (!(file instanceof File) || fileKind(file.name)?.ext !== 'pdf') {
-    return NextResponse.json({ error: 'PDF 파일이 없습니다.' }, { status: 400 })
+    return apiError('PDF 파일이 없습니다.', 400)
   }
 
   try {
@@ -64,6 +63,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ fields })
   } catch (error) {
     console.error('성적서 OCR 실패:', error)
-    return NextResponse.json({ error: '성적서 자동 인식에 실패했습니다.' }, { status: 500 })
+    return apiError('성적서 자동 인식에 실패했습니다.', 500)
   }
 }

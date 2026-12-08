@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { apiError, authorize, largeJson } from '@/lib/api-helpers'
 import { appendAuditLog, appendProcessCheck, deleteProcessCheck, readProcessChecks, readProcessTemplates, updateProcessCheck } from '@/lib/storage'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+
 import { canOperateFloor } from '@/lib/access'
+import { notifySpecOut, specLine } from '@/lib/spec-alerts'
 import {
   PROCESS_CHECK_FIELDS,
+  PROCESS_CHECK_SECTIONS,
   PROCESS_LINES,
   choiceAllowsMultiple,
+  isOutOfRange,
   ProcessAnswer,
   ProcessCheckRecord,
   ProcessFieldSpec,
@@ -13,25 +17,24 @@ import {
   sectionsOf,
 } from '@/lib/process-checklist'
 
-export async function GET() {
-  return NextResponse.json({ data: await readProcessChecks() })
+export async function GET(request: NextRequest) {
+  return largeJson(request, { data: await readProcessChecks() })
 }
 
 export async function DELETE(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '공정 점검 삭제 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '공정 점검 삭제 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   const { id } = await req.json().catch(() => ({}))
   if (!id || typeof id !== 'string') {
-    return NextResponse.json({ error: '삭제할 기록 ID가 필요합니다.' }, { status: 400 })
+    return apiError('삭제할 기록 ID가 필요합니다.', 400)
   }
   const target = (await readProcessChecks()).find((item) => item.id === id)
   if (target && !canOperateFloor(requestUser, target.floor)) {
-    return NextResponse.json({ error: '다른 층 점검 기록은 삭제할 수 없습니다.' }, { status: 403 })
+    return apiError('다른 층 점검 기록은 삭제할 수 없습니다.', 403)
   }
   const removed = await deleteProcessCheck(id)
-  if (!removed) return NextResponse.json({ error: '기록을 찾을 수 없습니다.' }, { status: 404 })
+  if (!removed) return apiError('기록을 찾을 수 없습니다.', 404)
   await appendAuditLog({
     action: 'DELETE',
     target: 'process-check',
@@ -72,6 +75,19 @@ async function diffCheck(before: ProcessCheckRecord, after: ProcessCheckRecord) 
   if (changes.length > shown.length) lines.push(`외 ${changes.length - shown.length}항목`)
   if (lines.length === 0) lines.push('저장했지만 바뀐 내용은 없습니다.')
   return lines
+}
+
+/**
+ * 규격 이탈 알림용: 이번 저장에서 새로 기준을 벗어난 숫자 칸. (화면 경고와 같은 기준: ℃·A 칸은 실측 공개 때만 보므로 빼고)
+ * before 를 주면 그때도 같은 값으로 이미 벗어나 있던 칸은 빼서, 다른 칸만 고쳐 저장할 때 또 알리지 않는다.
+ */
+async function specOutLines(lineId: string | undefined, answers: Record<string, ProcessAnswer>, before?: Record<string, ProcessAnswer>) {
+  const resolved = lineId || 'busbar-mtm'
+  const template = (await readProcessTemplates()).find((item) => item.id === resolved)
+  const sections = template ? sectionsOf(template) : resolved === 'busbar-mtm' ? PROCESS_CHECK_SECTIONS : []
+  return sections.flatMap((section) => section.fields
+    .filter((field) => isOutOfRange(field, answers[field.id]) && !(before && before[field.id] === answers[field.id]))
+    .map((field) => specLine(`${section.title} ${field.label}`.trim(), answers[field.id] as number, field.min, field.max, field.unit)))
 }
 
 async function fieldsForLine(lineId: string | undefined): Promise<ProcessFieldSpec[]> {
@@ -139,31 +155,30 @@ function parseHeader(body: Record<string, unknown>) {
 }
 
 export async function POST(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '공정 점검 등록 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '공정 점검 등록 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
 
   const body = await req.json().catch(() => ({}))
   const header = parseHeader(body)
-  if ('error' in header) {
-    return NextResponse.json({ error: header.error }, { status: 400 })
+  if (header.error) {
+    return apiError(header.error, 400)
   }
   const floor = parseFloor(body.floor)
   const lineId = parseLineId(body.lineId)
   const builtin = PROCESS_LINES.find((item) => item.id === lineId)
   const template = lineId ? (await readProcessTemplates()).find((item) => item.id === lineId) : undefined
   if (!floor || !lineId || (!builtin && !template)) {
-    return NextResponse.json({ error: '층과 라인을 선택해주세요.' }, { status: 400 })
+    return apiError('층과 라인을 선택해주세요.', 400)
   }
   if (template && template.floor !== floor) {
-    return NextResponse.json({ error: '이 점검은 다른 층에 있습니다.' }, { status: 400 })
+    return apiError('이 점검은 다른 층에 있습니다.', 400)
   }
   if (builtin && !builtin.floors.includes(floor)) {
-    return NextResponse.json({ error: '이 점검은 다른 층에 있습니다.' }, { status: 400 })
+    return apiError('이 점검은 다른 층에 있습니다.', 400)
   }
   if (!canOperateFloor(requestUser, floor)) {
-    return NextResponse.json({ error: '다른 층 점검은 기록할 수 없습니다.' }, { status: 403 })
+    return apiError('다른 층 점검은 기록할 수 없습니다.', 403)
   }
 
   const now = new Date().toISOString()
@@ -183,6 +198,10 @@ export async function POST(req: NextRequest) {
   }
 
   await appendProcessCheck(record)
+  await notifySpecOut({
+    kind: '공정점검', floor, where: `${record.product} · ${record.writtenDate} ${record.writtenTime}`,
+    lines: await specOutLines(lineId, record.answers), by: requestUser.displayName,
+  })
   const filled = Object.values(record.answers).filter((value) => value !== '' && value != null).length
   await appendAuditLog({
     action: 'CREATE',
@@ -199,24 +218,23 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '공정 점검 수정 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '공정 점검 수정 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
 
   const body = await req.json().catch(() => ({}))
   if (!body.id || typeof body.id !== 'string') {
-    return NextResponse.json({ error: '수정할 기록 ID가 필요합니다.' }, { status: 400 })
+    return apiError('수정할 기록 ID가 필요합니다.', 400)
   }
   const header = parseHeader(body)
-  if ('error' in header) {
-    return NextResponse.json({ error: header.error }, { status: 400 })
+  if (header.error) {
+    return apiError(header.error, 400)
   }
 
   const existing = (await readProcessChecks()).find((item) => item.id === body.id)
-  if (!existing) return NextResponse.json({ error: '기록을 찾을 수 없습니다.' }, { status: 404 })
+  if (!existing) return apiError('기록을 찾을 수 없습니다.', 404)
   if (!canOperateFloor(requestUser, existing.floor)) {
-    return NextResponse.json({ error: '다른 층 점검 기록은 수정할 수 없습니다.' }, { status: 403 })
+    return apiError('다른 층 점검 기록은 수정할 수 없습니다.', 403)
   }
 
   const updated = await updateProcessCheck(body.id, {
@@ -228,7 +246,11 @@ export async function PATCH(req: NextRequest) {
     updatedBy: requestUser.displayName,
     updatedById: requestUser.id,
   })
-  if (!updated) return NextResponse.json({ error: '기록을 찾을 수 없습니다.' }, { status: 404 })
+  if (!updated) return apiError('기록을 찾을 수 없습니다.', 404)
+  await notifySpecOut({
+    kind: '공정점검', floor: updated.floor ?? 1, where: `${updated.product} · ${updated.writtenDate} ${updated.writtenTime} (수정)`,
+    lines: await specOutLines(existing.lineId, updated.answers, existing.answers), by: requestUser.displayName,
+  })
 
   await appendAuditLog({
     action: 'UPDATE',

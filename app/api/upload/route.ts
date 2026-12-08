@@ -6,8 +6,9 @@ import { removeDocumentFile } from '@/lib/object-storage'
 import { DocumentMetadata } from '@/lib/types'
 import { normalizeLot, normalizeRegisteredLot, buildLotEnd, normalizeIssueDate } from '@/lib/lot'
 import { format } from 'date-fns'
-import { getUserFromHeaders, canEdit } from '@/lib/auth'
+
 import { documentTypeLabel, fileKind, normalizeSheetDocumentType } from '@/lib/file-types'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 async function ensureConfigValue(name: string, value: string) {
   const trimmed = value.trim()
@@ -35,16 +36,15 @@ async function removeSavedDocument(doc: DocumentMetadata) {
 }
 
 export async function POST(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '문서 등록 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '문서 등록 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   const formData = await req.formData()
   const file = formData.get('file') as File | null
-  if (!file) return NextResponse.json({ error: '파일이 없습니다.' }, { status: 400 })
+  if (!file) return apiError('파일이 없습니다.', 400)
   const MAX_SIZE = 50 * 1024 * 1024
   if (file.size > MAX_SIZE) {
-    return NextResponse.json({ error: '파일 크기는 50MB를 초과할 수 없습니다.' }, { status: 400 })
+    return apiError('파일 크기는 50MB를 초과할 수 없습니다.', 400)
   }
 
   const company = (formData.get('company') as string)?.trim()
@@ -52,14 +52,14 @@ export async function POST(req: NextRequest) {
   // 수입검사성적서·이력카드·출하성적서만 등록할 수 있다. 출하성적서는 예전 이름 그대로 '성적서'로 저장한다.
   const documentType = normalizeSheetDocumentType(rawDocumentType)
   if (!documentType) {
-    return NextResponse.json({ error: '도면과 기타 문서는 테스트 중이라 아직 등록할 수 없습니다.' }, { status: 400 })
+    return apiError('도면과 기타 문서는 테스트 중이라 아직 등록할 수 없습니다.', 400)
   }
   const kind = fileKind(file.name)
   if (!kind) {
-    return NextResponse.json({ error: '지원하지 않는 파일 형식입니다.' }, { status: 400 })
+    return apiError('지원하지 않는 파일 형식입니다.', 400)
   }
   if (kind.ext !== 'pdf') {
-    return NextResponse.json({ error: `${documentTypeLabel(documentType)}는 PDF 파일만 올릴 수 있습니다.` }, { status: 400 })
+    return apiError(`${documentTypeLabel(documentType)}는 PDF 파일만 올릴 수 있습니다.`, 400)
   }
   const sourceSheetId = (formData.get('sourceSheetId') as string)?.trim() || undefined
   const shipmentCategoryRaw = (formData.get('shipmentCategory') as string)?.trim()
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
   const linkedMovementId = (formData.get('linkedMovementId') as string)?.trim() || undefined
 
   if (!company) {
-    return NextResponse.json({ error: '업체명과 문서유형은 필수입니다.' }, { status: 400 })
+    return apiError('업체명과 문서유형은 필수입니다.', 400)
   }
 
   // 저장 전 서버에서도 발행일 형식과 실제 날짜를 검증합니다.
@@ -204,15 +204,14 @@ export async function POST(req: NextRequest) {
 
 /** '완료 취소'한 화면의 자동 저장 문서를 문서탐색기에서 치운다. */
 export async function DELETE(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '문서 삭제 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '문서 삭제 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   const { searchParams } = new URL(req.url)
   const sourceSheetId = searchParams.get('sourceSheetId')?.trim()
   const documentType = normalizeSheetDocumentType(searchParams.get('documentType'))
   if (!sourceSheetId || !documentType) {
-    return NextResponse.json({ error: '삭제할 문서를 알 수 없습니다.' }, { status: 400 })
+    return apiError('삭제할 문서를 알 수 없습니다.', 400)
   }
   const targets = (await readMetadata()).filter((item) => item.sourceSheetId === sourceSheetId && item.documentType === documentType)
   for (const item of targets) {

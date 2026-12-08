@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUserFromHeaders } from '@/lib/auth'
+
 import { APPROVALS_COLLECTION, markApprovalRead, visibleApproval, type ApprovalRequest } from '@/lib/approval'
 import { patchRecord } from '@/lib/records'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
 
   const { id } = await params
   let failure = ''
@@ -19,8 +21,8 @@ export async function POST(
     }
     return markApprovalRead(current, user.id)
   })
-  if (!updated) return NextResponse.json({ error: '결재를 찾을 수 없습니다.' }, { status: 404 })
-  if (failure) return NextResponse.json({ error: failure }, { status: 404 })
+  if (!updated) return apiError('결재를 찾을 수 없습니다.', 404)
+  if (failure) return apiError(failure, 404)
   return NextResponse.json({ data: updated })
 }
 

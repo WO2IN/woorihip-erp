@@ -1,6 +1,7 @@
 import type { Floor3WorkLog } from '@/lib/floor3-work-log'
 import { normalizeIssueDate } from '@/lib/lot'
 import { parseOccurrenceDate } from '@/lib/non-conformity'
+import { cleanText } from '@/lib/text'
 
 export type LotResult = 'pass' | 'fail'
 export type ScarStatus = 'none' | 'issued' | 'action' | 'closed'
@@ -44,10 +45,6 @@ export const EMPTY_STATE: KpiState = { target: DEFAULT_TARGET, monthTargets: {},
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 const DATE_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 
-function text(value: unknown, max = 120) {
-  return typeof value === 'string' ? value.trim().slice(0, max) : ''
-}
-
 function rateValue(value: unknown) {
   const number = Number(value)
   return Number.isFinite(number) && number >= 0 && number <= 100 ? Math.round(number * 100) / 100 : null
@@ -56,29 +53,29 @@ function rateValue(value: unknown) {
 export function normalizeLot(value: unknown): InspectionLot | null {
   if (!value || typeof value !== 'object') return null
   const row = value as Record<string, unknown>
-  const id = text(row.id, 80)
-  const date = text(row.date, 10)
-  const vendor = text(row.vendor)
+  const id = cleanText(row.id, 80)
+  const date = cleanText(row.date, 10)
+  const vendor = cleanText(row.vendor, 120)
   if (!id || !DATE_KEY.test(date) || !vendor) return null
   const floor = FLOORS.includes(row.floor as Floor) ? (row.floor as Floor) : '1'
   const result: LotResult = row.result === 'fail' ? 'fail' : 'pass'
   const scar = (['none', 'issued', 'action', 'closed'] as const).includes(row.scar as ScarStatus) ? (row.scar as ScarStatus) : 'none'
   const quantity = Number(row.quantity)
-  const scarDue = text(row.scarDue, 10)
+  const scarDue = cleanText(row.scarDue, 10)
   const unit = row.unit === 'Kg' || row.unit === 'EA' || row.unit === 'R' ? row.unit : undefined
   return {
     id,
     date,
     vendor,
-    product: text(row.product),
+    product: cleanText(row.product, 120),
     floor,
     quantity: Number.isFinite(quantity) && quantity > 0 ? Math.round(quantity * 100) / 100 : 0,
     unit,
     result,
-    defect: result === 'fail' ? text(row.defect, 200) : '',
+    defect: result === 'fail' ? cleanText(row.defect, 200) : '',
     scar: result === 'fail' ? scar : 'none',
     scarDue: DATE_KEY.test(scarDue) ? scarDue : '',
-    note: text(row.note, 300),
+    note: cleanText(row.note, 300),
   }
 }
 

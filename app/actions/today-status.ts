@@ -14,17 +14,17 @@ export async function getTodayCheckStatuses(targetDate?: string) {
   const month = now.getMonth() + 1
   const day = now.getDate()
 
-  const equipment = await selectAll<any>("equipment")
-  const dailyItems = await selectAll<any>("dailyCheckItems")
-  const dailySheets = await selectAll<any>("dailyCheckSheets")
-  const dailyEntries = await selectAll<any>("dailyCheckEntries")
-  const fiveSTargets = await selectAll<any>("fiveSTargets")
-  const fiveSItems = await selectAll<any>("fiveSCheckItems")
-  const fiveSSheets = await selectAll<any>("fiveSSheets")
-  const fiveSEntries = await selectAll<any>("fiveSEntries")
-  const tempTargets = await selectAll<any>("tempHumidityTargets")
-  const tempSheets = await selectAll<any>("tempHumiditySheets")
-  const tempEntries = await selectAll<any>("tempHumidityEntries")
+  const equipment = await selectAll("equipment")
+  const dailyItems = await selectAll("dailyCheckItems")
+  const dailySheets = await selectAll("dailyCheckSheets")
+  const dailyEntries = await selectAll("dailyCheckEntries")
+  const fiveSTargets = await selectAll("fiveSTargets")
+  const fiveSItems = await selectAll("fiveSCheckItems")
+  const fiveSSheets = await selectAll("fiveSSheets")
+  const fiveSEntries = await selectAll("fiveSEntries")
+  const tempTargets = await selectAll("tempHumidityTargets")
+  const tempSheets = await selectAll("tempHumiditySheets")
+  const tempEntries = await selectAll("tempHumidityEntries")
 
   const monthsToScan = (sheets: { year?: number; month?: number }[]) => {
     const keys = new Map<string, { year: number; month: number }>()

@@ -1,6 +1,7 @@
 import { findRecords, insertRecord, nextSequence } from '@/lib/records'
 import type { BarcodeStatus, TraceBarcode } from '@/lib/trace'
 import type { WorkStage } from '@/lib/stock'
+import { localIsoDate } from '@/lib/date-nav'
 
 export const TRACE_BARCODE_COLLECTION = 'trace-barcodes'
 
@@ -58,7 +59,7 @@ export async function issueTraceBarcode(input: IssueInput): Promise<TraceBarcode
     floor: input.floor ?? 1,
     quantity: input.quantity ?? 0,
     quantityUnit: input.quantityUnit || 'EA',
-    receivedAt: input.receivedAt || now.slice(0, 10),
+    receivedAt: input.receivedAt || localIsoDate(),
     source: input.source,
     inventoryId: input.inventoryId ?? '',
     note: input.note?.trim() ?? '',

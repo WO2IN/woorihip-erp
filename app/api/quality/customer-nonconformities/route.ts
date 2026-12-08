@@ -10,6 +10,7 @@ import {
 import { canManageQualityRecords, getUserFromHeaders } from '@/lib/auth'
 import type { CustomerNonconformity, WorkflowStatus } from '@/lib/non-conformity'
 import { NC_VARIANTS, ncVariantOf, parseOccurrenceDate, parseOptionalIsoDate, WORKFLOW_STATUS_ORDER } from '@/lib/non-conformity'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 /** ?variant=incoming|outgoing 이면 입고·출고 부적합 목록을 다룬다 (없으면 고객 부적합). */
 function variantOf(req: NextRequest) {
@@ -62,22 +63,24 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user || !canManageQualityRecords(user.role)) {
-    return NextResponse.json({ error: '관리자만 등록할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  if (!canManageQualityRecords(user.role)) {
+    return apiError('관리자만 등록할 수 있습니다.', 403)
   }
   const body = await req.json().catch(() => ({}))
   const occurrenceCompany = typeof body.occurrenceCompany === 'string' ? body.occurrenceCompany.trim() : ''
   const description = typeof body.description === 'string' ? body.description.trim() : ''
   if (!occurrenceCompany || !description) {
-    return NextResponse.json({ error: '발생업체와 부적합내용은 필수입니다.' }, { status: 400 })
+    return apiError('발생업체와 부적합내용은 필수입니다.', 400)
   }
   const now = new Date().toISOString()
   const defectType = typeof body.defectType === 'string' ? body.defectType.trim() : ''
   const partNo = typeof body.partNo === 'string' ? body.partNo.trim() : ''
   const defectQty = parseDefectQty(body.defectQty)
   if (defectQty === 'invalid') {
-    return NextResponse.json({ error: '불량 수량은 0 이상의 숫자로 입력하세요.' }, { status: 400 })
+    return apiError('불량 수량은 0 이상의 숫자로 입력하세요.', 400)
   }
   const record: CustomerNonconformity = {
     id: randomUUID(),
@@ -110,13 +113,15 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user || !canManageQualityRecords(user.role)) {
-    return NextResponse.json({ error: '관리자만 수정할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  if (!canManageQualityRecords(user.role)) {
+    return apiError('관리자만 수정할 수 있습니다.', 403)
   }
   const body = await req.json().catch(() => ({}))
   const id = typeof body.id === 'string' ? body.id : ''
-  if (!id) return NextResponse.json({ error: 'ID가 필요합니다.' }, { status: 400 })
+  if (!id) return apiError('ID가 필요합니다.', 400)
 
   const updates: Partial<CustomerNonconformity> = { updatedAt: new Date().toISOString() }
   if (body.occurrenceDate !== undefined) updates.occurrenceDate = parseOccurrenceDate(body.occurrenceDate)
@@ -131,7 +136,7 @@ export async function PATCH(req: NextRequest) {
   if (body.defectQty !== undefined) {
     const defectQty = parseDefectQty(body.defectQty)
     if (defectQty === 'invalid') {
-      return NextResponse.json({ error: '불량 수량은 0 이상의 숫자로 입력하세요.' }, { status: 400 })
+      return apiError('불량 수량은 0 이상의 숫자로 입력하세요.', 400)
     }
     updates.defectQty = defectQty
   }
@@ -145,22 +150,24 @@ export async function PATCH(req: NextRequest) {
   }
 
   const updated = await updateCustomerNonconformity(id, updates, variantOf(req))
-  if (!updated) return NextResponse.json({ error: '항목을 찾을 수 없습니다.' }, { status: 404 })
+  if (!updated) return apiError('항목을 찾을 수 없습니다.', 404)
   return NextResponse.json({ data: normalizeCustomerRow(updated) })
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user || !canManageQualityRecords(user.role)) {
-    return NextResponse.json({ error: '관리자만 삭제할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  if (!canManageQualityRecords(user.role)) {
+    return apiError('관리자만 삭제할 수 있습니다.', 403)
   }
   const { id } = await req.json().catch(() => ({}))
   if (!id || typeof id !== 'string') {
-    return NextResponse.json({ error: 'ID가 필요합니다.' }, { status: 400 })
+    return apiError('ID가 필요합니다.', 400)
   }
   const variant = variantOf(req)
   const removed = await deleteCustomerNonconformity(id, variant)
-  if (!removed) return NextResponse.json({ error: '항목을 찾을 수 없습니다.' }, { status: 404 })
+  if (!removed) return apiError('항목을 찾을 수 없습니다.', 404)
   await appendAuditLog({
     action: 'DELETE',
     target: auditTarget(variant),

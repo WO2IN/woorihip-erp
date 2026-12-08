@@ -1,5 +1,6 @@
 // 계측기 이력관리: 계측기 대장 + 교정 이력. 계측기 한 대가 records 한 행이고, 교정 이력은 그 안에 쌓는다.
 import { addMonths, differenceInCalendarDays, format, parseISO } from 'date-fns'
+import { cleanText } from '@/lib/text'
 
 export const GAUGES_COLLECTION = 'gauges'
 export const GAUGE_STATUSES = ['사용', '보류', '폐기'] as const
@@ -61,10 +62,6 @@ export type DueState = 'overdue' | 'soon' | 'ok' | 'none' | 'inactive'
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const ISO_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
-function text(value: unknown, max = 120) {
-  return typeof value === 'string' ? value.trim().slice(0, max) : ''
-}
-
 function pick<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
   return options.includes(value as T) ? (value as T) : fallback
 }
@@ -79,45 +76,45 @@ export function emptyGaugeInput(): GaugeInput {
 /** 요청 본문을 계측기 기본 정보로 검증한다. 잘못되면 사용자에게 보여줄 메시지를 돌려준다. */
 export function parseGaugeInput(body: unknown): { value: GaugeInput } | { error: string } {
   const raw = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
-  const no = text(raw.no, 40)
-  const name = text(raw.name, 80)
+  const no = cleanText(raw.no, 40)
+  const name = cleanText(raw.name, 80)
   if (!no) return { error: '관리번호를 입력해 주세요.' }
   if (!name) return { error: '계측기명을 입력해 주세요.' }
   const cycleMonths = Number(raw.cycleMonths)
   if (!Number.isInteger(cycleMonths) || cycleMonths < 1 || cycleMonths > 120) {
     return { error: '교정 주기는 1~120개월 사이로 입력해 주세요.' }
   }
-  const planStart = text(raw.planStart, 7)
+  const planStart = cleanText(raw.planStart, 7)
   if (planStart && !ISO_MONTH.test(planStart)) return { error: '교정 계획월을 올바르게 입력해 주세요.' }
-  const floor = text(raw.floor, 4)
+  const floor = cleanText(raw.floor, 4)
   return {
     value: {
       no,
       name,
-      spec: text(raw.spec, 200),
-      serial: text(raw.serial),
+      spec: cleanText(raw.spec, 200),
+      serial: cleanText(raw.serial, 120),
       floor: ['1', '2', '3'].includes(floor) ? floor : '',
-      location: text(raw.location),
-      owner: text(raw.owner, 40),
+      location: cleanText(raw.location, 120),
+      owner: cleanText(raw.owner, 40),
       cycleMonths,
       planStart,
       calibrationType: pick(raw.calibrationType, CALIBRATION_TYPES, '교정'),
       status: pick(raw.status, GAUGE_STATUSES, '사용'),
-      note: text(raw.note, 500),
+      note: cleanText(raw.note, 500),
     },
   }
 }
 
 export function parseCalibrationInput(raw: Record<string, unknown>): { value: CalibrationInput } | { error: string } {
-  const date = text(raw.date, 10)
+  const date = cleanText(raw.date, 10)
   if (!ISO_DATE.test(date) || Number.isNaN(parseISO(date).getTime())) return { error: '교정일을 입력해 주세요.' }
   return {
     value: {
       date,
-      agency: text(raw.agency, 80),
+      agency: cleanText(raw.agency, 80),
       result: pick(raw.result, CALIBRATION_RESULTS, '합격'),
-      certNo: text(raw.certNo, 60),
-      note: text(raw.note, 300),
+      certNo: cleanText(raw.certNo, 60),
+      note: cleanText(raw.note, 300),
     },
   }
 }

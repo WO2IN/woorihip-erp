@@ -7,9 +7,10 @@ import {
   saveFloor3WorkLog,
 } from '@/lib/storage'
 import { Floor3WorkLog } from '@/lib/floor3-work-log'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+
 import { canOperateFloor } from '@/lib/access'
 import { normalizeIssueDate } from '@/lib/lot'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 function workFloor(value: unknown): 1 | 2 | 3 {
   const floor = Number(value)
@@ -30,20 +31,20 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '기록 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '기록 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   const body = await req.json().catch(() => ({}))
   const floor = workFloor(body.floor)
   if (!canOperateFloor(requestUser, floor)) {
-    return NextResponse.json({ error: `${floor}층 작업일보는 ${floor}층 담당만 기록할 수 있습니다.` }, { status: 403 })
+    return apiError(`${floor}층 작업일보는 ${floor}층 담당만 기록할 수 있습니다.`, 403)
   }
   const company = String(body.company || '').trim()
   const product = String(body.product || '').trim()
   const unit = String(body.unit || 'EA').trim() || 'EA'
+  const note = String(body.note || '').trim().slice(0, 200)
   if (!company || !product) {
-    return NextResponse.json({ error: '업체와 품목은 필수입니다.' }, { status: 400 })
+    return apiError('업체와 품목은 필수입니다.', 400)
   }
 
   let workDate = ''
@@ -57,10 +58,10 @@ export async function POST(req: NextRequest) {
     defectQuantity = parseNonNegative(body.defectQuantity, '불량수')
     sampleQuantity = parseNonNegative(body.sampleQuantity, '검사시료')
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : '수량이 올바르지 않습니다.' }, { status: 400 })
+    return apiError(error instanceof Error ? error.message : '수량이 올바르지 않습니다.', 400)
   }
   if (workQuantity === 0 && defectQuantity === 0 && sampleQuantity === 0) {
-    return NextResponse.json({ error: '작업수량, 불량수, 검사시료 중 하나는 입력해주세요.' }, { status: 400 })
+    return apiError('작업수량, 불량수, 검사시료 중 하나는 입력해주세요.', 400)
   }
 
   const existing = (await readFloor3WorkLogs()).find((item) =>
@@ -79,6 +80,7 @@ export async function POST(req: NextRequest) {
     defectQuantity,
     sampleQuantity,
     totalQuantity: 0,
+    ...(note ? { note } : {}),
     createdAt: existing?.createdAt || now,
     createdBy: existing?.createdBy || requestUser.displayName,
     createdById: existing?.createdById || requestUser.id,
@@ -106,20 +108,19 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '삭제 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '삭제 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   const { id } = await req.json().catch(() => ({}))
   if (!id || typeof id !== 'string') {
-    return NextResponse.json({ error: '삭제할 기록 ID가 필요합니다.' }, { status: 400 })
+    return apiError('삭제할 기록 ID가 필요합니다.', 400)
   }
   const preview = (await readFloor3WorkLogs()).find((item) => item.id === id)
   if (!canOperateFloor(requestUser, preview?.floor ?? 3)) {
-    return NextResponse.json({ error: `${preview?.floor ?? 3}층 작업일보는 해당 층 담당만 삭제할 수 있습니다.` }, { status: 403 })
+    return apiError(`${preview?.floor ?? 3}층 작업일보는 해당 층 담당만 삭제할 수 있습니다.`, 403)
   }
   const removed = await deleteFloor3WorkLog(id)
-  if (!removed) return NextResponse.json({ error: '기록을 찾을 수 없습니다.' }, { status: 404 })
+  if (!removed) return apiError('기록을 찾을 수 없습니다.', 404)
   await recomputeFloor3WorkLogTotals(removed.company, removed.product, removed.unit, removed.floor ?? 3)
   await appendAuditLog({
     action: 'DELETE',

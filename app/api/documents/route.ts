@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { readMetadata, updateMetadata, appendMetadata, appendAuditLog } from '@/lib/storage'
 import { normalizeLot, buildLotEnd, yearFromIssueDate } from '@/lib/lot'
-import { getUserFromHeaders, canEdit } from '@/lib/auth'
+
 import { canOperateFloor } from '@/lib/access'
+import { apiError, authorize, largeJson } from '@/lib/api-helpers'
+import { localIsoDate } from '@/lib/date-nav'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -19,7 +21,6 @@ export async function GET(req: NextRequest) {
   const query = searchParams.get('query') || ''
 
   let docs = await readMetadata()
-
 
   // =========================
   // 발행일 검색
@@ -168,7 +169,7 @@ export async function GET(req: NextRequest) {
 
 
 
-  return NextResponse.json({
+  return await largeJson(req, {
     data: docs,
     total: docs.length
   })
@@ -178,20 +179,27 @@ export async function GET(req: NextRequest) {
 
 
 
+const EDITABLE_FIELDS = new Set([
+  'company', 'documentType', 'lotStart', 'lotEnd', 'product', 'material', 'specification',
+  'shipmentCategory', 'floor', 'quantity', 'quantityUnit', 'issueDate', 'note', 'consumedInboundId',
+])
+
 export async function PATCH(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '문서 수정 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '문서 수정 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
 
-  const body = await req.json()
+  const body = await req.json().catch(() => null)
 
-  const { id, ...updates } = body
+  // 화면에서 고칠 수 있는 필드만 받는다. storagePath·작성자 같은 내부 필드를 바꾸면
+  // /api/file 로 등록되지 않은 파일(서명·증명사진)을 받을 수 있게 되므로 막는다.
+  const { id, ...raw } = body ?? {}
+  const updates: Record<string, any> = Object.fromEntries(Object.entries(raw).filter(([key]) => EDITABLE_FIELDS.has(key)))
   const currentDocument = (await readMetadata()).find(document => document.id === id)
   if (currentDocument && ('quantity' in updates || 'floor' in updates || 'consumedInboundId' in updates)) {
     const nextFloor = updates.floor ?? currentDocument.floor
     if (!canOperateFloor(requestUser, currentDocument.floor) || !canOperateFloor(requestUser, nextFloor)) {
-      return NextResponse.json({ error: '다른 층 출고 수량은 수정할 수 없습니다.' }, { status: 403 })
+      return apiError('다른 층 출고 수량은 수정할 수 없습니다.', 403)
     }
   }
   if ('consumedInboundId' in updates) {
@@ -207,14 +215,7 @@ export async function PATCH(req: NextRequest) {
 
   if (!id) {
 
-    return NextResponse.json(
-      {
-        error:'ID가 필요합니다.'
-      },
-      {
-        status:400
-      }
-    )
+    return apiError('ID가 필요합니다.', 400)
 
   }
 
@@ -313,14 +314,7 @@ export async function PATCH(req: NextRequest) {
 
   if(!success){
 
-    return NextResponse.json(
-      {
-        error:'문서를 찾을 수 없습니다.'
-      },
-      {
-        status:404
-      }
-    )
+    return apiError('문서를 찾을 수 없습니다.', 404)
 
   }
 
@@ -334,12 +328,11 @@ export async function PATCH(req: NextRequest) {
 
 
 export async function POST(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers);
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '등록 권한이 없습니다.' }, { status: 403 });
-  }
+  const auth = await authorize(req, { editDenied: '등록 권한이 없습니다.' });
+  if ('response' in auth) return auth.response;
+  const { user: requestUser } = auth;
 
-  const body = await req.json();
+  const body = await req.json().catch(() => ({}));
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
@@ -354,7 +347,7 @@ export async function POST(req: NextRequest) {
     product: body.product || '',
     quantity: Number(body.quantity) || 0,
     quantityUnit: body.quantityUnit || 'EA',
-    issueDate: body.issueDate || now.slice(0, 10),
+    issueDate: body.issueDate || localIsoDate(),
     lotStart: body.lotStart || '',
     material: body.material || '-',
     fileSize: 0,

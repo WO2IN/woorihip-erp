@@ -179,9 +179,6 @@ export function RecordListPagination({
   total: number
   onPage: (page: number) => void
 }) {
-  if (totalPages <= 1) return null
-  const from = (page - 1) * RECORDS_PER_PAGE + 1
-  const to = Math.min(page * RECORDS_PER_PAGE, total)
   const pages = useMemo(() => {
     if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1)
     const set = new Set<number>([1, totalPages, page, page - 1, page + 1])
@@ -193,6 +190,9 @@ export function RecordListPagination({
     }
     return out
   }, [page, totalPages])
+  if (totalPages <= 1) return null
+  const from = (page - 1) * RECORDS_PER_PAGE + 1
+  const to = Math.min(page * RECORDS_PER_PAGE, total)
 
   return (
     <div className="flex flex-col gap-2 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

@@ -1,22 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUserFromHeaders } from '@/lib/auth'
+
 import { canOperateFloor } from '@/lib/access'
 import { localIsoDate } from '@/lib/date-nav'
 import { writeMyTaskCheck } from '@/lib/my-tasks'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 const TASK_KEY = /^[123]:(daily|5s|temp|process|worklog)$/
 
 export async function POST(req: NextRequest) {
-  const user = await getUserFromHeaders(req.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user } = auth
 
   const body = await req.json().catch(() => ({}))
   const key = String(body.key ?? '')
-  if (!TASK_KEY.test(key)) return NextResponse.json({ error: '잘못된 업무입니다.' }, { status: 400 })
+  if (!TASK_KEY.test(key)) return apiError('잘못된 업무입니다.', 400)
 
   const floor = key.charAt(0)
   if (user.role === 'admin' || !canOperateFloor(user, floor)) {
-    return NextResponse.json({ error: '담당 층의 업무만 완료 처리할 수 있습니다.' }, { status: 403 })
+    return apiError('담당 층의 업무만 완료 처리할 수 있습니다.', 403)
   }
 
   await writeMyTaskCheck(user.id, localIsoDate(), key, Boolean(body.done))

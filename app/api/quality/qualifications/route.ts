@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canManageQualityRecords, getUserFromHeaders } from '@/lib/auth'
+import { canManageQualityRecords } from '@/lib/auth'
 import {
   migrateQualificationLedgerCertNumbers,
   normalizeQualificationLedgerRow,
@@ -9,7 +9,7 @@ import {
 import { parseDataUrlPhoto, reconcileQualificationIdPhoto } from '@/lib/qualification-id-photo'
 import { appendAuditLog } from '@/lib/storage'
 import { getSetting, setSetting } from '@/lib/records'
-import type { UserRole } from '@/lib/types'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const runtime = 'nodejs'
 
@@ -102,15 +102,17 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  const role = user?.role as UserRole | undefined
-  if (!user || !role || !canManageQualityRecords(role)) {
-    return NextResponse.json({ error: '관리자만 수정할 수 있습니다.' }, { status: 403 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  const role = user.role
+  if (!canManageQualityRecords(role)) {
+    return apiError('관리자만 수정할 수 있습니다.', 403)
   }
 
   const body = await request.json().catch(() => null)
   if (!Array.isArray(body?.rows)) {
-    return NextResponse.json({ error: '자격인증 데이터가 올바르지 않습니다.' }, { status: 400 })
+    return apiError('자격인증 데이터가 올바르지 않습니다.', 400)
   }
 
   const previous = await loadRows()
@@ -119,12 +121,12 @@ export async function PUT(request: NextRequest) {
   const reconciledRows: QualificationLedgerRow[] = []
   for (const item of body.rows) {
     if (!item || typeof item !== 'object') {
-      return NextResponse.json({ error: '자격인증 데이터가 올바르지 않습니다.' }, { status: 400 })
+      return apiError('자격인증 데이터가 올바르지 않습니다.', 400)
     }
     const raw = item as RawLedgerRow
     const rowId = typeof raw.id === 'string' ? raw.id.trim() : ''
     if (!rowId) {
-      return NextResponse.json({ error: '자격인증 데이터가 올바르지 않습니다.' }, { status: 400 })
+      return apiError('자격인증 데이터가 올바르지 않습니다.', 400)
     }
 
     const previousRow = previousById.get(rowId)
@@ -135,7 +137,7 @@ export async function PUT(request: NextRequest) {
 
     const normalized = normalizeQualificationLedgerRow({ ...raw, idPhotoFileId })
     if (!normalized) {
-      return NextResponse.json({ error: '성명과 자격명은 필수입니다.' }, { status: 400 })
+      return apiError('성명과 자격명은 필수입니다.', 400)
     }
     reconciledRows.push(normalized)
   }

@@ -389,7 +389,7 @@ export function ReplyGap({ rate, target }: { rate: number | null; target: number
   return <span className={cn('font-semibold', ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600')}>{gapText(rate, target)}</span>
 }
 
-export function Verdict({ ok, compact, passLabel = '달성', failLabel = '미달', className }: { ok: boolean | null; compact?: boolean; passLabel?: string; failLabel?: string; className?: string }) {
+export function Verdict({ ok, passLabel = '달성', failLabel = '미달', className }: { ok: boolean | null; compact?: boolean; passLabel?: string; failLabel?: string; className?: string }) {
   if (ok == null) return <span className="text-xs text-muted-foreground/60">—</span>
   return (
     <span className={cn(

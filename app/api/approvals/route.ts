@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { findUserById, getUserFromHeaders, listUsers } from '@/lib/auth'
+import { findUserById, listUsers } from '@/lib/auth'
 import { decodeApprovalFiles, storeApprovalFiles } from '@/lib/approval-files'
 import {
   APPROVALS_COLLECTION,
@@ -23,12 +23,14 @@ import { RICH_TEXT_HTML_MAX, RICH_TEXT_PLAIN_MAX, richTextPlain, sanitizeRichTex
 import { insertRecordPrepared, getSetting, listRecords } from '@/lib/records'
 import { departmentForPerson } from '@/lib/organization'
 import { appendAuditLog } from '@/lib/storage'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 const TITLE_MAX = 80
 
 export async function GET(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
 
   const all = await listRecords<ApprovalRequest>(APPROVALS_COLLECTION)
   const pendingCount = unreadCount(all, user.id)
@@ -61,8 +63,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
 
   const body = await request.json().catch(() => null) as { title?: unknown; body?: unknown; finalApproverId?: unknown; target?: unknown; draft?: unknown; files?: unknown } | null
   const title = typeof body?.title === 'string' ? body.title.trim() : ''
@@ -71,7 +74,7 @@ export async function POST(request: NextRequest) {
   const plain = richTextPlain(text)
   const finalApproverId = typeof body?.finalApproverId === 'string' ? body.finalApproverId.trim() : ''
   const target = readApprovalTarget(body?.target)
-  if (target && 'error' in target) return NextResponse.json({ error: target.error }, { status: 400 })
+  if (target && 'error' in target) return apiError(target.error, 400)
   const organization = await getSetting<unknown>('organization', null)
   const rawDraft = body?.draft && typeof body.draft === 'object' ? { ...(body.draft as Record<string, unknown>) } : body?.draft
   if (rawDraft && typeof rawDraft === 'object' && (rawDraft as { kind?: unknown }).kind === 'proposal') {
@@ -79,33 +82,33 @@ export async function POST(request: NextRequest) {
       ? (rawDraft as { department: string }).department.trim().slice(0, 40)
       : ''
     const department = submitted || departmentForPerson(organization, user.displayName)
-    if (!department) return NextResponse.json({ error: '작성부서를 입력해 주세요.' }, { status: 400 })
+    if (!department) return apiError('작성부서를 입력해 주세요.', 400)
     ;(rawDraft as { department: string }).department = department
   }
   if (rawDraft && typeof rawDraft === 'object' && (rawDraft as { kind?: unknown }).kind === 'leave' && typeof (rawDraft as { detail?: unknown }).detail === 'string') {
     ;(rawDraft as { detail: string }).detail = sanitizeRichText((rawDraft as { detail: string }).detail).slice(0, RICH_TEXT_HTML_MAX)
   }
   const draft = readApprovalDraft(rawDraft)
-  if (draft && 'error' in draft) return NextResponse.json({ error: draft.error }, { status: 400 })
+  if (draft && 'error' in draft) return apiError(draft.error, 400)
   let uploads
   try {
     uploads = decodeApprovalFiles(body?.files)
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : '첨부파일을 확인하지 못했습니다.' }, { status: 400 })
+    return apiError(error instanceof Error ? error.message : '첨부파일을 확인하지 못했습니다.', 400)
   }
 
-  if (!title || !plain) return NextResponse.json({ error: '제목과 내용을 입력해 주세요.' }, { status: 400 })
-  if (title.length > TITLE_MAX || plain.length > RICH_TEXT_PLAIN_MAX || text.length > RICH_TEXT_HTML_MAX) return NextResponse.json({ error: '제목 또는 내용이 너무 깁니다.' }, { status: 400 })
-  if (!finalApproverId) return NextResponse.json({ error: '최종 결재자를 골라 주세요.' }, { status: 400 })
-  if (finalApproverId === user.id) return NextResponse.json({ error: '본인은 결재선에 넣을 수 없습니다.' }, { status: 400 })
+  if (!title || !plain) return apiError('제목과 내용을 입력해 주세요.', 400)
+  if (title.length > TITLE_MAX || plain.length > RICH_TEXT_PLAIN_MAX || text.length > RICH_TEXT_HTML_MAX) return apiError('제목 또는 내용이 너무 깁니다.', 400)
+  if (!finalApproverId) return apiError('최종 결재자를 골라 주세요.', 400)
+  if (finalApproverId === user.id) return apiError('본인은 결재선에 넣을 수 없습니다.', 400)
 
   const finalApprover = await findUserById(finalApproverId)
   if (!finalApprover || finalApprover.status === 'pending') {
-    return NextResponse.json({ error: '결재할 수 없는 사용자가 포함되어 있습니다.' }, { status: 400 })
+    return apiError('결재할 수 없는 사용자가 포함되어 있습니다.', 400)
   }
   const finalTitle = finalApprover.jobTitle?.trim() || '직급 없음'
   if (!isHigherTitle(finalTitle, user.jobTitle ?? '')) {
-    return NextResponse.json({ error: '본인보다 높은 직급만 결재선에 넣을 수 있습니다.' }, { status: 400 })
+    return apiError('본인보다 높은 직급만 결재선에 넣을 수 있습니다.', 400)
   }
   const finalStep: ApprovalStep = {
     userId: finalApprover.id,
@@ -130,7 +133,7 @@ export async function POST(request: NextRequest) {
   } else if (!isTeamLeadTitle(finalTitle)) {
     const reviewers = teamLeadReviewers(organization, await listUsers(), user.displayName)
     if (reviewers.length === 0) {
-      return NextResponse.json({ error: '같은 팀에 검토할 차장·부장이 없습니다.' }, { status: 400 })
+      return apiError('같은 팀에 검토할 차장·부장이 없습니다.', 400)
     }
     steps = [
       {
@@ -147,7 +150,7 @@ export async function POST(request: NextRequest) {
 
   if (target) {
     const open = await ensureApprovalTargetFree(target)
-    if (!open.ok) return NextResponse.json({ error: open.error }, { status: 400 })
+    if (!open.ok) return apiError(open.error, 400)
   }
 
   const id = randomUUID()
@@ -155,7 +158,7 @@ export async function POST(request: NextRequest) {
   try {
     files = await storeApprovalFiles(id, uploads, user.displayName)
   } catch {
-    return NextResponse.json({ error: '첨부파일을 저장하지 못했습니다.' }, { status: 500 })
+    return apiError('첨부파일을 저장하지 못했습니다.', 500)
   }
 
   const created = await insertRecordPrepared<ApprovalRequest>(APPROVALS_COLLECTION, (existing) => {

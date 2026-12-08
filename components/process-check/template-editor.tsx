@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { ProcessFieldSpec, ProcessFloor, ProcessTemplate } from '@/lib/process-checklist'
+import { lineName, linesOf } from '@/lib/production-lines'
 import { confirmModal } from '@/components/shared/confirm-modal'
 import { ORG_EMPTY, formatSpecNumber } from './model'
 
@@ -138,6 +139,7 @@ export function TemplateEditor({
   const [name, setName] = useState(template?.name ?? '')
   const [department, setDepartment] = useState(template?.department ?? '')
   const [inspector, setInspector] = useState(template?.inspector ?? '')
+  const [lineNo, setLineNo] = useState<number | undefined>(template?.lineNo)
   const [orgDepartments, setOrgDepartments] = useState<{ name: string; people: string[] }[]>([])
 
   // 부서·점검자는 조직도에 등록된 목록에서만 고른다.
@@ -232,7 +234,7 @@ export function TemplateEditor({
       const response = await fetch('/api/process-templates', {
         method: template ? 'PATCH' : 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ id: template?.id, floor, name: name.trim(), department: department.trim(), inspector: inspector.trim(), sections: cleaned }),
+        body: JSON.stringify({ id: template?.id, floor, name: name.trim(), department: department.trim(), inspector: inspector.trim(), lineNo: lineNo ?? null, sections: cleaned }),
       })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(result.error || '저장에 실패했습니다.')
@@ -280,7 +282,28 @@ export function TemplateEditor({
         점검 이름
         <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="예: 2층 니켈 라인" />
       </label>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1.5 text-sm font-medium">
+          <span>라인</span>
+          <Select
+            value={lineNo ? String(lineNo) : ORG_EMPTY}
+            onValueChange={(value) => setLineNo(!value || value === ORG_EMPTY ? undefined : Number(value))}
+          >
+            <SelectTrigger aria-label="라인" className="h-10 w-full bg-background">
+              {lineName(floor, lineNo) || '라인 선택'}
+            </SelectTrigger>
+            <SelectContent className="max-h-60">
+              <SelectGroup>
+                <SelectItem value={ORG_EMPTY} className="py-2 text-muted-foreground">라인 미지정</SelectItem>
+                {linesOf(floor).map((line) => (
+                  <SelectItem key={line.no} value={String(line.no)} className="py-2">
+                    <span className="font-medium">{lineName(floor, line.no)}</span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
         <div className="space-y-1.5 text-sm font-medium">
           <span>부서</span>
           <Select

@@ -1,13 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowRightIcon,
   Building2Icon,
   ClipboardCheckIcon,
   FactoryIcon,
+  FlaskConicalIcon,
   PlusIcon,
   ThermometerIcon,
   Trash2Icon,
@@ -43,6 +44,8 @@ type SummaryItem = {
   name: string
   meta?: string
   inspector?: string
+  /** 묶음 이름(예: 공정 점검의 라인). 있으면 목록을 이 이름별로 나눠 보여 준다. */
+  group?: string
   gap?: string
   href: string
   status: TodayStatus
@@ -388,7 +391,7 @@ function FloorSheets({
         </div>
       </div>
 
-      <div role="tablist" aria-label="점검 종류" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <div role="tablist" aria-label="점검 종류" className="grid grid-cols-2 gap-2 lg:grid-cols-5">
         {cards.map((item) => {
           const TabIcon = ICONS[item.icon]
           const missing = missingOf(item)
@@ -428,6 +431,21 @@ function FloorSheets({
             </button>
           )
         })}
+        {/* 액분석은 점검 목록이 아니라 층별 기록시트 화면이라, 누르면 바로 이동한다. */}
+        {/^[123]$/.test(selectedFloor) && (
+          <Link
+            href={`/checksheets/liquid-analysis?floor=${selectedFloor}`}
+            className="flex items-center gap-3 rounded-xl border border-border bg-card/60 px-3.5 py-3 text-left transition-all hover:bg-card active:scale-[0.99]"
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-300">
+              <FlaskConicalIcon className="size-[1.1rem]" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-muted-foreground">액분석</span>
+              <span className="block text-xs text-muted-foreground">기록시트 열기</span>
+            </span>
+          </Link>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
@@ -449,20 +467,24 @@ function FloorSheets({
         </div>
 
         {items.length > 0 ? (
-          items.map((item) => (
-            <TargetRow
-              key={item.id}
-              href={item.href}
-              name={item.name}
-              department={item.meta}
-              person={item.inspector}
-              status={item.status}
-              statusLabel={item.statusLabel}
-              gap={item.gap}
-              todayLabel={todayLabel}
-              kind={KIND_OF[card.icon]}
-              trailing={canAdd ? <RowDelete icon={card.icon} id={item.id} name={item.name} /> : null}
-            />
+          items.map((item, index) => (
+            <Fragment key={item.id}>
+              {item.group && item.group !== items[index - 1]?.group && (
+                <p className="border-b border-border/70 bg-muted/20 px-4 py-1.5 text-xs font-bold text-muted-foreground">{item.group}</p>
+              )}
+              <TargetRow
+                href={item.href}
+                name={item.name}
+                department={item.meta}
+                person={item.inspector}
+                status={item.status}
+                statusLabel={item.statusLabel}
+                gap={item.gap}
+                todayLabel={todayLabel}
+                kind={KIND_OF[card.icon]}
+                trailing={canAdd ? <RowDelete icon={card.icon} id={item.id} name={item.name} /> : null}
+              />
+            </Fragment>
           ))
         ) : (
           <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">

@@ -24,9 +24,9 @@ import { scrollToTodayColumn } from '@/components/checksheets/scroll-to-today'
 
 interface TempHumidityEntry {
   day: number
-  temperature: string | null
-  humidity: string | null
-  checker: string | null
+  temperature?: string | null
+  humidity?: string | null
+  checker?: string | null
   checkedBy?: string | null
   checkedAt?: string | null
 }

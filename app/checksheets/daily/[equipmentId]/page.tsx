@@ -53,7 +53,7 @@ export default async function DailyCheckDetailPage({
     getEquipmentEmergencyHistories(equipId),
   ])
   const entries = await getDailyCheckEntries(sheet.id)
-  const holidays: number[] = (sheet as any).holidays ?? []
+  const holidays: number[] = sheet.holidays ?? []
 
   async function saveApproval(fields: { writer?: string; reviewer?: string; approver?: string }) {
     'use server'
@@ -168,10 +168,10 @@ export default async function DailyCheckDetailPage({
           items={items}
           entries={entries}
           holidays={holidays}
-          workdays={(sheet as any).workdays ?? []}
+          workdays={sheet.workdays ?? []}
           onToggleHoliday={canManage ? toggleHoliday : undefined}
           canManage={canManage}
-          markLog={(sheet as any).markLog ?? []}
+          markLog={sheet.markLog ?? []}
           inspector={{
             name: equip.inspectorName ?? '',
             desc: equip.inspectorDesc ?? '',
@@ -182,8 +182,8 @@ export default async function DailyCheckDetailPage({
             desc: equip.managerDesc ?? '',
             cycle: equip.managerCycle ?? '',
           }}
-          inspectorMarks={(sheet as any).inspectorMarks ?? []}
-          managerMarks={(sheet as any).managerMarks ?? []}
+          inspectorMarks={sheet.inspectorMarks ?? []}
+          managerMarks={sheet.managerMarks ?? []}
         />
 
         <EmergencyActionCard equipmentId={equipId} equipment={equip} guides={guides} histories={histories} canManage={canManage} />

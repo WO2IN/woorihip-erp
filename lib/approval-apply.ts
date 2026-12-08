@@ -7,7 +7,8 @@ import {
 import { STAMP_KEYS, type ChangeRequest, type StampKey } from '@/lib/change-request'
 import { APPROVAL_STEPS, INTERNAL_AUDITOR_EXAM_COLLECTION, type InternalAuditorExamApproval, type InternalAuditorExamRecord } from '@/lib/internal-auditor-exam'
 import { INSPECTOR_EXAM_COLLECTION } from '@/lib/inspector-exam'
-import { getSetting, listRecords, patchRecord, setSetting } from '@/lib/records'
+import { LIQUID_SIGNS_COLLECTION, type LiquidSignRecord } from '@/lib/liquid-analysis'
+import { getSetting, listRecords, patchRecord, putRecord, setSetting } from '@/lib/records'
 import { emptyStampEntry, readStampBook, SUITABILITY_STAMPS_KEY, type SuitabilityStampStep } from '@/lib/suitability-stamps'
 
 const CHANGE_REQUESTS_KEY = 'development-change-requests'
@@ -48,6 +49,12 @@ async function suitabilityOwner(personId: string, step: SuitabilityStampStep) {
   return book[personId]?.signs[step] ?? ''
 }
 
+async function liquidSignRecord(target: Extract<ApprovalTarget, { kind: 'liquid-analysis' }>) {
+  const id = `${target.floor}-${target.date}`
+  const found = (await listRecords<LiquidSignRecord>(LIQUID_SIGNS_COLLECTION)).find((row) => row.id === id)
+  return found ?? { id, floor: target.floor as LiquidSignRecord['floor'], date: target.date, signs: {} }
+}
+
 // 반환 타입을 적어 두지 않으면 두 결과가 하나로 합쳐져 'error' in found 로 갈라도 error 가 string | undefined 로 남는다.
 async function examRows(target: Extract<ApprovalTarget, { kind: 'exam' }>): Promise<{ error: string } | { collection: string; rows: InternalAuditorExamRecord[] }> {
   const collection = target.examKind === 'auditor' ? INTERNAL_AUDITOR_EXAM_COLLECTION : INSPECTOR_EXAM_COLLECTION
@@ -76,6 +83,8 @@ export async function ensureApprovalTargetFree(target: ApprovalTarget): Promise<
     if (!row) return { ok: false, error: '저장한 변경요청을 찾지 못했습니다.' }
     if (!changeStampOpen(row, target.stamp)) return { ok: false, error: '이 칸은 지금 서명할 수 없습니다.' }
     if (row.signs?.[target.stamp]) return { ok: false, error: '이 칸에는 이미 서명이 있습니다.' }
+  } else if (target.kind === 'liquid-analysis') {
+    if ((await liquidSignRecord(target)).signs[target.step]) return { ok: false, error: '이 칸에는 이미 서명이 있습니다.' }
   }
 
   const key = approvalTargetKey(target)
@@ -114,6 +123,14 @@ export async function applyApprovalTarget(target: ApprovalTarget | undefined, si
     return { ok: true }
   }
   if (target.kind === 'lot-card' || target.kind === 'incoming-inspection' || target.kind === 'outgoing-report') return { ok: true }
+  if (target.kind === 'liquid-analysis') {
+    const record = await liquidSignRecord(target)
+    const existing = record.signs[target.step]
+    if (existing && existing.userId !== signer.id) return { ok: false, error: '이 칸에는 이미 서명이 있습니다.' }
+    record.signs[target.step] = { userId: signer.id, name: signer.displayName, at: new Date().toISOString() }
+    await putRecord<LiquidSignRecord>(LIQUID_SIGNS_COLLECTION, record)
+    return { ok: true }
+  }
 
   const rows = await readChangeRequests()
   const index = rows.findIndex((row) => row.id === target.requestId)

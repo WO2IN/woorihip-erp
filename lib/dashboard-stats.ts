@@ -51,15 +51,15 @@ function nextDate(date: string) {
 }
 
 /** 시트별 첫 기록일부터 오늘까지, 점검일인데 값이 없는 날. 하루 1건. */
-function countOmitted(
-  entries: { sheetId?: number | null; day?: number | null }[],
-  sheets: { id?: number | null; year?: number | null; month?: number | null; holidays?: number[]; workdays?: number[] }[],
+function countOmitted<E extends { sheetId?: number | null; day?: number | null }>(
+  entries: E[],
+  sheets: { id?: number | null; year?: number | null; month?: number | null; holidays?: number[]; workdays?: number[]; equipmentId?: number; targetId?: number }[],
   targetKey: 'equipmentId' | 'targetId',
   today: string,
-  filled: (entry: any) => boolean,
+  filled: (entry: E) => boolean,
 ) {
   const byId = new Map(sheets.map((sheet) => [String(sheet.id), sheet]))
-  const byMonth = new Map(sheets.map((sheet) => [`${(sheet as any)[targetKey]}:${sheet.year}-${sheet.month}`, sheet]))
+  const byMonth = new Map(sheets.map((sheet) => [`${sheet[targetKey]}:${sheet.year}-${sheet.month}`, sheet]))
   const recorded = new Map<string, Set<string>>()
   for (const entry of entries) {
     if (!filled(entry)) continue
@@ -68,7 +68,7 @@ function countOmitted(
     if (!sheet?.year || !sheet.month || !Number.isInteger(day) || day < 1 || day > 31) continue
     const date = isoDate(sheet.year, sheet.month, day)
     if (date > today) continue
-    const targetId = String((sheet as any)[targetKey])
+    const targetId = String(sheet[targetKey])
     const days = recorded.get(targetId) ?? new Set<string>()
     days.add(date)
     recorded.set(targetId, days)
@@ -87,15 +87,15 @@ function countOmitted(
 }
 
 /** 대상별 첫 기록일부터 오늘까지, 점검해야 하는 날과 실제로 채운 날. */
-function coverageByTarget(
-  entries: { sheetId?: number | null; day?: number | null }[],
-  sheets: { id?: number | null; year?: number | null; month?: number | null; holidays?: number[]; workdays?: number[] }[],
+function coverageByTarget<E extends { sheetId?: number | null; day?: number | null }>(
+  entries: E[],
+  sheets: { id?: number | null; year?: number | null; month?: number | null; holidays?: number[]; workdays?: number[]; equipmentId?: number; targetId?: number }[],
   targetKey: 'equipmentId' | 'targetId',
   today: string,
-  filled: (entry: any) => boolean,
+  filled: (entry: E) => boolean,
 ) {
   const byId = new Map(sheets.map((sheet) => [String(sheet.id), sheet]))
-  const byMonth = new Map(sheets.map((sheet) => [`${(sheet as any)[targetKey]}:${sheet.year}-${sheet.month}`, sheet]))
+  const byMonth = new Map(sheets.map((sheet) => [`${sheet[targetKey]}:${sheet.year}-${sheet.month}`, sheet]))
   const recorded = new Map<string, Set<string>>()
   for (const entry of entries) {
     if (!filled(entry)) continue
@@ -104,7 +104,7 @@ function coverageByTarget(
     if (!sheet?.year || !sheet.month || !Number.isInteger(day) || day < 1 || day > 31) continue
     const date = isoDate(sheet.year, sheet.month, day)
     if (date > today) continue
-    const targetId = String((sheet as any)[targetKey])
+    const targetId = String(sheet[targetKey])
     const days = recorded.get(targetId) ?? new Set<string>()
     days.add(date)
     recorded.set(targetId, days)
@@ -198,10 +198,10 @@ export async function getDashboardStats(targetDate?: string) {
     readInventory(), readFloor3WorkLogs(),
     readCustomerNonconformities(), readProcessNonconformities(), readProcessChecks(), readProcessTemplates(),
     readHiddenProcessLines(), readAuditLogs(),
-    selectAll<any>('equipment'), selectAll<any>('dailyCheckItems'), selectAll<any>('equipmentPhotos'),
-    selectAll<any>('dailyCheckSheets'), selectAll<any>('dailyCheckEntries'),
-    selectAll<any>('fiveSTargets'), selectAll<any>('fiveSSheets'), selectAll<any>('fiveSEntries'),
-    selectAll<any>('tempHumidityTargets'), selectAll<any>('tempHumiditySheets'), selectAll<any>('tempHumidityEntries'),
+    selectAll('equipment'), selectAll('dailyCheckItems'), selectAll('equipmentPhotos'),
+    selectAll('dailyCheckSheets'), selectAll('dailyCheckEntries'),
+    selectAll('fiveSTargets'), selectAll('fiveSSheets'), selectAll('fiveSEntries'),
+    selectAll('tempHumidityTargets'), selectAll('tempHumiditySheets'), selectAll('tempHumidityEntries'),
     getTodayCheckStatuses(targetDate),
   ])
   const traceBarcodes = await listRecords<TraceBarcode>(TRACE_BARCODE_COLLECTION)

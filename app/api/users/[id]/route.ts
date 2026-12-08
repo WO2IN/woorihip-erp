@@ -1,24 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { findUserById, updateUser, deleteUser, hashPassword, getUserFromHeaders, canManageUsers, type UserPatch } from '@/lib/auth'
+import { findUserById, updateUser, deleteUser, hashPassword, canManageUsers, type UserPatch } from '@/lib/auth'
 import { appendAuditLog } from '@/lib/storage'
 import { isAllowedJobTitle, parseJobTitle } from '@/lib/user-job-titles'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canManageUsers(requestUser.role)) {
-    return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
+  if (!canManageUsers(requestUser.role)) {
+    return apiError('권한이 없습니다.', 403)
   }
 
   const { id } = await params
-  const body = await req.json()
+  const body = await req.json().catch(() => ({}))
   const { displayName, role, password, floor, jobTitle, duty, approve } = body
 
   const targetUser = await findUserById(id)
   if (!targetUser) {
-    return NextResponse.json({ error: '사용자를 찾을 수 없습니다.' }, { status: 404 })
+    return apiError('사용자를 찾을 수 없습니다.', 404)
   }
 
   const patch: UserPatch = {}
@@ -36,7 +39,7 @@ export async function PATCH(
   if (floor !== undefined) {
     const nextFloor = floor === '' || floor === null ? null : Number(floor)
     if (nextFloor !== null && ![1, 2, 3].includes(nextFloor)) {
-      return NextResponse.json({ error: '층은 1, 2, 3 또는 미지정만 가능합니다.' }, { status: 400 })
+      return apiError('층은 1, 2, 3 또는 미지정만 가능합니다.', 400)
     }
     const currentFloor = targetUser.floor ?? null
     if (nextFloor !== currentFloor) {
@@ -51,7 +54,7 @@ export async function PATCH(
   }
   if (jobTitle !== undefined) {
     if (!isAllowedJobTitle(jobTitle)) {
-      return NextResponse.json({ error: '유효하지 않은 직급입니다.' }, { status: 400 })
+      return apiError('유효하지 않은 직급입니다.', 400)
     }
     const next = parseJobTitle(jobTitle) ?? ''
     const current = targetUser.jobTitle?.trim() ?? ''
@@ -104,21 +107,23 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canManageUsers(requestUser.role)) {
-    return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 })
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
+  if (!canManageUsers(requestUser.role)) {
+    return apiError('권한이 없습니다.', 403)
   }
 
   const { id } = await params
 
   // Prevent deleting yourself
   if (requestUser.id === id) {
-    return NextResponse.json({ error: '자신의 계정은 삭제할 수 없습니다.' }, { status: 400 })
+    return apiError('자신의 계정은 삭제할 수 없습니다.', 400)
   }
 
   const removedUser = await findUserById(id)
   if (!removedUser) {
-    return NextResponse.json({ error: '사용자를 찾을 수 없습니다.' }, { status: 404 })
+    return apiError('사용자를 찾을 수 없습니다.', 404)
   }
 
   await deleteUser(id)

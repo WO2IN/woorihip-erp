@@ -77,13 +77,3 @@ export interface DocumentMetadata {
   updatedById?: string      // user id of last editor
 }
 
-export interface SearchFilters {
-  company?: string
-  documentType?: string
-  year?: string
-  product?: string
-  material?: string
-  specification?: string
-  lotNumber?: string
-  query?: string
-}

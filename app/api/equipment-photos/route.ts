@@ -1,22 +1,21 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { putStoredFile } from "@/lib/stored-files"
-import { canEdit, getUserFromHeaders } from "@/lib/auth"
+import { apiError, authorize } from '@/lib/api-helpers'
 
 function sanitizeFileName(name: string) {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_")
 }
 
 export async function POST(request: NextRequest) {
-  const requestUser = await getUserFromHeaders(request.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: "권한이 없습니다." }, { status: 403 })
-  }
+  const auth = await authorize(request, { editDenied: "권한이 없습니다." })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   try {
     const formData = await request.formData()
     const file = formData.get("file") as File | null
 
     if (!file) {
-      return NextResponse.json({ error: "No file provided" }, { status: 400 })
+      return apiError("No file provided", 400)
     }
 
     const fileName = `${Date.now()}-${sanitizeFileName(file.name)}`
@@ -37,6 +36,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ url: `/${stored.objectKey}`, fileId: stored.id })
   } catch (error) {
     console.error("[v0] Upload error:", error)
-    return NextResponse.json({ error: "Upload failed" }, { status: 500 })
+    return apiError("Upload failed", 500)
   }
 }

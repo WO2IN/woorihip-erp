@@ -18,6 +18,8 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
+# 서버의 '오늘' 날짜(점검 현황·내 업무·기본 날짜)를 한국 시간 기준으로
+ENV TZ=Asia/Seoul
 
 # 성적서 OCR: PDF 첫 페이지 렌더링(pdftoppm)
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*

@@ -22,6 +22,7 @@ export const PRODUCTION_LINES: Record<1 | 2 | 3, ProductionLine[]> = {
   3: [
     { no: 1, label: '바렐' },
     { no: 2, label: '랙' },
+    { no: 3, label: '알루미늄 랙' },
   ],
 }
 

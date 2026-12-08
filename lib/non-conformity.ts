@@ -47,6 +47,7 @@ export function ncVariantOf(value: unknown): NcVariant {
 /** 부적합 건에 붙이는 서류 칸 */
 export const NC_DOC_SLOTS = {
   countermeasure: { field: 'countermeasureFile', label: '대책서' },
+  phenomenon: { field: 'phenomenonFile', label: '불량현상' },
   car: { field: 'carFile', label: 'CAR' },
   reply: { field: 'replyFile', label: '고객 회신서' },
   validity: { field: 'validityFile', label: '유효성 확인 기록' },
@@ -80,6 +81,8 @@ export interface CustomerNonconformity {
   remarks?: string
   /** 대책서 PDF */
   countermeasureFile?: CountermeasureFile | null
+  /** 불량현상 파일 (입고 부적합) */
+  phenomenonFile?: CountermeasureFile | null
   /** CAR · 고객 회신서 · 유효성 확인 기록 파일 (대책서와 같은 방식으로 올린다) */
   carFile?: CountermeasureFile | null
   replyFile?: CountermeasureFile | null

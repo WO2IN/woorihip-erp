@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run",
     "prod": "next build && next start",
     "backup:db": "node scripts/backup-db.mjs"
   },
@@ -19,7 +21,6 @@
     "date-fns": "^4.4.0",
     "exceljs": "^4.4.0",
     "html-to-image": "^1.11.13",
-    "iconv-lite": "^0.7.3",
     "jszip": "^3.10.1",
     "lucide-react": "^1.16.0",
     "minio": "^8.0.7",
@@ -45,9 +46,12 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.2.6",
     "postcss": "^8.5",
     "shadcn": "^4.8.0",
     "tailwindcss": "^4.2.0",
-    "typescript": "5.7.3"
+    "typescript": "5.7.3",
+    "vitest": "^5.1.2"
   }
 }

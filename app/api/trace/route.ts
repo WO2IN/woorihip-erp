@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUserFromHeaders } from '@/lib/auth'
+
 import { lotsMatch } from '@/lib/lot-link'
 import { findRecords, listRecords } from '@/lib/records'
 import { displayLot } from '@/lib/stock'
 import { readMetadata } from '@/lib/storage'
 import { findTraceBarcode } from '@/lib/trace-barcode'
 import type { TraceDoc, TraceFile, TraceInbound, TraceResult, TraceStep, TraceWorkLog } from '@/lib/trace'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,11 +29,11 @@ const sum = (values: string[]) => {
  * 입고 한 건이 LOT 여러 개·이력카드 여러 장으로 나뉘어도 바코드는 하나다.
  */
 export async function GET(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
 
   const code = (request.nextUrl.searchParams.get('code') ?? '').trim()
-  if (!code) return NextResponse.json({ error: '바코드 값이 없습니다.' }, { status: 400 })
+  if (!code) return apiError('바코드 값이 없습니다.', 400)
   const upper = code.toUpperCase()
 
   const allCards = await listRecords<Row>('lot-cards')
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest) {
     const byLot = allCards.find((row) => str(row.lotNo).toUpperCase() === upper && str(row.barcode))
     if (byLot) record = await findTraceBarcode(str(byLot.barcode))
   }
-  if (!record) return NextResponse.json({ error: '등록된 바코드가 아닙니다. 입고등록에서 발급했거나 직접 등록한 바코드만 조회됩니다.' }, { status: 404 })
+  if (!record) return apiError('등록된 바코드가 아닙니다. 입고등록에서 발급했거나 직접 등록한 바코드만 조회됩니다.', 404)
 
   const barcodeKey = record.barcode.toUpperCase()
   const cards = allCards

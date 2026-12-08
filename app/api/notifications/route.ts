@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUserFromHeaders } from '@/lib/auth'
+
 import { notificationsFor, removeNotificationsFor } from '@/lib/notifications'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,8 +10,9 @@ export const dynamic = 'force-dynamic'
  * now(서버 시계)를 같이 돌려줘서, 화면 시계가 틀려도 다음 확인 때 알림을 놓치지 않게 한다.
  */
 export async function GET(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
   const now = new Date().toISOString()
   const since = request.nextUrl.searchParams.get('since')
   const data = since
@@ -21,10 +23,11 @@ export async function GET(request: NextRequest) {
 
 /** 내 알림 지우기. body: { id } 한 건, 또는 { all: true } 전부. */
 export async function DELETE(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
   const body = await request.json().catch(() => ({}))
-  if (!body.all && typeof body.id !== 'string') return NextResponse.json({ error: '지울 알림을 골라주세요.' }, { status: 400 })
+  if (!body.all && typeof body.id !== 'string') return apiError('지울 알림을 골라주세요.', 400)
   const removed = await removeNotificationsFor(user.displayName, body.all ? undefined : [body.id])
   return NextResponse.json({ removed })
 }

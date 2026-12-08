@@ -6,7 +6,7 @@
  * 칸마다 그 범위를 병합해 글자 · 굵기 · 정렬 · 배경 · 테두리를 옮긴다.
  */
 
-import type { Borders, Cell, Worksheet } from 'exceljs'
+import type { Borders, Cell } from 'exceljs'
 
 /** 화면 서식 폭: 210mm (96dpi) */
 const SHEET_PX = (210 / 25.4) * 96

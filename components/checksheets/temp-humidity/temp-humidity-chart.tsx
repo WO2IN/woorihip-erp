@@ -9,7 +9,7 @@ import { getDayRange } from '@/lib/date-utils'
 interface TempHumidityChartProps {
   year: number
   month: number
-  entries: { day: number; temperature: string | null; humidity: string | null }[]
+  entries: { day: number; temperature?: string | null; humidity?: string | null }[]
   tempLower?: number
   tempUpper?: number
   humidityLower?: number

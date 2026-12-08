@@ -42,7 +42,7 @@ export default async function FiveSPage({
 
   const sheet = await getOrCreateFiveSSheet(tId, year, month)
   const [entries, items] = await Promise.all([getFiveSEntries(sheet.id), getFiveSCheckItems(tId)])
-  const holidays: number[] = (sheet as any).holidays ?? []
+  const holidays: number[] = sheet.holidays ?? []
 
   async function saveApproval(fields: { writer?: string; reviewer?: string; approver?: string }) {
     'use server'
@@ -73,7 +73,7 @@ export default async function FiveSPage({
           actions={
             <>
               <YearMonthPicker year={year} month={month} />
-              {canManage && <FiveSSheetEditor targetId={tId} targetName={target.name} items={items as any} />}
+              {canManage && <FiveSSheetEditor targetId={tId} targetName={target.name} items={items} />}
               <PrintButton />
               <NextCheckLink kind="fiveS" id={tId} floor={target.floor} name={target.name} />
             </>
@@ -126,10 +126,10 @@ export default async function FiveSPage({
           sheetId={sheet.id}
           year={year}
           month={month}
-          items={items as any}
+          items={items}
           entries={entries}
           holidays={holidays}
-          workdays={(sheet as any).workdays ?? []}
+          workdays={sheet.workdays ?? []}
           onToggleHoliday={canManage ? toggleHoliday : undefined}
           canManage={canManage}
         />

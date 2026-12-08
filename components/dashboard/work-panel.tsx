@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Play, RotateCcw } from 'lucide-react'
+import { AlertTriangle, Check, Play, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { confirmModal } from '@/components/shared/confirm-modal'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { lineName, linesOf } from '@/lib/production-lines'
@@ -29,6 +31,10 @@ type WorkCard = {
   floor?: string
   /** 작업한 생산 라인 번호 (0·없음 = 안 고름) */
   workLine?: number
+  /** 현장에서 체크한 불량 표시 */
+  workDefect?: boolean
+  /** 현장 비고 */
+  workNote?: string
 }
 
 const TIME = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -60,6 +66,9 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedde
   const canWrite = user?.role === 'editor' || user?.role === 'admin'
   const [cards, setCards] = useState<WorkCard[] | null>(null)
   const [busyId, setBusyId] = useState('')
+  // 관리자 번호 입력창: 열려 있으면 번호를 받을 함수가 들어 있다.
+  const [pinAsk, setPinAsk] = useState<((pin: string | null) => void) | null>(null)
+  const [pin, setPin] = useState('')
 
   const load = useCallback(async () => {
     const response = await fetch(`/api/lot-cards?barcode=${encodeURIComponent(barcode)}`, { cache: 'no-store' })
@@ -83,6 +92,50 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedde
     }
   }
 
+  function askPin() {
+    return new Promise<string | null>((resolve) => {
+      setPin('')
+      setPinAsk(() => resolve)
+    })
+  }
+
+  function closePin(value: string | null) {
+    pinAsk?.(value)
+    setPinAsk(null)
+  }
+
+  /** 작업 API 호출. 서버가 관리자 번호를 달라고 하면(공용 작업자 계정의 지우는 동작) 번호를 받아 한 번 더 보낸다. 취소하면 null. */
+  async function post(payload: Record<string, unknown>) {
+    const send = (extra: Record<string, unknown> = {}) => fetch('/api/lot-cards/work', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ...payload, ...extra }) })
+    let response = await send()
+    let body = await response.json().catch(() => null)
+    if (response.status === 403 && body?.needPin) {
+      const entered = await askPin()
+      if (entered === null) return null
+      response = await send({ pin: entered })
+      body = await response.json().catch(() => null)
+    }
+    if (!response.ok) throw new Error(body?.error ?? '작업 상태를 바꾸지 못했습니다.')
+    return body
+  }
+
+  async function saveMemo(card: WorkCard, memo: { defect?: boolean; note?: string }) {
+    if (memo.defect === true) {
+      const ok = await confirmModal({ title: '불량으로 체크할까요?', description: `${card.lotNo || '이 롤'}을 불량으로 표시하고 담당자에게 알립니다.`, confirmLabel: '불량 체크', destructive: true })
+      if (!ok) return
+    }
+    setBusyId(card.id)
+    try {
+      const body = await post({ id: card.id, action: 'memo', ...memo })
+      if (!body) return
+      setCards((current) => current?.map((item) => (item.id === card.id ? { ...item, ...body.data } : item)) ?? null)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '저장하지 못했습니다.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
   async function act(card: WorkCard, action: 'start' | 'done' | 'reset') {
     if (action === 'start' && !kgOf(card.rollWeight)) {
       const ok = await confirmModal({
@@ -94,9 +147,8 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedde
     }
     setBusyId(card.id)
     try {
-      const response = await fetch('/api/lot-cards/work', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ id: card.id, action }) })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(body?.error ?? '작업 상태를 바꾸지 못했습니다.')
+      const body = await post({ id: card.id, action })
+      if (!body) return
       setCards((current) => current?.map((item) => (item.id === card.id ? { ...item, ...body.data } : item)) ?? null)
       onChanged()
     } catch (error) {
@@ -197,8 +249,8 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedde
             const lines = linesOf(floor)
             const current = card.workLine ?? 0
             return (
-              <div key={card.id} className={cn('relative flex flex-col gap-3 overflow-hidden rounded-xl border py-3 pl-4 pr-3 md:flex-row md:items-center', tone.row)}>
-                <span className={cn('absolute inset-y-0 left-0 w-1', tone.bar)} />
+              <div key={card.id} className={cn('relative flex flex-col gap-3 overflow-hidden rounded-xl border py-3 pl-4 pr-3 md:flex-row md:flex-wrap md:items-center', tone.row, card.workDefect && 'border-red-300 dark:border-red-500/40')}>
+                <span className={cn('absolute inset-y-0 left-0 w-1', card.workDefect ? 'bg-red-500' : tone.bar)} />
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-extrabold', tone.num)}>
                     {state === 'done' ? <Check className="h-5 w-5" /> : index + 1}
@@ -207,7 +259,10 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedde
                   <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_4.5rem_minmax(0,1fr)]">
                     <div className="min-w-0">
                       <p className="text-[11px] font-semibold text-muted-foreground">LOT No.</p>
-                      <p className="truncate font-mono text-[15px] font-bold tracking-wide text-slate-900 dark:text-white">{card.lotNo || '-'}</p>
+                      <p className="flex items-center gap-1.5 truncate font-mono text-[15px] font-bold tracking-wide text-slate-900 dark:text-white">
+                        {card.lotNo || '-'}
+                        {card.workDefect && <span className="rounded bg-red-500 px-1.5 py-0.5 font-sans text-[11px] font-bold tracking-normal text-white">불량</span>}
+                      </p>
                     </div>
                     <div className="min-w-0">
                       <p className="text-[11px] font-semibold text-muted-foreground">고객 LOT No.</p>
@@ -271,11 +326,68 @@ export function WorkPanel({ barcode, status, inboundQuantity, onChanged, embedde
                     </div>
                   )}
                 </div>
+                {/* 불량 체크 · 비고 */}
+                {canWrite ? (
+                  <div className="flex w-full items-center gap-2 pl-[3.25rem] md:basis-full">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      aria-pressed={!!card.workDefect}
+                      onClick={() => void saveMemo(card, { defect: !card.workDefect })}
+                      className={cn('h-10 shrink-0 font-bold', card.workDefect ? 'border-red-500 bg-red-500 text-white hover:bg-red-600 hover:text-white' : 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30')}
+                    >
+                      <AlertTriangle className="h-4 w-4" />{card.workDefect ? '불량 체크됨' : '불량'}
+                    </Button>
+                    <Input
+                      key={`${card.id}:${card.workNote ?? ''}`}
+                      defaultValue={card.workNote ?? ''}
+                      placeholder="비고"
+                      aria-label="비고"
+                      className="h-10 min-w-0 flex-1 bg-white dark:bg-background"
+                      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                      onBlur={(event) => {
+                        const note = event.currentTarget.value.trim()
+                        if (note !== (card.workNote ?? '').trim()) void saveMemo(card, { note })
+                      }}
+                    />
+                  </div>
+                ) : (card.workDefect || card.workNote) ? (
+                  <p className="w-full pl-[3.25rem] text-sm md:basis-full">
+                    {card.workDefect && <b className="mr-2 text-red-600">불량</b>}
+                    <span className="text-muted-foreground">{card.workNote}</span>
+                  </p>
+                ) : null}
               </div>
             )
           })
         )}
       </div>
+
+      {/* 관리자 번호 (공용 작업자 계정이 작업 취소 · 불량 해제할 때) */}
+      <Dialog open={!!pinAsk} onOpenChange={(open) => { if (!open) closePin(null) }}>
+        <DialogContent className="sm:max-w-xs">
+          <DialogHeader>
+            <DialogTitle>관리자 번호</DialogTitle>
+            <DialogDescription>지우는 작업은 관리자 번호를 넣어야 합니다.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(event) => { event.preventDefault(); closePin(pin) }}>
+            <Input
+              autoFocus
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              value={pin}
+              onChange={(event) => setPin(event.target.value)}
+              className="h-14 text-center text-2xl tracking-[0.5em]"
+            />
+            <DialogFooter className="mt-4">
+              <Button type="button" variant="outline" className="h-11" onClick={() => closePin(null)}>취소</Button>
+              <Button type="submit" className="h-11" disabled={!pin.trim()}>확인</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }

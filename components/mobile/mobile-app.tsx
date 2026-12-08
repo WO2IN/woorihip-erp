@@ -45,7 +45,7 @@ export function MobileApp() {
       )}
 
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-white/10 dark:bg-card/95">
-        <div className="mx-auto grid h-16 max-w-lg grid-cols-2">
+        <div className="mx-auto grid h-16 w-full max-w-md grid-cols-2">
           {TABS.map((item) => {
             const Icon = item.icon
             const active = tab === item.key

@@ -5,14 +5,45 @@ import { findOne, insertRow, removeWhere, selectWhere, updateById, selectAll, wr
 import { canonicalFloor } from "@/lib/floor"
 import { assertTempSheetFloor, assertTempTargetFloor, floorForNewTarget, requireActor, requireManager } from "@/lib/check-access"
 import { checkStamp } from "@/lib/check-stamp"
+import type { TempHumidityEntryRow } from "@/lib/checksheet-rows"
 import { getCheckerInitial, isWeekend } from "@/lib/date-utils"
+import { notifySpecOut, specLine } from "@/lib/spec-alerts"
+
+/**
+ * 온습도 규격 이탈 알림: 이번에 적은 온도·습도가 그 장소의 상·하한(화면과 같은 기본값 10~30℃, 0~60%)을 벗어나면 알린다.
+ * 값이 그대로인 칸(다른 칸만 고친 경우)은 다시 알리지 않는다.
+ */
+async function notifyTempHumidityOut(
+  sheetId: number,
+  day: number,
+  fields: { temperature?: string | null; humidity?: string | null },
+  before: { temperature?: string | null; humidity?: string | null } | undefined,
+  by: string,
+) {
+  const sheet = await findOne("tempHumiditySheets", (s) => s.id === sheetId)
+  const target = sheet ? await findOne("tempHumidityTargets", (t) => t.id === sheet.targetId) : null
+  if (!sheet || !target) return
+  const checks = [
+    { key: "temperature" as const, label: "온도", unit: "℃", min: target.tempLower ?? 10, max: target.tempUpper ?? 30 },
+    { key: "humidity" as const, label: "습도", unit: "%", min: target.humidityLower ?? 0, max: target.humidityUpper ?? 60 },
+  ]
+  const lines = checks.flatMap(({ key, label, unit, min, max }) => {
+    const text = fields[key]
+    if (text == null || text === "" || text === before?.[key]) return []
+    const value = Number(String(text).replace(/[^0-9.\-]/g, ""))
+    if (!Number.isFinite(value) || (value >= min && value <= max)) return []
+    return [specLine(label, value, min, max, unit)]
+  })
+  const floor = Number(canonicalFloor(target.floor, target.name)) || 1
+  await notifySpecOut({ kind: "온습도", floor, where: `${target.name} · ${sheet.year}-${String(sheet.month).padStart(2, "0")}-${String(day).padStart(2, "0")}`, lines, by })
+}
 
 export async function getTempHumidityTargets() {
   return await selectAll("tempHumidityTargets")
 }
 
 export async function getTempHumidityTargetById(id: number) {
-  return await findOne("tempHumidityTargets", (t: any) => t.id === id)
+  return await findOne("tempHumidityTargets", (t) => t.id === id)
 }
 
 export async function createTempHumidityTarget(data: {
@@ -44,12 +75,12 @@ export async function createTempHumidityTarget(data: {
 export async function deleteTempHumidityTarget(id: number) {
   const actor = await requireManager()
   await assertTempTargetFloor(actor, id)
-  const sheets = await selectWhere("tempHumiditySheets", (s: any) => s.targetId === id)
-  const sheetIds = new Set(sheets.map((s: any) => s.id))
-  await removeWhere("tempHumidityEntries", (e: any) => sheetIds.has(e.sheetId))
-  await removeWhere("tempHumidityIssues", (i: any) => sheetIds.has(i.sheetId) || i.targetId === id)
-  await removeWhere("tempHumiditySheets", (s: any) => s.targetId === id)
-  await removeWhere("tempHumidityTargets", (t: any) => t.id === id)
+  const sheets = await selectWhere("tempHumiditySheets", (s) => s.targetId === id)
+  const sheetIds = new Set(sheets.map((s) => s.id))
+  await removeWhere("tempHumidityEntries", (e) => sheetIds.has(e.sheetId))
+  await removeWhere("tempHumidityIssues", (i) => sheetIds.has(i.sheetId) || i.targetId === id)
+  await removeWhere("tempHumiditySheets", (s) => s.targetId === id)
+  await removeWhere("tempHumidityTargets", (t) => t.id === id)
   revalidatePath("/checksheets/temp-humidity")
 }
 
@@ -82,7 +113,7 @@ export async function updateTempHumidityTarget(
 }
 
 export async function getOrCreateTempHumiditySheet(targetId: number, year: number, month: number) {
-  const existing = await findOne("tempHumiditySheets", (s: any) => s.targetId === targetId && s.year === year && s.month === month)
+  const existing = await findOne("tempHumiditySheets", (s) => s.targetId === targetId && s.year === year && s.month === month)
   if (existing) return existing
 
   return await insertRow("tempHumiditySheets", {
@@ -98,8 +129,8 @@ export async function getOrCreateTempHumiditySheet(targetId: number, year: numbe
 }
 
 export async function getTempHumidityEntries(sheetId: number) {
-  return (await selectWhere("tempHumidityEntries", (e: any) => e.sheetId === sheetId)).sort(
-    (a: any, b: any) => a.day - b.day,
+  return (await selectWhere("tempHumidityEntries", (e) => e.sheetId === sheetId)).sort(
+    (a, b) => a.day - b.day,
   )
 }
 
@@ -110,8 +141,8 @@ export async function upsertTempHumidityEntry(
 ) {
   const actor = await requireActor()
   await assertTempSheetFloor(actor, sheetId)
-  const existing = await findOne("tempHumidityEntries", (e: any) => e.sheetId === sheetId && e.day === day)
-  const merged = { ...(existing as any), ...fields }
+  const existing = await findOne("tempHumidityEntries", (e) => e.sheetId === sheetId && e.day === day)
+  const merged = { ...existing, ...fields }
   const hasValue = Boolean(merged.temperature || merged.humidity || merged.checker)
   const stamp = checkStamp(actor, hasValue ? "1" : null)
   const checkerSource =
@@ -126,10 +157,11 @@ export async function upsertTempHumidityEntry(
   }
 
   if (existing) {
-    await updateById("tempHumidityEntries", (existing as any).id, patch)
+    await updateById("tempHumidityEntries", existing.id, patch)
   } else {
     await insertRow("tempHumidityEntries", { sheetId, day, ...patch })
   }
+  await notifyTempHumidityOut(sheetId, day, fields, existing ?? undefined, actor.displayName)
   revalidatePath("/checksheets/temp-humidity")
   revalidatePath("/checksheets/temp-humidity/[targetId]", "layout")
 }
@@ -140,17 +172,17 @@ export async function bulkUpsertTempHumidityEntries(
 ) {
   const actor = await requireActor()
   await assertTempSheetFloor(actor, sheetId)
-  const byDay = new Map<number, any>()
-  for (const entry of await selectWhere<any>("tempHumidityEntries", (e: any) => e.sheetId === sheetId)) {
+  const byDay = new Map<number, Omit<TempHumidityEntryRow, "id"> & { id?: number }>()
+  for (const entry of await selectWhere("tempHumidityEntries", (e) => e.sheetId === sheetId)) {
     if (!byDay.has(entry.day)) byDay.set(entry.day, entry)
   }
-  const insert: Record<string, any>[] = []
-  const patches = new Map<number, Record<string, any>>()
+  const insert: Omit<TempHumidityEntryRow, "id">[] = []
+  const patches = new Map<number, Partial<TempHumidityEntryRow>>()
   for (const { day, temperature, humidity, checker } of entries) {
     const existing = byDay.get(day)
     const stamp = checkStamp(actor, "1")
     if (existing) {
-      const patch: Record<string, string> = {}
+      const patch: Partial<TempHumidityEntryRow> = {}
       if (!existing.temperature) patch.temperature = temperature
       if (!existing.humidity) patch.humidity = humidity
       const existingChecker = getCheckerInitial(existing.checker || "")
@@ -184,7 +216,7 @@ export async function bulkUpsertTempHumidityEntries(
 export async function clearTempHumidityEntries(sheetId: number) {
   const actor = await requireManager()
   await assertTempSheetFloor(actor, sheetId)
-  await removeWhere("tempHumidityEntries", (e: any) => e.sheetId === sheetId)
+  await removeWhere("tempHumidityEntries", (e) => e.sheetId === sheetId)
   revalidatePath("/checksheets/temp-humidity")
   revalidatePath("/checksheets/temp-humidity/[targetId]", "layout")
 }
@@ -203,7 +235,7 @@ export async function updateTempHumiditySheetFields(
 export async function toggleTempHumidityHoliday(sheetId: number, day: number) {
   const actor = await requireManager()
   await assertTempSheetFloor(actor, sheetId)
-  const sheet = await findOne<any>("tempHumiditySheets", (s: any) => s.id === sheetId)
+  const sheet = await findOne("tempHumiditySheets", (s) => s.id === sheetId)
   if (!sheet) return []
   if (isWeekend(sheet.year, sheet.month, day)) {
     const current: number[] = sheet.workdays ?? []
@@ -211,7 +243,7 @@ export async function toggleTempHumidityHoliday(sheetId: number, day: number) {
     const next = opening ? [...current, day].sort((a, b) => a - b) : current.filter((d: number) => d !== day)
     await updateById("tempHumiditySheets", sheetId, { workdays: next })
     if (!opening) {
-      await removeWhere("tempHumidityEntries", (e: any) => e.sheetId === sheetId && e.day === day)
+      await removeWhere("tempHumidityEntries", (e) => e.sheetId === sheetId && e.day === day)
     }
     revalidatePath("/checksheets/temp-humidity")
     revalidatePath("/checksheets/temp-humidity/[targetId]", "layout")
@@ -221,7 +253,7 @@ export async function toggleTempHumidityHoliday(sheetId: number, day: number) {
   const next = current.includes(day) ? current.filter((d: number) => d !== day) : [...current, day].sort((a, b) => a - b)
   await updateById("tempHumiditySheets", sheetId, { holidays: next })
   if (!current.includes(day)) {
-    await removeWhere("tempHumidityEntries", (e: any) => e.sheetId === sheetId && e.day === day)
+    await removeWhere("tempHumidityEntries", (e) => e.sheetId === sheetId && e.day === day)
   }
   revalidatePath("/checksheets/temp-humidity")
   revalidatePath("/checksheets/temp-humidity/[targetId]", "layout")
@@ -249,13 +281,13 @@ function cleanText(value: string | null | undefined) {
 }
 
 export async function getTempHumidityIssues(sheetId: number) {
-  return (await selectWhere("tempHumidityIssues", (i: any) => i.sheetId === sheetId)).sort((a: any, b: any) => b.id - a.id)
+  return (await selectWhere("tempHumidityIssues", (i) => i.sheetId === sheetId)).sort((a, b) => b.id - a.id)
 }
 
 export async function addTempHumidityIssue(sheetId: number, input: TempHumidityIssueInput) {
   const actor = await requireManager()
   await assertTempSheetFloor(actor, sheetId)
-  const sheet = await findOne<any>("tempHumiditySheets", (s: any) => s.id === sheetId)
+  const sheet = await findOne("tempHumiditySheets", (s) => s.id === sheetId)
   if (!sheet) throw new Error("점검표를 찾을 수 없습니다.")
   const day = Math.floor(Number(input.day))
   if (!Number.isFinite(day) || day < 1 || day > 31) throw new Error("일자를 입력해주세요.")
@@ -287,7 +319,7 @@ export async function addTempHumidityIssue(sheetId: number, input: TempHumidityI
 
 export async function updateTempHumidityIssue(id: number, input: TempHumidityIssueInput) {
   const actor = await requireManager()
-  const issue = await findOne<any>("tempHumidityIssues", (i: any) => i.id === id)
+  const issue = await findOne("tempHumidityIssues", (i) => i.id === id)
   if (!issue) throw new Error("이탈 기록을 찾을 수 없습니다.")
   await assertTempSheetFloor(actor, issue.sheetId)
   const day = Math.floor(Number(input.day))
@@ -316,10 +348,10 @@ export async function updateTempHumidityIssue(id: number, input: TempHumidityIss
 
 export async function deleteTempHumidityIssue(id: number) {
   const actor = await requireManager()
-  const issue = await findOne<any>("tempHumidityIssues", (i: any) => i.id === id)
+  const issue = await findOne("tempHumidityIssues", (i) => i.id === id)
   if (!issue) throw new Error("이탈 기록을 찾을 수 없습니다.")
   await assertTempSheetFloor(actor, issue.sheetId)
-  await removeWhere("tempHumidityIssues", (i: any) => i.id === id)
+  await removeWhere("tempHumidityIssues", (i) => i.id === id)
   revalidatePath("/checksheets/temp-humidity")
   revalidatePath("/checksheets/temp-humidity/[targetId]", "layout")
 }

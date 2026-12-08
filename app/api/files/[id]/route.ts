@@ -1,20 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUserFromHeaders } from '@/lib/auth'
 import { fileKind } from '@/lib/file-types'
 import { getStoredFile, readStoredFileBytes } from '@/lib/stored-files'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  if (!await getUserFromHeaders(req.headers)) {
-    return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
-  }
+  const auth = await authorize(req)
+  if ('response' in auth) return auth.response
   const { id } = await context.params
   if (!/^[a-f0-9-]{36}$/i.test(id)) {
-    return NextResponse.json({ error: '잘못된 파일 ID입니다.' }, { status: 400 })
+    return apiError('잘못된 파일 ID입니다.', 400)
   }
   const row = await getStoredFile(id)
-  if (!row) return NextResponse.json({ error: '파일을 찾을 수 없습니다.' }, { status: 404 })
+  if (!row) return apiError('파일을 찾을 수 없습니다.', 404)
   const buffer = await readStoredFileBytes(row)
-  if (!buffer?.length) return NextResponse.json({ error: '파일을 찾을 수 없습니다.' }, { status: 404 })
+  if (!buffer?.length) return apiError('파일을 찾을 수 없습니다.', 404)
 
   const kind = fileKind(row.original_name) ?? fileKind(row.object_key)
   const download = req.nextUrl.searchParams.get('download') === 'true' || !kind?.preview

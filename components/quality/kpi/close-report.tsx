@@ -517,7 +517,7 @@ export function DeliveryCloseReport({ year, months, ordersByMonth, total, quarte
   )
 }
 
-export function KpiClosePrintSheet({ title, year, months, closed, sample, delivery, customer, deliveryReport, standardReport, canManage, saving, onToggle }: {
+export function KpiClosePrintSheet({ title, year, months, closed, sample, delivery, deliveryReport, standardReport, canManage, saving, onToggle }: {
   title: string
   year: number
   months: PeriodStat[]

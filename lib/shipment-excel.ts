@@ -56,6 +56,7 @@ export interface ShipmentExcelWorkRow {
   totalQuantity: number
   unit: string
   createdBy: string
+  note: string
 }
 
 interface ColumnSpec {
@@ -148,6 +149,7 @@ const WORK_COLUMNS: ColumnSpec[] = [
   { header: '합계', key: 'totalQuantity', width: 14, align: 'right', numeric: true },
   { header: '단위', key: 'unit', width: 10, align: 'center' },
   { header: '작성자', key: 'createdBy', width: 14, align: 'center' },
+  { header: '비고', key: 'note', width: 30, align: 'left' },
 ]
 
 function paintRow(row: ExcelJS.Row, columnCount: number, fill: string, bottom?: Partial<ExcelJS.Border>) {

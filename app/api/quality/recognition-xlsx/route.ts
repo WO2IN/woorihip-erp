@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUserFromHeaders } from '@/lib/auth'
+
 import {
   renderRecognitionCertificateDownload,
   type RecognitionCertificateInput,
 } from '@/lib/recognition-certificate-excel'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 export const runtime = 'nodejs'
 
@@ -40,14 +41,14 @@ function toInput(person: PersonPayload): RecognitionCertificateInput | null {
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getUserFromHeaders(request.headers)
-  if (!user) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
 
   let body: { people?: PersonPayload[] }
   try {
     body = await request.json()
   } catch {
-    return NextResponse.json({ error: '요청 형식이 올바르지 않습니다.' }, { status: 400 })
+    return apiError('요청 형식이 올바르지 않습니다.', 400)
   }
 
   const people = (Array.isArray(body.people) ? body.people : [])
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
     .filter((item): item is RecognitionCertificateInput => Boolean(item))
 
   if (!people.length) {
-    return NextResponse.json({ error: '출력할 인원을 선택하세요.' }, { status: 400 })
+    return apiError('출력할 인원을 선택하세요.', 400)
   }
 
   try {
@@ -70,6 +71,6 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : '엑셀 출력에 실패했습니다.'
-    return NextResponse.json({ error: message.slice(0, 500) }, { status: 500 })
+    return apiError(message.slice(0, 500), 500)
   }
 }

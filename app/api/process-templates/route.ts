@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { lineName, linesOf } from '@/lib/production-lines'
 import { appendAuditLog, deleteProcessChecksForLine, hideProcessLine, readHiddenProcessLines, readProcessTemplates, writeProcessTemplates } from '@/lib/storage'
-import { canEdit, getUserFromHeaders } from '@/lib/auth'
+
 import {
   PROCESS_LINES,
   ProcessFieldSpec,
@@ -10,6 +11,7 @@ import {
   parseChoiceOptions,
   sectionsOf,
 } from '@/lib/process-checklist'
+import { apiError, authorize } from '@/lib/api-helpers'
 
 function parseFloor(value: unknown): ProcessFloor | null {
   const floor = Number(value)
@@ -86,6 +88,12 @@ function parseText(value: unknown, max = 60) {
   return String(value ?? '').trim().slice(0, max)
 }
 
+/** 그 층에 있는 라인 번호만 받는다. 없거나 맞지 않으면 undefined(라인 미지정). */
+function parseLine(value: unknown, floor: number) {
+  const no = Number(value)
+  return linesOf(floor).some((line) => line.no === no) ? no : undefined
+}
+
 function templateLog(template: Pick<ProcessTemplate, 'floor' | 'name'>, lines: string[]) {
   return [`${template.floor}층 · ${template.name}`, ...lines].join('\n')
 }
@@ -95,6 +103,9 @@ function diffTemplate(before: ProcessTemplate, after: ProcessTemplate) {
   if (before.name !== after.name) lines.push(`이름: ${before.name} → ${after.name}`)
   if ((before.department ?? '') !== (after.department ?? '')) lines.push(`부서: ${before.department || '-'} → ${after.department || '-'}`)
   if ((before.inspector ?? '') !== (after.inspector ?? '')) lines.push(`점검자: ${before.inspector || '-'} → ${after.inspector || '-'}`)
+  if (before.lineNo !== after.lineNo) {
+    lines.push(`라인: ${lineName(before.floor, before.lineNo) || '-'} → ${lineName(after.floor, after.lineNo) || '-'}`)
+  }
   const beforeSections = sectionsOf(before)
   const afterSections = sectionsOf(after)
   const beforeSectionMap = new Map(beforeSections.map((section) => [section.id, section]))
@@ -170,20 +181,19 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '점검 추가 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '점검 추가 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   const body = await req.json().catch(() => ({}))
   const floor = parseFloor(body.floor)
   const name = String(body.name || '').trim()
-  if (!floor) return NextResponse.json({ error: '층을 선택해주세요.' }, { status: 400 })
+  if (!floor) return apiError('층을 선택해주세요.', 400)
   if (!canUseFloor(requestUser.role, requestUser.floor, floor)) {
-    return NextResponse.json({ error: '이 층에는 점검을 추가할 수 없습니다.' }, { status: 403 })
+    return apiError('이 층에는 점검을 추가할 수 없습니다.', 403)
   }
-  if (!name) return NextResponse.json({ error: '점검 이름을 입력해주세요.' }, { status: 400 })
+  if (!name) return apiError('점검 이름을 입력해주세요.', 400)
   const parsed = parseSections(body.sections ?? [{ id: 'items', title: name, fields: body.items }])
-  if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
+  if ('error' in parsed) return apiError(parsed.error, 400)
 
   const template: ProcessTemplate = {
     id: crypto.randomUUID(),
@@ -191,6 +201,7 @@ export async function POST(req: NextRequest) {
     name,
     department: parseText(body.department),
     inspector: parseText(body.inspector),
+    lineNo: parseLine(body.lineNo, floor),
     sections: parsed.sections,
     items: parsed.items,
     createdAt: new Date().toISOString(),
@@ -211,28 +222,28 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '점검 수정 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '점검 수정 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   const body = await req.json().catch(() => ({}))
   const id = String(body.id || '')
   const all = await readProcessTemplates()
   const index = all.findIndex((item) => item.id === id)
-  if (index === -1) return NextResponse.json({ error: '점검을 찾을 수 없습니다.' }, { status: 404 })
+  if (index === -1) return apiError('점검을 찾을 수 없습니다.', 404)
   if (!canUseFloor(requestUser.role, requestUser.floor, all[index].floor)) {
-    return NextResponse.json({ error: '이 층 점검은 수정할 수 없습니다.' }, { status: 403 })
+    return apiError('이 층 점검은 수정할 수 없습니다.', 403)
   }
   const previous = all[index]
   const name = body.name != null ? String(body.name).trim() : previous.name
-  if (!name) return NextResponse.json({ error: '점검 이름을 입력해주세요.' }, { status: 400 })
+  if (!name) return apiError('점검 이름을 입력해주세요.', 400)
   const parsed = body.sections == null && body.items == null
     ? { sections: previous.sections, items: previous.items }
     : parseSections(body.sections ?? [{ id: 'items', title: name, fields: body.items }])
-  if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
+  if ('error' in parsed) return apiError(parsed.error, 400)
   const department = body.department != null ? parseText(body.department) : previous.department ?? ''
   const inspector = body.inspector != null ? parseText(body.inspector) : previous.inspector ?? ''
-  all[index] = { ...all[index], name, department, inspector, sections: parsed.sections, items: parsed.items }
+  const lineNo = body.lineNo !== undefined ? parseLine(body.lineNo, previous.floor) : previous.lineNo
+  all[index] = { ...all[index], name, department, inspector, lineNo, sections: parsed.sections, items: parsed.items }
   await writeProcessTemplates(all)
   await appendAuditLog({
     action: 'UPDATE',
@@ -245,16 +256,15 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const requestUser = await getUserFromHeaders(req.headers)
-  if (!requestUser || !canEdit(requestUser.role)) {
-    return NextResponse.json({ error: '점검 삭제 권한이 없습니다.' }, { status: 403 })
-  }
+  const auth = await authorize(req, { editDenied: '점검 삭제 권한이 없습니다.' })
+  if ('response' in auth) return auth.response
+  const { user: requestUser } = auth
   const body = await req.json().catch(() => ({}))
   const id = String(body.id || '')
   const builtin = PROCESS_LINES.find((item) => item.id === id)
   if (builtin) {
     if (!builtin.floors.some((floor) => canUseFloor(requestUser.role, requestUser.floor, floor))) {
-      return NextResponse.json({ error: '이 층 점검은 삭제할 수 없습니다.' }, { status: 403 })
+      return apiError('이 층 점검은 삭제할 수 없습니다.', 403)
     }
     await hideProcessLine(id)
     await deleteProcessChecksForLine(id)
@@ -269,9 +279,9 @@ export async function DELETE(req: NextRequest) {
   }
   const all = await readProcessTemplates()
   const index = all.findIndex((item) => item.id === id)
-  if (index === -1) return NextResponse.json({ error: '점검을 찾을 수 없습니다.' }, { status: 404 })
+  if (index === -1) return apiError('점검을 찾을 수 없습니다.', 404)
   if (!canUseFloor(requestUser.role, requestUser.floor, all[index].floor)) {
-    return NextResponse.json({ error: '이 층 점검은 삭제할 수 없습니다.' }, { status: 403 })
+    return apiError('이 층 점검은 삭제할 수 없습니다.', 403)
   }
   const [removed] = all.splice(index, 1)
   await writeProcessTemplates(all)

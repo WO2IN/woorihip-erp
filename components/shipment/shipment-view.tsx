@@ -14,7 +14,6 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
-  TriangleAlert,
   X,
   ArrowDownUp,
 } from 'lucide-react'
@@ -24,7 +23,6 @@ import { buildShipmentWorkbook } from '@/lib/shipment-excel'
 import { Floor3WorkLogPanel } from '@/components/shipment/floor3-work-log-panel'
 import { LotDetailPanel } from '@/components/shipment/lot-detail-panel'
 import { StockDashboard } from '@/components/shipment/stock-status-board'
-import { ProcessCheckRecord, ProcessTemplate } from '@/lib/process-checklist'
 import { Button } from '@/components/ui/button'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { InboundRegisterView } from '@/components/shipment/inbound-register-view'
@@ -32,23 +30,17 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { lineName, linesOf } from '@/lib/production-lines'
 import { FilterChip, FilterSelect } from '@/components/shared/list-filters'
 import { useAuth } from '@/components/auth/auth-context'
-import { JSON_HEADERS } from '@/lib/auth-client'
+import { JSON_HEADERS, apiRequest } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
 import { formatDefectRate } from '@/lib/format'
-import { useDataChanged } from '@/lib/data-events'
 import { PdfViewerModal } from '@/components/explorer/pdf-viewer-modal'
-import { Floor3WorkLog } from '@/lib/floor3-work-log'
 import { DocumentMetadata } from '@/lib/types'
 import {
   StockGroup,
@@ -72,7 +64,6 @@ import {
   MoveKind,
   STOCK_TAB_ACCENT,
   TabKey,
-  UNITS,
   depletionMark,
   emptyForm,
   inDateRange,
@@ -84,8 +75,11 @@ import {
   unitRank,
 } from './ledger/model'
 import { StockTable } from './ledger/stock-table'
+import { useShipmentData } from './ledger/use-shipment-data'
 import { MovementTable } from './ledger/movement-table'
-import { ReturnedWorkLogPicker } from './ledger/returned-work-log-picker'
+import { InventoryFormDialog } from './ledger/inventory-form-dialog'
+import { AssignPreviewDialog } from './ledger/assign-preview-dialog'
+import { QuantityEditDialog, OutgoingWarningDialog } from './ledger/quantity-edit-dialogs'
 import { localIsoDate } from '@/lib/date-nav'
 
 export function ShipmentView() {
@@ -95,13 +89,6 @@ export function ShipmentView() {
   const editable = Boolean(user && user.role !== 'viewer')
   const editFloor = homeFloor(user)
   const canEditMovement = (floor: string) => canOperateFloor(user, floor)
-  const [documents, setDocuments] = useState<DocumentMetadata[]>([])
-  const [inventory, setInventory] = useState<DocumentMetadata[]>([])
-  const [workLogs, setWorkLogs] = useState<Floor3WorkLog[]>([])
-  const [processChecks, setProcessChecks] = useState<ProcessCheckRecord[]>([])
-  const [processTemplates, setProcessTemplates] = useState<ProcessTemplate[]>([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const tabParam = searchParams.get('tab')
   const [tab, setTabState] = useState<TabKey>(tabFromParam(tabParam)?.tab ?? 'flow')
@@ -152,41 +139,7 @@ export function ShipmentView() {
   const [savingAssign, setSavingAssign] = useState(false)
   const [assignPreview, setAssignPreview] = useState<{ row: StockMovement; inboundId: string } | null>(null)
 
-  const load = useCallback(async (manual = false) => {
-    if (manual) setRefreshing(true)
-    else setLoading(true)
-    try {
-      const [docRes, invRes, checkRes, templateRes, workRes] = await Promise.all([
-        fetch('/api/documents', { cache: 'no-store' }),
-        fetch('/api/inventory', { cache: 'no-store' }),
-        fetch('/api/process-checks', { cache: 'no-store' }),
-        fetch('/api/process-templates', { cache: 'no-store' }),
-        fetch('/api/floor3-work-logs', { cache: 'no-store' }),
-      ])
-      if (!docRes.ok) throw new Error('문서 목록을 불러오지 못했습니다.')
-      if (!invRes.ok) throw new Error('입고 목록을 불러오지 못했습니다.')
-      const docResult = await docRes.json()
-      const invResult = await invRes.json()
-      const checkResult = checkRes.ok ? await checkRes.json() : { data: [] }
-      const templateResult = templateRes.ok ? await templateRes.json() : { data: [] }
-      const workResult = workRes.ok ? await workRes.json() : { data: [] }
-      setDocuments(docResult.data || [])
-      setInventory(invResult.data || [])
-      setWorkLogs(workResult.data || [])
-      setProcessChecks(checkResult.data || [])
-      setProcessTemplates(templateResult.data || [])
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '목록을 불러오지 못했습니다.')
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-  useDataChanged(() => void load(true), [load])
+  const { documents, setDocuments, inventory, workLogs, processChecks, processTemplates, loading, refreshing, load } = useShipmentData()
 
   const movements = useMemo(
     () => collectMovements(documents, inventory),
@@ -287,43 +240,22 @@ export function ShipmentView() {
       setProductFilter('all')
     }
   }, [availableProducts, productFilter])
+  const matchesScope = useCallback((item: StockMovement) =>
+    (activeCompany === 'all' || item.company === activeCompany) &&
+    (activeProduct === 'all' || item.product === activeProduct) &&
+    (activeFloor === 'all' || item.floor === activeFloor),
+  [activeCompany, activeFloor, activeProduct])
   const matchesView = useCallback((item: StockMovement) => {
+    if (!matchesScope(item)) return false
     const q = query.trim().toLocaleLowerCase('ko-KR')
-    const matchesFilter =
-      (activeCompany === 'all' || item.company === activeCompany) &&
-      (activeProduct === 'all' || item.product === activeProduct) &&
-      (activeFloor === 'all' || item.floor === activeFloor)
-    if (!matchesFilter) return false
     if (!q) return true
     return [item.company, item.product, item.lot, item.floor, item.unit].join(' ').toLocaleLowerCase('ko-KR').includes(q)
-  }, [activeCompany, activeFloor, activeProduct, query])
-  const filteredMovements = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('ko-KR')
-    return movements.filter((item) => {
-      const matchesFilter =
-        (activeCompany === 'all' || item.company === activeCompany) &&
-        (activeProduct === 'all' || item.product === activeProduct) &&
-        (activeFloor === 'all' || item.floor === activeFloor)
-      if (!matchesFilter) return false
-      if (!q) return true
-      return [item.company, item.product, item.lot, item.floor, item.unit]
-        .join(' ')
-        .toLocaleLowerCase('ko-KR')
-        .includes(q)
-    })
-  }, [activeCompany, activeFloor, activeProduct, movements, query])
+  }, [matchesScope, query])
+  const filteredMovements = useMemo(() => movements.filter(matchesView), [matchesView, movements])
 
   const lotFlow = useMemo(
-    () =>
-      buildLotFlow(
-        movements.filter(
-          (item) =>
-            (activeCompany === 'all' || item.company === activeCompany) &&
-            (activeProduct === 'all' || item.product === activeProduct) &&
-            (activeFloor === 'all' || item.floor === activeFloor),
-        ),
-      ),
-    [activeCompany, activeFloor, activeProduct, movements],
+    () => buildLotFlow(movements.filter(matchesScope)),
+    [matchesScope, movements],
   )
   const stageCount = (stage: FlowLot['stage']) => lotFlow.lots.filter((lot) => lot.stage === stage).length
 
@@ -444,6 +376,7 @@ export function ShipmentView() {
     })
     return {
       row: assignPreview.row,
+      inboundId: assignPreview.inboundId,
       target: inboundChoices.find((item) => item.id === assignPreview.inboundId) ?? null,
       changes,
     }
@@ -564,9 +497,7 @@ export function ShipmentView() {
     })
     if (!ok) return
     try {
-      const response = await fetch(`/api/documents/${encodeURIComponent(row.id)}`, { method: 'DELETE', headers: JSON_HEADERS })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || '출고 삭제에 실패했습니다.')
+      await apiRequest(`/api/documents/${encodeURIComponent(row.id)}`, { method: 'DELETE', headers: JSON_HEADERS }, '출고 삭제에 실패했습니다.')
       toast.success('출고와 성적서를 삭제했습니다.')
       await load(true)
     } catch (error) {
@@ -577,13 +508,11 @@ export function ShipmentView() {
   const deleteInventory = async (id: string) => {
     if (!(await confirmModal({ title: '이 입고 내역을 삭제할까요?', confirmLabel: '삭제', destructive: true }))) return
     try {
-      const response = await fetch('/api/inventory', {
+      await apiRequest('/api/inventory', {
         method: 'DELETE',
         headers: JSON_HEADERS,
         body: JSON.stringify({ id }),
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || '입고 삭제에 실패했습니다.')
+      }, '입고 삭제에 실패했습니다.')
       toast.success('입고 내역을 삭제했습니다.')
       await load(true)
     } catch (error) {
@@ -618,13 +547,11 @@ export function ShipmentView() {
     if (row.source !== 'document') return
     setSavingAssign(true)
     try {
-      const response = await fetch('/api/documents', {
+      await apiRequest('/api/documents', {
         method: 'PATCH',
         headers: JSON_HEADERS,
         body: JSON.stringify({ id: row.id, consumedInboundId: inboundId }),
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || '차감 입고를 바꾸지 못했습니다.')
+      }, '차감 입고를 바꾸지 못했습니다.')
       setDocuments((current) => current.map((doc) => (
         doc.id === row.id ? { ...doc, consumedInboundId: inboundId || undefined } : doc
       )))
@@ -759,6 +686,7 @@ export function ShipmentView() {
           totalQuantity: log.totalQuantity,
           unit: log.unit,
           createdBy: log.createdBy ?? '',
+          note: log.note ?? '',
         })),
         ledger: [...inbound, ...outbound]
           .sort((a, b) => a.issueDate.localeCompare(b.issueDate))
@@ -1071,136 +999,18 @@ export function ShipmentView() {
         />
       )}
 
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[460px]">
-          <DialogHeader>
-            <DialogTitle>{form.id ? '입고 수정' : '입고 등록'}</DialogTitle>
-            <DialogDescription>{form.id ? '입고 내용을 고칩니다. 바코드는 바뀌지 않습니다.' : '거래명세표 기준으로 입고 한 건을 저장합니다.'}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={saveInventory} className="space-y-3 py-2">
-            <Field label="입고일자">
-              <Input type="date" value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} required />
-            </Field>
-            <Field label="업체명" required>
-              <SearchableCombobox
-                configName="companies"
-                options={formCompanies}
-                recentOptions={formCompanies.slice(0, 8)}
-                value={form.company}
-                onChange={(value) => setForm({ ...form, company: value })}
-                placeholder="업체 검색 또는 입력..."
-                className="h-10"
-              />
-            </Field>
-            <Field label="품명 (규격)" required>
-              <SearchableCombobox
-                configName="products"
-                options={formProducts}
-                recentOptions={formProducts.slice(0, 8)}
-                value={form.product}
-                onChange={(value) => setForm({ ...form, product: value })}
-                placeholder="품명 검색 또는 입력..."
-                className="h-10"
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="층">
-                <Select
-                  value={form.floor}
-                  onValueChange={(value) => setForm({ ...form, floor: String(value ?? form.floor), line: value === form.floor ? form.line : '' })}
-                  disabled={editFloor != null}
-                >
-                  <SelectTrigger aria-label="층" className="h-10 w-full bg-background px-3 disabled:opacity-70">
-                    <span>{form.floor}층</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {['1', '2', '3'].map((item) => (
-                        <SelectItem key={item} value={item} className="py-2">
-                          <span className="font-medium">{item}층</span>
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label="라인 (선택)">
-                <Select value={form.line || 'none'} onValueChange={(value) => setForm({ ...form, line: !value || value === 'none' ? '' : String(value) })}>
-                  <SelectTrigger aria-label="라인" className="h-10 w-full bg-background px-3">
-                    <span className={cn(!form.line && 'text-muted-foreground')}>
-                      {form.line ? lineName(Number(form.floor), Number(form.line)) : '라인 선택'}
-                    </span>
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    <SelectGroup>
-                      <SelectItem value="none" className="py-2 text-muted-foreground">선택 안 함</SelectItem>
-                      {linesOf(Number(form.floor)).map((item) => (
-                        <SelectItem key={item.no} value={String(item.no)} className="py-2">
-                          <span className="font-medium">{lineName(Number(form.floor), item.no)}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </div>
-            <Field label="로트번호 (선택)">
-              <Input value={form.lotStart} onChange={(event) => setForm({ ...form, lotStart: event.target.value })} placeholder="(선택)" className="h-10 px-3 text-sm" />
-            </Field>
-            <Field label="수량" required>
-              <div className="flex gap-2">
-                <Input type="number" min="0" step="any" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} required />
-                <Select value={form.quantityUnit} onValueChange={(value) => setForm({ ...form, quantityUnit: String(value ?? form.quantityUnit) })}>
-                  <SelectTrigger aria-label="단위" className="h-10 w-24 shrink-0 bg-background px-3">
-                    <span>{form.quantityUnit}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {UNITS.map((unit) => (
-                        <SelectItem key={unit} value={unit} className="py-2">
-                          <span className="font-medium">{unit}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </Field>
-            {form.id && (() => {
-              const returnedQty = Number(form.returnedQuantity || 0)
-              const total = Number(form.quantity || 0)
-              const over = returnedQty > total
-              return (
-                <div className={cn('space-y-2 rounded-lg border px-3 py-2.5', returnedQty > 0 ? 'border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-950/30' : '')}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={cn('text-sm font-semibold', returnedQty > 0 && 'text-rose-700 dark:text-rose-300')}>반품 수량</span>
-                    <div className="flex gap-1">
-                      <Button type="button" size="sm" className="h-7 rounded-full border-0 bg-rose-600 px-3 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600" onClick={() => setForm({ ...form, returnedQuantity: form.quantity })}>전량 반품</Button>
-                      {returnedQty > 0 && <Button type="button" size="sm" variant="outline" className="h-7 rounded-full border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-500/40 dark:bg-transparent dark:text-rose-300 dark:hover:bg-rose-500/10" onClick={() => setForm({ ...form, returnedQuantity: '' })}>반품 취소</Button>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Input type="number" min="0" step="any" value={form.returnedQuantity ?? ''} onChange={(event) => setForm({ ...form, returnedQuantity: event.target.value })} placeholder="0" className="h-10" />
-                    <span className="shrink-0 text-sm font-medium text-muted-foreground">{form.quantityUnit}</span>
-                  </div>
-                  <p className={cn('text-xs', over ? 'font-semibold text-rose-600' : 'text-muted-foreground')}>
-                    {over
-                      ? '반품 수량이 입고 수량보다 많습니다.'
-                      : returnedQty > 0
-                        ? `입고 ${total.toLocaleString('ko-KR')} 중 ${returnedQty.toLocaleString('ko-KR')} 반품 → 재고에는 ${(total - returnedQty).toLocaleString('ko-KR')} ${form.quantityUnit}만 잡힙니다.`
-                        : '반품한 수량을 적으면 그만큼 재고에서 빠집니다. 입고내역에는 남습니다.'}
-                  </p>
-                  {returnedQty > 0 && <ReturnedWorkLogPicker form={form} workLogs={workLogs} onChange={(ids) => setForm({ ...form, returnedWorkLogIds: ids })} />}
-                </div>
-              )
-            })()}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setFormOpen(false)} disabled={saving}>취소</Button>
-              <Button type="submit" disabled={saving}>{saving ? '저장 중…' : '저장'}</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <InventoryFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        form={form}
+        setForm={setForm}
+        onSubmit={saveInventory}
+        saving={saving}
+        editFloor={editFloor}
+        companies={formCompanies}
+        products={formProducts}
+        workLogs={workLogs}
+      />
 
       <Dialog
         open={Boolean(selectedGroup)}
@@ -1411,120 +1221,31 @@ export function ShipmentView() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={Boolean(assignPreviewView)}
-        onOpenChange={(open) => {
-          if (!open && !savingAssign) setAssignPreview(null)
+      <AssignPreviewDialog
+        preview={assignPreviewView}
+        saving={savingAssign}
+        onCancel={() => setAssignPreview(null)}
+        onConfirm={(row, inboundId) => void assignOutbound(row, inboundId)}
+      />
+
+      <QuantityEditDialog
+        edit={quantityEdit}
+        value={quantityEditValue}
+        onValueChange={setQuantityEditValue}
+        saving={isSavingEdits}
+        onClose={() => setQuantityEdit(null)}
+        onSave={() => void saveQuantityEdit()}
+      />
+
+      <OutgoingWarningDialog
+        open={isOutgoingWarningOpen}
+        onOpenChange={setIsOutgoingWarningOpen}
+        saving={isSavingEdits}
+        onConfirm={() => {
+          if (quantityEdit) void saveQuantityEdit(true)
+          else void saveEditedRows(true)
         }}
-      >
-        <DialogContent overlayClassName="!z-[100]" className="!z-[110] sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>잔량 확인</DialogTitle>
-            <DialogDescription>
-              {assignPreviewView && (
-                <>
-                  {displayDate(assignPreviewView.row.issueDate)} 출고 {formatQuantity(assignPreviewView.row.quantity, assignPreviewView.row.unit)}를{' '}
-                  {assignPreviewView.target ? `${displayDate(assignPreviewView.target.issueDate)} 입고` : '선택한 입고'}로 옮깁니다.
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            {assignPreviewView?.changes.map((item) => (
-              <div key={item.id} className="rounded-lg border border-border px-3 py-2.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>{displayDate(item.issueDate)} 입고 {formatQuantity(item.quantity, item.unit)}</span>
-                  <span className={cn('font-semibold', item.target ? 'text-sky-700 dark:text-sky-300' : 'text-foreground')}>
-                    {item.target ? '옮길 입고' : item.after > item.before ? '빠지는 입고' : '새로 붙는 입고'}
-                  </span>
-                </div>
-                <p className="mt-1.5 flex items-baseline gap-2 text-sm tabular-nums">
-                  <span className="text-muted-foreground">{formatQuantity(item.before, item.unit)}</span>
-                  <span className="text-muted-foreground">→</span>
-                  <span className={cn('text-base font-bold', item.after < 0 ? 'text-destructive' : 'text-foreground')}>
-                    {formatQuantity(item.after, item.unit)}
-                  </span>
-                </p>
-              </div>
-            ))}
-            {assignPreviewView && assignPreviewView.changes.length === 0 && (
-              <p className="text-sm text-muted-foreground">잔량은 그대로입니다.</p>
-            )}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={savingAssign} onClick={() => setAssignPreview(null)}>취소</Button>
-            <Button
-              type="button"
-              disabled={savingAssign || !assignPreview}
-              onClick={() => assignPreview && void assignOutbound(assignPreview.row, assignPreview.inboundId)}
-            >
-              {savingAssign ? '옮기는 중...' : '옮기기'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={Boolean(quantityEdit)} onOpenChange={(open) => !open && setQuantityEdit(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{quantityEdit?.kind || '출고'} 수량 수정</DialogTitle>
-            <DialogDescription>
-              {quantityEdit?.company} · {quantityEdit?.product} · {displayDate(quantityEdit?.issueDate)}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex items-center gap-2 py-2">
-            <Input
-              type="number"
-              min="0"
-              step="any"
-              value={quantityEditValue}
-              onChange={(event) => setQuantityEditValue(event.target.value)}
-            />
-            <span className="text-sm text-muted-foreground">{quantityEdit?.unit}</span>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setQuantityEdit(null)}>취소</Button>
-            <Button type="button" disabled={isSavingEdits} onClick={() => void saveQuantityEdit()}>
-              {isSavingEdits ? '저장 중...' : '저장'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isOutgoingWarningOpen} onOpenChange={setIsOutgoingWarningOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <TriangleAlert className="h-5 w-5 text-amber-500" aria-hidden="true" />
-              출고 수량을 수정하시겠습니까?
-            </DialogTitle>
-            <DialogDescription className="pt-2 leading-6">
-              출고값은 성적서와 연동된 값입니다. 수정하면 연결된 성적서 개수도 함께 변경됩니다.
-              그래도 저장하시겠습니까?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsOutgoingWarningOpen(false)}
-              disabled={isSavingEdits}
-            >
-              취소
-            </Button>
-            <Button
-              type="button"
-              disabled={isSavingEdits}
-              onClick={() => {
-                if (quantityEdit) void saveQuantityEdit(true)
-                else void saveEditedRows(true)
-              }}
-            >
-              확인하고 저장
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      />
 
       {selectedLot ? (
         <LotDetailPanel
@@ -1550,16 +1271,5 @@ export function ShipmentView() {
         />
       ) : null}
     </main>
-  )
-}
-
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <span className="block text-xs font-semibold text-muted-foreground">{label}
-        {required && <span className="ml-0.5 text-destructive">*</span>}
-      </span>
-      {children}
-    </div>
   )
 }

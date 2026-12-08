@@ -6,6 +6,7 @@ import { decodeAttachments, removeRequestAttachments, storeUploadedAttachments }
 import { getSetting, setSetting } from '@/lib/records'
 import { appendAuditLog } from '@/lib/storage'
 import type { UserRole } from '@/lib/types'
+import { apiError } from '@/lib/api-helpers'
 
 const KEY = 'development-change-requests'
 
@@ -30,20 +31,20 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   const user = await qualityAdmin(request)
-  if (!user) return NextResponse.json({ error: '관리자만 저장할 수 있습니다.' }, { status: 403 })
+  if (!user) return apiError('관리자만 저장할 수 있습니다.', 403)
 
   const body = await request.json().catch(() => null)
   const rows = await readRows()
   const current = rows.find((row) => row.id === body?.row?.id)
   const normalized = normalizeChangeRequest(body?.row, current)
-  if (!normalized) return NextResponse.json({ error: '변경요청 내용이 올바르지 않습니다.' }, { status: 400 })
+  if (!normalized) return apiError('변경요청 내용이 올바르지 않습니다.', 400)
   const next = keptChangeStamps(normalized, current, body?.clearedStamps)
   if (current?.hidden) next.hidden = true
   let uploaded
   try {
     uploaded = decodeAttachments(body?.files)
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : '첨부는 png, jpg 사진만 올릴 수 있습니다.' }, { status: 400 })
+    return apiError(error instanceof Error ? error.message : '첨부는 png, jpg 사진만 올릴 수 있습니다.', 400)
   }
   await storeUploadedAttachments(next, uploaded, current)
 
@@ -61,15 +62,15 @@ export async function PUT(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   const user = await qualityAdmin(request)
-  if (!user) return NextResponse.json({ error: '관리자만 수정할 수 있습니다.' }, { status: 403 })
+  if (!user) return apiError('관리자만 수정할 수 있습니다.', 403)
 
   const body = await request.json().catch(() => null)
   const id = typeof body?.id === 'string' ? body.id : ''
-  if (!id || typeof body?.hidden !== 'boolean') return NextResponse.json({ error: '변경요청과 숨김 여부가 필요합니다.' }, { status: 400 })
+  if (!id || typeof body?.hidden !== 'boolean') return apiError('변경요청과 숨김 여부가 필요합니다.', 400)
 
   const rows = await readRows()
   const target = rows.find((row) => row.id === id)
-  if (!target) return NextResponse.json({ error: '변경요청을 찾지 못했습니다.' }, { status: 404 })
+  if (!target) return apiError('변경요청을 찾지 못했습니다.', 404)
 
   await setSetting(KEY, rows.map((row) => {
     if (row.id !== id) return row
@@ -81,15 +82,15 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   const user = await qualityAdmin(request)
-  if (!user) return NextResponse.json({ error: '관리자만 삭제할 수 있습니다.' }, { status: 403 })
+  if (!user) return apiError('관리자만 삭제할 수 있습니다.', 403)
 
   const body = await request.json().catch(() => null)
   const id = typeof body?.id === 'string' ? body.id : ''
-  if (!id) return NextResponse.json({ error: '삭제할 변경요청이 없습니다.' }, { status: 400 })
+  if (!id) return apiError('삭제할 변경요청이 없습니다.', 400)
 
   const rows = await readRows()
   const target = rows.find((row) => row.id === id)
-  if (!target) return NextResponse.json({ error: '변경요청을 찾지 못했습니다.' }, { status: 404 })
+  if (!target) return apiError('변경요청을 찾지 못했습니다.', 404)
 
   await removeRequestAttachments(target)
   await setSetting(KEY, rows.filter((row) => row.id !== id))
