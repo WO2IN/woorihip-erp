@@ -59,3 +59,23 @@ export function defaultLotNo(now = new Date()): string {
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(now).replace(/-/g, '')
   return `${day}-01`
 }
+
+/**
+ * 복사한 카드의 LOT 번호. 같은 묶음에서 가장 큰 꼬리 번호 + 1.
+ * 예) 20261126-01 → 20261126-02. 꼬리 번호가 없으면 원본을 01 로 보고 -02 를 붙인다.
+ */
+export function nextLotNo(lot: string, siblingLots: string[]) {
+  const trimmed = lot.trim()
+  if (!trimmed) return ''
+  const match = trimmed.match(/^(.*)-(\d+)$/)
+  const base = match ? match[1] : trimmed
+  const width = match ? match[2].length : 2
+  let max = 1
+  for (const other of siblingLots) {
+    const value = other.trim()
+    if (value.startsWith(`${base}-`) && /^\d+$/.test(value.slice(base.length + 1))) {
+      max = Math.max(max, Number(value.slice(base.length + 1)))
+    }
+  }
+  return `${base}-${String(max + 1).padStart(width, '0')}`
+}

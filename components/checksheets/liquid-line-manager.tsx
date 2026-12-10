@@ -14,10 +14,6 @@ import { cn } from '@/lib/utils'
 
 const API = '/api/liquid-analysis/lines'
 
-/**
- * 액분석 라인 관리: 라인(예: 알루미늄 랙) 추가 · 이름 변경 · 순서 · 삭제.
- * 새 라인은 빈 라인으로, 또는 기존 라인의 분석 항목을 복사해서 시작한다.
- */
 export function LiquidLineManager({
   floor,
   lines,
@@ -84,7 +80,7 @@ export function LiquidLineManager({
       'h-9 rounded-lg border px-3 text-sm font-semibold transition-colors',
       active
         ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
-        : 'bg-(--color-card) text-muted-foreground hover:border-slate-400 hover:text-foreground', // bg-card 를 쓰면 전역 카드 규칙(globals.css)에 걸려 모서리·그림자가 바뀐다
+        : 'bg-(--color-card) text-muted-foreground hover:border-slate-400 hover:text-foreground',
     )
 
   return (

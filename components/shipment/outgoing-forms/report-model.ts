@@ -1,4 +1,6 @@
 import { type DimRow, type Mark, type Report } from '@/components/shipment/outgoing-forms/sheet-parts'
+import { normalizeThicknessSheets } from '@/lib/plating-thickness'
+import { DEFAULT_FORM_ID, OUTGOING_DEFAULT_FORM_ID } from '@/lib/doc-forms'
 
 export const ADHESION_SPEC = '1.제품은 스카치 Tape에 완전\n밀착후 45도 각도로 순간적으로\n떼어낸다.(돌림 및 벗겨짐)\n2.테이프 시험이 안되는 제품은\n니퍼로 90도로 상,하측으로 도금면을\n깎아 벗겨짐이 없을것.'
 
@@ -99,7 +101,7 @@ export function normalizeReport(saved: Partial<Report> | null): Report {
     floor: saved.floor === '2' || saved.floor === '3' ? saved.floor : '1',
     done: saved.done === true,
     // 양식을 아직 안 골랐으면 고객에 맞춰 고른다 (이력카드에서 넘어온 한빛 성적서 등). 직접 고른 양식은 그대로.
-    formId: saved.formId || formForCustomer(saved.customer ?? '', undefined),
+    formId: saved.formId && saved.formId !== DEFAULT_FORM_ID ? saved.formId : formForCustomer(saved.customer ?? '', undefined),
     judgment: saved.judgment === '합격' || saved.judgment === '불합격' ? saved.judgment : '',
     visual: Array.from({ length: 10 }, (_, index) => (visual[index] === 'NG' ? 'NG' : 'OK')),
     dimensions: normalizeDim(saved.dimensions),
@@ -108,13 +110,20 @@ export function normalizeReport(saved: Partial<Report> | null): Report {
     adhesionSpec: saved.adhesionSpec || ADHESION_SPEC,
     sourceLotCardId: typeof saved.sourceLotCardId === 'string' ? saved.sourceLotCardId : '',
     barcode: typeof saved.barcode === 'string' ? saved.barcode : '',
+    thickness: normalizeThicknessSheets(saved.thickness),
   }
 }
 
-/** 한빛티앤아이는 한빛 양식으로. 다른 업체로 바꾸면 한빛 양식만 기본 양식으로 되돌리고, 고른 다른 양식은 그대로 둔다. */
+/** 한빛티앤아이는 한빛 양식으로. 다른 업체로 바꾸면 한빛 양식만 기본 양식(양식 2)으로 되돌리고, 고른 다른 양식은 그대로 둔다. */
 export function formForCustomer(customer: string, current: string | undefined) {
   if (customer.includes('한빛')) return 'hanbit'
-  return current === 'hanbit' ? undefined : current
+  return current && current !== 'hanbit' && current !== DEFAULT_FORM_ID ? current : OUTGOING_DEFAULT_FORM_ID
+}
+
+/** 로트 번호 끝자리는 두 자리로 맞춘다: 4 → 04 (이미 두 자리 이상이거나 숫자가 아니면 그대로) */
+export function padLotNumber(value: string) {
+  const trimmed = value.trim()
+  return /^\d$/.test(trimmed) ? `0${trimmed}` : trimmed
 }
 
 export function joinLotRange(start: string, end: string) {

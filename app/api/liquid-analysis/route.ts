@@ -23,7 +23,6 @@ import {
 
 export const dynamic = 'force-dynamic'
 
-/** 한 층의 항목 전체와, date 를 주면 그 날짜의, from·to 를 주면 그 기간의 측정값. */
 export async function GET(request: NextRequest) {
   const auth = await authorize(request)
   if ('response' in auth) return auth.response
@@ -37,7 +36,6 @@ export async function GET(request: NextRequest) {
 
   const items = (await listRecords<LiquidItem>(LIQUID_ITEMS_COLLECTION))
     .filter((item) => item.floor === floor)
-    // 예전에 저장한 '계수' 관련 확인 표시는 계산식을 없앴으므로 뺀다.
     .map((item) => ({ ...item, note: item.note?.split(' / ').filter((note) => !note.startsWith('계수')).join(' / ') }))
     .sort((a, b) => a.lineNo - b.lineNo || a.order - b.order)
   const results = from && to
@@ -52,7 +50,6 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ lines, items, results, signs: sheet?.signs ?? {}, writer: sheet?.writer ?? '' })
 }
 
-/** 한 라인·하루치 측정값을 통째로 저장한다. 측정값과 조치사항이 모두 비어 있으면 그 날 기록을 지운다. */
 export async function PUT(request: NextRequest) {
   const auth = await authorize(request, { editDenied: '액분석 기록을 저장할 권한이 없습니다.' })
   if ('response' in auth) return auth.response
@@ -80,19 +77,17 @@ export async function PUT(request: NextRequest) {
     const confirm = typeof raw[item.id]?.confirm === 'string' ? (raw[item.id].confirm as string).trim().slice(0, 40) : ''
     if (input === null && !confirm) continue
     const value = input
-    entries[item.id] = { value, judge: judgeValue(value, item), refill: refillText(value, item), confirm }
-    // 임시 값을 그대로 둔 칸은 표시가 남는다.
-    if (value !== null && previous?.[item.id]?.sample && previous[item.id].value === value) entries[item.id].sample = true
-    // 분석값을 그대로 두면 보충 후 재분석 값도 남는다.
     const after = previous?.[item.id]?.after
-    if (value !== null && after !== undefined && previous?.[item.id]?.value === value) entries[item.id].after = after
+    const supplied = value !== null && after !== undefined && previous?.[item.id]?.value === value
+    entries[item.id] = { value, judge: judgeValue(value, item), refill: refillText(value, item), confirm }
+    if (supplied) entries[item.id].after = after
+    if (value !== null && previous?.[item.id]?.sample && previous[item.id].value === value) entries[item.id].sample = true
   }
 
   if (Object.keys(entries).length === 0) {
     await deleteRecord<LiquidResult>(LIQUID_RESULTS_COLLECTION, id)
     return NextResponse.json({ data: null })
   }
-  // 규격(관리범위) 이탈 알림: 이번에 새로 벗어났거나 값이 바뀐 채 벗어난 칸만. 임시(sample) 값은 빼고.
   const outLines = items.flatMap((item) => {
     const entry = entries[item.id]
     if (!entry || entry.value === null || entry.sample || (entry.judge !== 'low' && entry.judge !== 'high')) return []

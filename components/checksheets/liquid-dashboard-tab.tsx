@@ -20,13 +20,11 @@ import {
 import type { ProductionLine } from '@/lib/production-lines'
 import { cn } from '@/lib/utils'
 
-/** 최근 상태와 작은 추이를 보는 기간(일). */
 const DAYS = 30
 const SPARK_DAYS = 14
 
 type Status = 'ok' | 'out' | 'none'
 
-/** 기록시트와 같은 판정: 관리범위를 벗어나면 부적합. */
 function statusOf(judge: LiquidJudge): Status {
   if (judge === 'low' || judge === 'high') return 'out'
   if (judge === 'pass') return 'ok'
@@ -51,7 +49,6 @@ type ItemState = {
 }
 
 function itemState(item: LiquidItem, rows: LiquidResult[]): ItemState {
-  // 보충한 날은 보충 후 재분석 값이 그 날의 마지막 상태다.
   const measured = rows.flatMap((row) => {
     const entry = row.entries[item.id]
     const value = entry?.after ?? entry?.value
@@ -65,20 +62,17 @@ function itemState(item: LiquidItem, rows: LiquidResult[]): ItemState {
     value,
     date: latest?.date ?? '',
     previous: measured.at(-2)?.value ?? null,
-    // 지금 기준으로 다시 판정한다(대시보드는 현재 상태를 본다).
     status: statusOf(judgeValue(value, item)),
     refill: refillText(value, item),
     spark: rows.filter((row) => row.date >= sparkFrom).map((row) => row.entries[item.id]?.value ?? null),
   }
 }
 
-/** 'pH (1#)' → { name: 'pH', tank: '1#' } */
 function splitTank(name: string) {
   const match = name.match(/^(.*?)\s*\(([^)]*)\)\s*$/)
   return match ? { name: match[1], tank: match[2] } : { name, tank: '' }
 }
 
-/** 공정 · 도금조별로 묶는다. */
 function tankGroupsOf(states: ItemState[]) {
   const groups: { tank: string; states: ItemState[] }[] = []
   for (const state of states) {
@@ -92,10 +86,8 @@ function tankGroupsOf(states: ItemState[]) {
 
 const day = (date: string) => (date ? `${Number(date.slice(5, 7))}.${Number(date.slice(8))}` : '-')
 
-/** 대시보드 탭: 층의 라인별 최근 액 상태 요약. */
 export function LiquidDashboardTab({ floor, lines: lineList, process, items }: { floor: LiquidFloor; lines: ProductionLine[]; process: string; items: LiquidItem[] }) {
   const [results, setResults] = useState<LiquidResult[] | null>(null)
-  // 펼쳐 볼 라인. 없으면 라인 카드만 보여 준다.
   const [openNo, setOpenNo] = useState<number | null>(null)
   const today = localIsoDate()
 
@@ -135,7 +127,6 @@ export function LiquidDashboardTab({ floor, lines: lineList, process, items }: {
   const all = lines.flatMap((entry) => entry.states)
   const count = (status: Status) => all.filter((state) => state.status === status).length
   const todayDone = lines.filter((entry) => entry.lastDate === today).length
-  // 조치가 필요한 항목: 관리범위를 벗어난 것.
   const actions = lines.flatMap((entry) => entry.states.filter((state) => state.status === 'out').map((state) => ({ ...state, line: entry.line })))
   const opened = lines.find((entry) => entry.line.no === openNo)
 
@@ -148,7 +139,6 @@ export function LiquidDashboardTab({ floor, lines: lineList, process, items }: {
 
   return (
     <section className="space-y-4">
-      {/* 층 전체 요약: 라인 카드와 구분되게 회색 바탕의 띠 하나로 묶는다. */}
       <div className="grid grid-cols-2 overflow-hidden rounded-2xl border bg-muted/60 lg:grid-cols-4">
         {tiles.map((tile, index) => (
           <div
@@ -190,8 +180,6 @@ export function LiquidDashboardTab({ floor, lines: lineList, process, items }: {
         </div>
       )}
 
-      {/* 라인 카드: 한눈에 보고, 누르면 아래에 항목별 상세를 펼친다. */}
-      {/* 넓은 화면에서는 라인 수만큼 한 줄에 같은 폭으로 놓아 좌우 끝을 맞춘다. */}
       <div
         className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:[grid-template-columns:repeat(var(--line-cols),minmax(0,1fr))]"
         style={{ '--line-cols': lines.length } as React.CSSProperties}
@@ -216,7 +204,6 @@ export function LiquidDashboardTab({ floor, lines: lineList, process, items }: {
                 <span className="truncate font-extrabold">{lineTitle(floor, line)}</span>
                 <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform', active && 'rotate-180')} />
               </span>
-              {/* 적합·부적합·미입력 비율 막대 */}
               <span className="flex h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
                 {counts.map(({ status, n }) => n > 0 && <span key={status} className={STATUS[status].bar} style={{ width: `${(n / states.length) * 100}%` }} />)}
               </span>
@@ -244,7 +231,6 @@ export function LiquidDashboardTab({ floor, lines: lineList, process, items }: {
             <h3 className="text-base font-extrabold">{lineTitle(floor, opened.line)}</h3>
             <span className="text-xs text-muted-foreground">항목 {opened.states.length}개 · 막대의 초록 선은 보충기준</span>
           </header>
-          {/* 공정 묶음을 2단으로 놓아 길이를 줄인다. */}
           <div className="grid gap-x-6 px-4 py-2 lg:grid-cols-2">
             {tankGroupsOf(opened.states).map((group) => (
               <div key={group.tank} className="border-b py-1.5 last:border-b-0">
@@ -263,7 +249,6 @@ export function LiquidDashboardTab({ floor, lines: lineList, process, items }: {
   )
 }
 
-/** 항목 한 줄: 이름, 관리범위 안 위치 막대, 최근 14일 추이, 값, 판정. */
 function ItemLine({ state }: { state: ItemState }) {
   const { item, value, previous, status, spark } = state
   const hasRange = item.min !== null && item.max !== null && item.max > item.min
@@ -303,7 +288,6 @@ function ItemLine({ state }: { state: ItemState }) {
   )
 }
 
-/** 최근 14일 값의 작은 선. 빈 날은 건너뛴다. */
 function Spark({ values }: { values: (number | null)[] }) {
   const points = values.flatMap((value, index) => (value === null ? [] : [{ index, value }]))
   if (points.length < 2) return <span />

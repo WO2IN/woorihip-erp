@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownToLine, ArrowUpFromLine, Barcode, CheckCircle2, Inbox, LayoutGrid, Loader2, LogOut, Monitor, Play, RefreshCw, ScanBarcode, Wrench } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight, Inbox, LayoutGrid, Loader2, LogOut, Monitor, RefreshCw, ScanBarcode, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { BarcodeScanDialog } from '@/components/shared/barcode-scan-dialog'
 import { WorkDialog, type WorkDialogTarget } from '@/components/shipment/work-dialog'
 import { NotificationBell } from '@/components/layout/notification-bell'
 import { useAuth } from '@/components/auth/auth-context'
-import { BARCODE_STATUS_LABEL, type BarcodeStatus, type StatusLogEntry, type TraceBarcodeOption } from '@/lib/trace'
+import { inboundStatus, type BarcodeStatus, type StatusLogEntry, type TraceBarcodeOption } from '@/lib/trace'
+import { homeFloor } from '@/lib/access'
+import { lineName, linesOf } from '@/lib/production-lines'
 import { cleanBarcode } from '@/lib/inbound'
 import { cn } from '@/lib/utils'
 
@@ -23,18 +25,16 @@ type GroupKey = (typeof GROUPS)[number]['key']
 /** 전체 목록에서 단계 순서: 지금 손대는 작업중이 맨 위 */
 const STAGE_ORDER: GroupKey[] = ['work', 'in', 'done', 'out']
 
-const STATUS_BADGE: Record<BarcodeStatus, string> = {
-  received: 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300',
-  working: 'bg-amber-500 text-white',
-  paused: 'bg-sky-600 text-white',
-  done: 'bg-emerald-600 text-white',
-  shipReady: 'bg-emerald-600 text-white',
-  shipped: 'bg-violet-600 text-white',
-}
-
-/** 출고는 최근 7일 것만 보여 준다. */
-const SHIPPED_DAYS = 7
+/** 보기: 오늘 들어온 것 · 예전에 들어왔는데 아직 안 끝난 것 · 작업이 끝난 이력. stages 는 그 보기에서 나올 수 있는 단계. */
+const VIEWS = [
+  { key: 'today', label: '오늘 입고', stages: ['in', 'work', 'done', 'out'] },
+  { key: 'old', label: '이전 미완료', stages: ['in', 'work'] },
+  { key: 'history', label: '완료 이력', stages: ['done', 'out'] },
+] as const
+type ViewKey = (typeof VIEWS)[number]['key']
 const REFRESH_MS = 30_000
+/** 라인 버튼의 '미지정': 어느 롤에도 라인을 안 고른 입고 */
+const NO_LINE = -1
 /** 스캐너는 글자를 매우 빨리 친다. 이 간격(ms)보다 느리면 사람이 친 것으로 보고 모으던 글자를 버린다. */
 const SCAN_KEY_GAP_MS = 100
 /** 이보다 짧으면 바코드로 보지 않는다. */
@@ -62,7 +62,8 @@ function workTargetOf(row: TraceBarcodeOption): WorkDialogTarget {
   }
 }
 
-type Card = { barcode?: string; workStatus?: string }
+type Inventory = { id: string; issueDate: string; quantity: number; quantityUnit: string; rollLots?: string[]; rollQuantities?: number[] }
+type LineCard = { inventoryId?: string; barcode?: string; workLine: number }
 
 function groupOf(status: BarcodeStatus): GroupKey {
   return GROUPS.find((group) => (group.statuses as readonly string[]).includes(status))?.key ?? 'in'
@@ -72,43 +73,55 @@ function lastLog(row: TraceBarcodeOption): StatusLogEntry | undefined {
   return row.statusLog?.[row.statusLog.length - 1]
 }
 
-function ago(iso?: string) {
-  if (!iso) return ''
-  const minutes = (Date.now() - new Date(iso).getTime()) / 60_000
-  if (minutes < 1) return '방금'
-  if (minutes < 60) return `${Math.floor(minutes)}분 전`
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}시간 전`
-  return new Date(iso).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })
+/** 입고일 표시: 12월 10일 (목). 날짜를 읽지 못하면 적힌 그대로. */
+function dayText(value: string) {
+  const digits = value.replace(/\D/g, '')
+  if (digits.length < 8) return value
+  const date = new Date(Number(digits.slice(0, 4)), Number(digits.slice(4, 6)) - 1, Number(digits.slice(6, 8)))
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 (${'일월화수목금토'[date.getDay()]})`
 }
+
+const inboundKey = (row: TraceBarcodeOption) => row.inventoryId || row.id
 
 /**
  * 폰용 재고·작업 현황 (/m). 메뉴 없이 입고 · 작업중 · 작업완료 · 출고만 본다.
- * 바코드 상태(현장 작업 시작·완료로 바뀜)와 이력카드(롤) 진행을 30초마다 다시 읽는다.
+ * 바코드 상태(현장 작업 시작·완료로 바뀜)와 입고 정보를 30초마다 다시 읽는다. 입고 한 줄을 누르면 작업 창이 열린다.
  */
 export function MobileStatusBoard() {
   const { user, logout } = useAuth()
   const [rows, setRows] = useState<TraceBarcodeOption[] | null>(null)
-  const [cards, setCards] = useState<Card[]>([])
+  const [inventories, setInventories] = useState<Inventory[]>([])
   // 'all' = 처음 화면: 모든 단계를 한 목록에. 단계 탭을 누르면 그 단계만.
   const [group, setGroup] = useState<GroupKey | 'all'>('all')
-  const [floor, setFloor] = useState<'all' | '1' | '2' | '3'>('all')
+  // 담당 층이 정해진 계정은 처음에 그 층을 보여 준다 (다른 층·전체도 눌러 볼 수 있다). 관리자와 담당 없는 계정은 전체.
+  const [floor, setFloor] = useState<'all' | '1' | '2' | '3'>(() => {
+    const mine = String(homeFloor(user) ?? '')
+    return mine === '1' || mine === '2' || mine === '3' ? mine : 'all'
+  })
+  // 라인 고르기 (0 = 전체, NO_LINE = 미지정). 라인 번호는 층마다 달라서 층을 골랐을 때만 나온다.
+  const [line, setLine] = useState(0)
+  const [lineCards, setLineCards] = useState<LineCard[]>([])
   const [refreshing, setRefreshing] = useState(false)
   const [updatedAt, setUpdatedAt] = useState('')
-  // 편집 권한이 있으면 카드에서 [작업하기]로 롤별 작업 시작·완료를 한다 (PC 작업 창과 같은 창).
+  // 편집 권한이 있으면 작업 창에서 롤별 작업 시작·완료를 한다 (PC 작업 창과 같은 창).
   const canWork = user?.role === 'editor' || user?.role === 'admin'
   const [workTarget, setWorkTarget] = useState<WorkDialogTarget | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
+  const [openKey, setOpenKey] = useState('')
+  const [view, setView] = useState<ViewKey>('today')
 
   const load = useCallback(async () => {
     setRefreshing(true)
     try {
-      const [barcodes, lotCards] = await Promise.all([
+      const [barcodes, inventory, cards] = await Promise.all([
         fetch('/api/trace-barcodes', { cache: 'no-store' }).then((response) => response.json()),
-        fetch('/api/lot-cards', { cache: 'no-store' }).then((response) => response.json()),
+        fetch('/api/inventory', { cache: 'no-store' }).then((response) => response.json()),
+        fetch('/api/lot-cards?lines=1', { cache: 'no-store' }).then((response) => response.json()),
       ])
       const nextRows: TraceBarcodeOption[] = Array.isArray(barcodes?.data) ? barcodes.data : []
       setRows(nextRows)
-      setCards(Array.isArray(lotCards?.data) ? lotCards.data : [])
+      setInventories(Array.isArray(inventory?.data) ? inventory.data : [])
+      setLineCards(Array.isArray(cards?.data) ? cards.data : [])
       setUpdatedAt(new Date().toISOString())
       return nextRows
     } catch {
@@ -182,44 +195,81 @@ export function MobileStatusBoard() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
-  // 바코드별 롤 진행 (완료 / 전체)
-  const rolls = useMemo(() => {
-    const map = new Map<string, { done: number; working: number; total: number }>()
-    for (const card of cards) {
-      const key = (card.barcode ?? '').trim().toUpperCase()
-      if (!key) continue
-      const item = map.get(key) ?? { done: 0, working: 0, total: 0 }
-      item.total += 1
-      if (card.workStatus === 'done') item.done += 1
-      if (card.workStatus === 'working') item.working += 1
-      map.set(key, item)
-    }
-    return map
-  }, [cards])
-
-  const visible = useMemo(() => {
-    const cutoff = Date.now() - SHIPPED_DAYS * 86_400_000
-    return (rows ?? []).filter((row) => {
-      if (floor !== 'all' && String(row.floor) !== floor) return false
-      if (row.status === 'shipped') return new Date(lastLog(row)?.at ?? row.createdAt).getTime() >= cutoff
-      return true
+  // 입고 한 건 = 한 줄 = 한 단계. 롤 상태가 섞여 있어도 탭 하나에만 나온다:
+  // 아무 롤도 시작 안 했으면 입고, 하나라도 시작했고 다 끝나지 않았으면 작업중, 모두 끝났으면 작업완료, 모두 나갔으면 출고.
+  const allBundles = useMemo(() => {
+    const groups = new Map<string, TraceBarcodeOption[]>()
+    for (const row of rows ?? []) groups.set(inboundKey(row), [...(groups.get(inboundKey(row)) ?? []), row])
+    return [...groups.entries()].map(([key, items]) => {
+      const all = items.sort((a, b) => a.barcode.localeCompare(b.barcode))
+      // 이 입고의 롤들을 작업한(작업하기로 고른) 라인 번호
+      const lines = [...new Set(lineCards
+        .filter((card) => card.inventoryId === key || all.some((row) => row.barcode === card.barcode))
+        .map((card) => card.workLine))].sort((a, b) => a - b)
+      return {
+        key,
+        all,
+        lines,
+        total: Math.round(all.reduce((sum, row) => sum + (row.quantity || 0), 0) * 100) / 100,
+        stage: groupOf(inboundStatus(all.map((row) => row.status))),
+        updatedAt: all.map((row) => lastLog(row)?.at ?? row.createdAt).sort().at(-1) ?? '',
+      }
     })
-  }, [rows, floor])
+  }, [rows, lineCards])
+
+  // 보기별 목록 (층·라인을 고른 뒤). 완료 = 모든 롤 작업이 끝난 것(작업완료·출고).
+  const byView = useMemo(() => {
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/-/g, '')
+    const result: Record<ViewKey, typeof allBundles> = { today: [], old: [], history: [] }
+    for (const bundle of allBundles) {
+      if (floor !== 'all' && String(bundle.all[0].floor) !== floor) continue
+      if (line && !(line === NO_LINE ? bundle.lines.length === 0 : bundle.lines.includes(line))) continue
+      const received = bundle.all[0].receivedAt.replace(/\D/g, '').slice(0, 8)
+      const finished = bundle.stage === 'done' || bundle.stage === 'out'
+      if (received === today) result.today.push(bundle)
+      else if (!finished) result.old.push(bundle)
+      if (finished) result.history.push(bundle)
+    }
+    return result
+  }, [allBundles, floor, line])
+  const visible = byView[view]
 
   const counts = useMemo(() => {
     const result = { in: 0, work: 0, done: 0, out: 0 } as Record<GroupKey, number>
-    for (const row of visible) result[groupOf(row.status)] += 1
+    for (const bundle of visible) result[bundle.stage] += 1
     return result
   }, [visible])
 
-  // 전체로 볼 때는 작업중 → 입고 → 작업완료 → 출고 순, 같은 단계 안에서는 최근 것부터.
-  const list = useMemo(
+  // 오늘·이전 미완료는 작업중 → 입고 → 작업완료 → 출고 순, 완료 이력은 최근에 끝난 것부터.
+  const bundles = useMemo(
     () => visible
-      .filter((row) => group === 'all' || groupOf(row.status) === group)
-      .sort((a, b) => STAGE_ORDER.indexOf(groupOf(a.status)) - STAGE_ORDER.indexOf(groupOf(b.status))
-        || (lastLog(b)?.at ?? b.createdAt).localeCompare(lastLog(a)?.at ?? a.createdAt)),
-    [visible, group],
+      .filter((bundle) => group === 'all' || bundle.stage === group)
+      .sort((a, b) => (view === 'history' ? 0 : STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)) || b.updatedAt.localeCompare(a.updatedAt)),
+    [visible, group, view],
   )
+  const stageTabs = GROUPS.filter((item) => (VIEWS.find((entry) => entry.key === view)!.stages as readonly string[]).includes(item.key))
+
+  // 누른 입고의 작업 창. 롤마다 바코드를 만든 입고는 모든 롤을, 바코드 하나짜리(예전·직접 등록)는 그 바코드를 연다.
+  const opened = allBundles.find((bundle) => bundle.key === openKey)
+  const inventory = inventories.find((item) => item.id === openKey)
+  const bundleTarget: WorkDialogTarget | null = !opened ? null : !inventory?.rollLots?.length ? workTargetOf(opened.all[0]) : {
+    barcode: '',
+    status: inboundStatus(opened.all.map((row) => row.status)),
+    barcodesIssued: opened.all.length >= inventory.rollLots.length,
+    company: opened.all[0].company,
+    product: opened.all[0].product,
+    floor: opened.all[0].floor,
+    inboundQuantity: `${inventory.quantity} ${inventory.quantityUnit}`,
+    inventory: {
+      id: inventory.id,
+      company: opened.all[0].company,
+      product: opened.all[0].product,
+      issueDate: inventory.issueDate,
+      floor: opened.all[0].floor,
+      lots: inventory.rollLots,
+      weights: inventory.rollLots.map((_, index) => (inventory.quantityUnit === 'Kg' ? inventory.rollQuantities?.[index] ?? (inventory.rollLots?.length === 1 ? inventory.quantity : 0) : 0)),
+    },
+  }
 
   const active = GROUPS.find((item) => item.key === group)
 
@@ -227,27 +277,12 @@ export function MobileStatusBoard() {
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-slate-100 dark:bg-background">
-      {/* 머리: 제목 · 층 고르기 · 알림/새로고침/로그아웃 */}
+      {/* 머리: 제목 · 알림/새로고침/로그아웃 */}
       <header className="sticky top-0 z-10 bg-slate-900 px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] text-white sm:px-6 sm:pb-4">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 sm:flex-none">
             <p className="text-[11px] font-semibold tracking-[0.18em] text-white/50">WOORI-HIP</p>
             <h1 className="text-lg font-extrabold leading-tight sm:text-xl">작업 현황</h1>
-          </div>
-          <div className="order-last flex w-full gap-1 rounded-xl bg-white/10 p-1 sm:order-none sm:w-auto">
-            {(['all', '1', '2', '3'] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setFloor(item)}
-                className={cn(
-                  'flex-1 rounded-lg px-5 py-1.5 text-sm font-bold transition-colors sm:flex-none',
-                  floor === item ? 'bg-white text-slate-900 shadow-sm' : 'text-white/60 active:bg-white/10',
-                )}
-              >
-                {item === 'all' ? '전체' : `${item}층`}
-              </button>
-            ))}
           </div>
           <div className="ml-auto flex items-center gap-1">
             {updatedText && <span className="mr-1 hidden text-xs tabular-nums text-white/50 sm:inline">{updatedText} 기준</span>}
@@ -280,10 +315,29 @@ export function MobileStatusBoard() {
         </div>
       </header>
 
-      {/* 단계 탭: 전체 · 입고 · 작업중 · 작업완료 · 출고 (숫자 = 건수) */}
+      {/* 단계 탭: 전체 · 입고 · 작업중 · 작업완료 · 출고 (숫자 = 입고 건수) */}
       <nav className="mx-auto w-full max-w-6xl px-3 pt-3 sm:px-6 sm:pt-5">
-        <div className="grid grid-cols-5 gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10">
-          {([{ key: 'all', label: '전체', icon: LayoutGrid, text: 'text-slate-700 dark:text-slate-200' }, ...GROUPS] as const).map((item) => {
+        <div className="mb-2 grid grid-cols-3 gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10" role="group" aria-label="보기">
+          {VIEWS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              aria-pressed={view === item.key}
+              onClick={() => { setView(item.key); setGroup('all') }}
+              className={cn(
+                'flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition-colors sm:text-base',
+                view === item.key ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/5',
+              )}
+            >
+              {item.label}
+              <span className={cn('min-w-[1.75rem] rounded-full px-1.5 text-sm tabular-nums', view === item.key ? 'bg-white/25' : 'bg-slate-100 dark:bg-white/10', view !== item.key && item.key === 'old' && byView.old.length > 0 && 'bg-rose-100 text-rose-600')}>
+                {rows ? byView[item.key].length : '–'}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10" style={{ gridTemplateColumns: `repeat(${stageTabs.length + 1}, minmax(0, 1fr))` }}>
+          {([{ key: 'all', label: '전체', icon: LayoutGrid, text: 'text-slate-700 dark:text-slate-200' }, ...stageTabs] as const).map((item) => {
             const Icon = item.icon
             const selected = group === item.key
             const count = item.key === 'all' ? visible.length : counts[item.key]
@@ -314,102 +368,99 @@ export function MobileStatusBoard() {
             )
           })}
         </div>
+        {/* 층 고르기: 단계 탭 바로 아래 */}
+        <div className="mt-2 flex gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10" role="group" aria-label="층 선택">
+          {(['all', '1', '2', '3'] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={floor === item}
+              onClick={() => { setFloor(item); setLine(0) }}
+              className={cn(
+                'flex-1 rounded-xl py-2 text-sm font-bold transition-colors',
+                floor === item ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900' : 'text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/5',
+              )}
+            >
+              {item === 'all' ? '전체' : `${item}층`}
+            </button>
+          ))}
+        </div>
+        {floor !== 'all' && (
+          <div className="mt-2 flex flex-wrap gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10" role="group" aria-label="라인 선택">
+            {[{ no: 0, label: '' }, ...linesOf(Number(floor)), { no: NO_LINE, label: '' }].map((item) => (
+              <button
+                key={item.no}
+                type="button"
+                aria-pressed={line === item.no}
+                onClick={() => setLine(item.no)}
+                className={cn(
+                  'flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-bold tabular-nums transition-colors',
+                  line === item.no ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900' : 'text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/5',
+                )}
+              >
+                {item.no === NO_LINE ? '미지정' : item.no ? lineName(Number(floor), item.no) : '전체 라인'}
+              </button>
+            ))}
+          </div>
+        )}
       </nav>
 
       {/* 목록 */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 pb-24 pt-3 sm:px-6 sm:pt-4">
-        <p className="mb-2 flex justify-end gap-2 px-1 text-xs tabular-nums text-slate-400">
-          {(group === 'out' || group === 'all') && <span>출고는 최근 {SHIPPED_DAYS}일</span>}
-          {updatedText && <span className="sm:hidden">{updatedText} 기준</span>}
-        </p>
+        {updatedText && <p className="mb-2 px-1 text-right text-xs tabular-nums text-slate-400 sm:hidden">{updatedText} 기준</p>}
         {rows === null ? (
           <div className="flex justify-center py-16 text-slate-400"><Loader2 className="h-6 w-6 animate-spin" /></div>
-        ) : list.length === 0 ? (
+        ) : bundles.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 py-16 text-slate-400 dark:border-white/10">
             <Inbox className="h-8 w-8" />
-            <p className="text-sm font-semibold">{active ? `${active.label} 중인 제품이 없습니다.` : '제품이 없습니다.'}</p>
+            <p className="text-sm font-semibold">{view === 'today' ? '오늘 입고된 ' : view === 'old' ? '이전 날짜의 ' : '완료된 '}{line === NO_LINE ? '라인 미지정 ' : line ? `${lineName(Number(floor), line)} ` : ''}{active ? `${active.label} ` : ''}제품이 없습니다.</p>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {list.map((row) => {
-              const roll = rolls.get(row.barcode.toUpperCase())
-              const log = lastLog(row)
-              const showRolls = !!roll && roll.total > 0 && (groupOf(row.status) === 'work' || groupOf(row.status) === 'done')
-              const canOpen = canWork && row.status !== 'shipped'
+          <ul className="space-y-3">
+            {bundles.map(({ key, all, total, stage, lines }) => {
+              const stages = STAGE_ORDER.map((name) => ({ stage: GROUPS.find((item) => item.key === name)!, count: all.filter((row) => groupOf(row.status) === name).length })).filter((item) => item.count > 0)
+              const doneCount = all.filter((row) => groupOf(row.status) === 'done' || groupOf(row.status) === 'out').length
               return (
-                <li key={row.id} className="relative flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10">
-                  <span className={cn('absolute inset-y-0 left-0 w-1.5', GROUPS.find((item) => item.key === groupOf(row.status))?.tone)} />
-                  <div className="flex flex-1 flex-col p-4 pl-5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-base font-extrabold text-slate-900 dark:text-white">{row.company}</p>
-                        <p className="truncate text-sm text-slate-500 dark:text-slate-400">{row.product}</p>
-                      </div>
-                      <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold', STATUS_BADGE[row.status])}>{BARCODE_STATUS_LABEL[row.status]}</span>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="rounded-md bg-slate-900 px-2 py-0.5 font-bold text-white dark:bg-white dark:text-slate-900">{row.floor}층</span>
-                      {row.quantity > 0 && (
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold tabular-nums text-slate-700 dark:bg-white/10 dark:text-slate-200">
-                          {row.quantity.toLocaleString('ko-KR')} {row.quantityUnit}
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-slate-500 dark:bg-white/10 dark:text-slate-400">
-                        <Barcode className="h-3 w-3" />{row.barcode}
+                <li key={key}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenKey(key)}
+                    className="relative grid w-full grid-cols-2 items-center gap-x-4 gap-y-3 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-4 text-left shadow-sm ring-1 ring-slate-300 transition hover:ring-blue-400 active:bg-slate-50 dark:bg-card dark:ring-white/10 lg:grid-cols-[3.5rem_minmax(0,1.2fr)_8rem_10rem_minmax(0,1fr)_1.5rem]"
+                  >
+                    <span className={cn('absolute inset-y-0 left-0 w-1.5', GROUPS.find((item) => item.key === stage)?.tone)} />
+                    <span className="justify-self-start">
+                      <span className="inline-block rounded-lg bg-slate-900 px-2.5 py-1 text-sm font-bold text-white dark:bg-white dark:text-slate-900">{all[0].floor}층</span>
+                      {lines.map((no) => (
+                        <span key={no} className="mt-1 block text-xs font-bold text-blue-600 dark:text-blue-300">{lineName(Number(all[0].floor), no)}</span>
+                      ))}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-bold text-slate-500 dark:text-slate-400">{all[0].company}</span>
+                      <b className="block truncate text-2xl font-extrabold leading-tight tabular-nums text-slate-900 dark:text-white">{all[0].product.replace(/\*/g, ' × ')}</b>
+                    </span>
+                    <span>
+                      <span className="block text-xs font-semibold text-slate-400">입고일</span>
+                      <b className="block text-base font-bold tabular-nums text-slate-800 dark:text-slate-100">{dayText(all[0].receivedAt)}</b>
+                    </span>
+                    <span>
+                      <span className="block text-xs font-semibold text-slate-400">수량</span>
+                      <b className="block text-base font-bold tabular-nums text-slate-800 dark:text-slate-100">{all.length}롤{total > 0 && ` · ${total.toLocaleString('ko-KR')} ${all[0].quantityUnit}`}</b>
+                    </span>
+                    <span className="col-span-2 min-w-0 lg:col-span-1">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        {stages.map(({ stage, count }) => (
+                          <span key={stage.key} className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums text-white', stage.tone)}>{stage.label} {count}</span>
+                        ))}
+                        <span className="ml-auto text-xs font-semibold tabular-nums text-slate-500">완료 {doneCount} / {all.length}</span>
                       </span>
-                    </div>
-
-                    {/* 롤 진행: 롤 한 개 = 한 칸 (완료 초록 · 작업중 주황 · 남은 롤 회색) */}
-                    {showRolls && roll && (
-                      <div className="mt-4">
-                        <div className="flex items-baseline justify-between text-xs font-semibold text-slate-500">
-                          <span>롤 진행</span>
-                          <span className="tabular-nums">
-                            <b className="text-base text-slate-900 dark:text-white">{roll.done}</b> / {roll.total}
-                            {roll.working > 0 && <span className="ml-1.5 text-amber-600 dark:text-amber-400">· 작업중 {roll.working}</span>}
-                          </span>
-                        </div>
-                        <div className="mt-1.5 flex h-2.5 gap-1">
-                          {Array.from({ length: roll.total }, (_, index) => (
-                            <span
-                              key={index}
-                              className={cn(
-                                'h-full flex-1 rounded-full',
-                                index < roll.done ? 'bg-emerald-500'
-                                  : index < roll.done + roll.working ? 'animate-pulse bg-amber-400'
-                                    : 'bg-slate-200 dark:bg-white/10',
-                              )}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {(log || canOpen) && (
-                      <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-                        {log ? (
-                          <p className="flex min-w-0 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-600 dark:bg-white/10 dark:text-slate-300">
-                              {log.by?.slice(0, 1) || '·'}
-                            </span>
-                            <span className="min-w-0 truncate">
-                              <b className="font-semibold text-slate-700 dark:text-slate-200">{log.by}</b> · {BARCODE_STATUS_LABEL[log.status]} · {ago(log.at)}
-                            </span>
-                          </p>
-                        ) : <span />}
-                        {canOpen && (
-                          <button
-                            type="button"
-                            onClick={() => setWorkTarget(workTargetOf(row))}
-                            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-5 text-sm font-bold text-white shadow-sm shadow-amber-500/30 transition-colors active:bg-amber-600"
-                          >
-                            <Play className="h-4 w-4 fill-current" />작업하기
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                      <span className="mt-1.5 flex h-2 gap-1" aria-hidden>
+                        {all.map((row) => (
+                          <span key={row.id} className={cn('h-full flex-1 rounded-full', groupOf(row.status) === 'in' ? 'bg-slate-200 dark:bg-white/10' : GROUPS.find((item) => item.key === groupOf(row.status))?.tone)} />
+                        ))}
+                      </span>
+                    </span>
+                    <ChevronRight className="hidden h-5 w-5 text-slate-400 lg:block" />
+                  </button>
                 </li>
               )
             })}
@@ -418,7 +469,7 @@ export function MobileStatusBoard() {
         {user && <p className="mt-8 text-center text-[11px] text-slate-400">{user.displayName} 로그인</p>}
       </main>
 
-      <WorkDialog target={workTarget} onClose={() => setWorkTarget(null)} onChanged={() => void load()} />
+      <WorkDialog target={workTarget ?? bundleTarget} onClose={() => { setWorkTarget(null); setOpenKey(''); void load() }} onChanged={() => void load()} />
       <BarcodeScanDialog
         open={scanOpen}
         onOpenChange={setScanOpen}

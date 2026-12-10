@@ -299,8 +299,8 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
   )
 
   const sorted = useMemo(
-    () => [...visible].sort((a, b) => compareCustomerNc(a, b, sortKey, sortOrder, today, codeById)),
-    [visible, sortKey, sortOrder, today, codeById],
+    () => [...visible].sort((a, b) => compareCustomerNc(a, b, sortKey, sortOrder, codeById)),
+    [visible, sortKey, sortOrder, codeById],
   )
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount - 1)

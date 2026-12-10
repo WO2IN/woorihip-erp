@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AlertTriangle, CalendarClock, CalendarRange, Check, ChevronLeft, ChevronRight, CircleDashed, FileText, Gauge as GaugeIcon,
-  List, Paperclip, Pencil, Plus, RotateCcw, Search, Trash2, type LucideIcon,
+  List, Microscope, Paperclip, Pencil, Plus, RotateCcw, Search, Trash2, type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useAuth } from '@/components/auth/auth-context'
+import { GaugeInternalCheckPanel } from '@/components/equipment/gauge-internal-check-panel'
 import { LedgerPager } from '@/components/quality/ledger-pager'
 import { BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { JSON_HEADERS } from '@/lib/auth-client'
@@ -24,7 +25,7 @@ import {
 import { cn } from '@/lib/utils'
 
 type SummaryKey = 'all' | 'overdue' | 'soon' | 'none'
-type Tab = '관리대장' | '연간 계획표'
+type Tab = '관리대장' | '연간 계획표' | '사내 검교정'
 
 const SUMMARY: { key: SummaryKey; label: string; hint: string; icon: LucideIcon; iconTone: string; valueTone: string }[] = [
   { key: 'all', label: '등록 계측기', hint: '대장에 등록된 전체 계측기', icon: GaugeIcon, iconTone: 'bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-300', valueTone: 'text-slate-950 dark:text-white' },
@@ -53,8 +54,8 @@ const DUE_ACCENT: Record<DueState, string> = {
 }
 
 const FLOORS = ['', '1', '2', '3'] as const
-const TABS = ['관리대장', '연간 계획표'] as const
-const TAB_ICON: Record<Tab, LucideIcon> = { 관리대장: List, '연간 계획표': CalendarRange }
+const TABS = ['관리대장', '연간 계획표', '사내 검교정'] as const
+const TAB_ICON: Record<Tab, LucideIcon> = { 관리대장: List, '연간 계획표': CalendarRange, '사내 검교정': Microscope }
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1)
 const PAGE_SIZE = 10
 const fieldClass = 'h-9 rounded-lg bg-white text-sm dark:bg-background'
@@ -206,6 +207,8 @@ export function GaugesView() {
         ) : null}
       />
 
+      {tab !== '사내 검교정' ? (
+      <>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {SUMMARY.map((item) => {
           const active = summary === item.key
@@ -252,6 +255,8 @@ export function GaugesView() {
           ) : null}
         </div>
       </section>
+      </>
+      ) : null}
 
       <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
@@ -265,11 +270,15 @@ export function GaugesView() {
               }}
               onChange={setTab}
             />
-            <span className="text-sm text-muted-foreground">
-              <b className="font-bold text-foreground tabular-nums">{visible.length}</b>대
-            </span>
+            {tab !== '사내 검교정' ? (
+              <span className="text-sm text-muted-foreground">
+                <b className="font-bold text-foreground tabular-nums">{visible.length}</b>대
+              </span>
+            ) : null}
           </div>
-          {tab === '연간 계획표' ? (
+          {tab === '사내 검교정' ? (
+            <p className="text-xs text-muted-foreground">층마다 도금두께측정기를 매일 교정시편으로 5번 재서 기록합니다 · 기준값 ±범위 안이면 PASS</p>
+          ) : tab === '연간 계획표' ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <PlanLegend />
               <div className="flex items-center rounded-xl bg-slate-100 p-1 dark:bg-white/5">
@@ -287,7 +296,9 @@ export function GaugesView() {
           )}
         </div>
 
-        {!ready ? (
+        {tab === '사내 검교정' ? (
+          <GaugeInternalCheckPanel editable={editable} />
+        ) : !ready ? (
           <p className="py-20 text-center text-sm text-muted-foreground">불러오는 중…</p>
         ) : visible.length === 0 ? (
           <div className="m-4 flex flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 px-6 py-14 text-center dark:border-white/10 dark:bg-white/[0.02]">
@@ -381,7 +392,7 @@ export function GaugesView() {
             </table>
           </div>
         )}
-        {ready && visible.length > 0 ? (
+        {tab !== '사내 검교정' && ready && visible.length > 0 ? (
           <LedgerPager page={currentPage} pageCount={pageCount} total={visible.length} pageSize={PAGE_SIZE} onPage={setPage} />
         ) : null}
       </section>

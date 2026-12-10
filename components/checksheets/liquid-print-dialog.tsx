@@ -9,11 +9,9 @@ import { lineTitle, type LiquidFloor } from '@/lib/liquid-analysis'
 import { type ProductionLine } from '@/lib/production-lines'
 import { cn } from '@/lib/utils'
 
-/** 출력할 라인 고르기. 처음에는 모두 선택돼 있다. */
 export function PrintDialog({ floor, lines, counts, onClose, onPrint }: {
   floor: LiquidFloor
   lines: ProductionLine[]
-  /** 라인 번호 → 출력될 항목 수 */
   counts: Record<number, number>
   onClose: () => void
   onPrint: (selected: number[]) => void

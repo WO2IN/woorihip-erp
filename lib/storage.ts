@@ -34,6 +34,12 @@ export type InventoryRecord = Pick<DocumentMetadata, 'id' | 'company' | 'product
   workStage?: WorkStage
   /** 입고등록 때 발급한 제품 바코드 */
   barcode?: string
+  /** 입고등록 때 적은 롤 수. 이만큼 이력카드를 미리 만들고 수입검사 성적서의 R 칸에 넣는다. */
+  rollCount?: number
+  /** 롤마다 적은 수량 (롤 수와 같은 길이, 안 적은 롤은 0) */
+  rollQuantities?: number[]
+  /** 입고 때 정해 둔 로트번호 (로트마다 바코드를 따로 만든다) */
+  rollLots?: string[]
   /** 입고 등록 화면(입고→수입검사→이력카드→출하 흐름)에서 등록한 건 */
   flow?: boolean
   /** 반품 처리한 입고. 입고내역에는 남기고 재고 계산에서는 뺀다. (예전 기록: true 면 전량 반품) */

@@ -3,7 +3,7 @@
 import { Check, ChevronDown, LayoutTemplate } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { BAND_BUTTON } from '@/components/shared/page-header'
-import { DEFAULT_FORM_ID, DOC_FORMS, type DocFormKind } from '@/lib/doc-forms'
+import { DEFAULT_FORM_ID, DOC_FORMS, OUTGOING_DEFAULT_FORM_ID, type DocFormKind } from '@/lib/doc-forms'
 import { cn } from '@/lib/utils'
 
 /** 문서 머리글에서 양식을 고르는 목록. 고른 양식 id는 문서에 저장된다. */
@@ -19,7 +19,7 @@ export function DocFormSelect({
   disabled?: boolean
 }) {
   const forms = DOC_FORMS[kind]
-  const selectedId = value || DEFAULT_FORM_ID
+  const selectedId = value || (kind === 'outgoing' ? OUTGOING_DEFAULT_FORM_ID : DEFAULT_FORM_ID)
   const selected = forms.find((form) => form.id === selectedId) ?? forms[0]
   return (
     <DropdownMenu>

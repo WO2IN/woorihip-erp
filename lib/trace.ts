@@ -140,3 +140,28 @@ export interface StatusChangeResult {
   status: BarcodeStatus
   changed: boolean
 }
+
+/**
+ * 입고 한 건의 진행 상태. 로트(롤)마다 바코드가 따로라서 하나로 모은다:
+ * 작업 중인 롤이 있으면 작업중, 모두 같으면 그 상태, 아직 안 끝난 롤이 섞여 있으면 대기, 모두 작업이 끝났으면 가장 덜 나간 상태.
+ */
+export function inboundStatus(statuses: BarcodeStatus[]): BarcodeStatus {
+  if (statuses.includes('working')) return 'working'
+  if (statuses.every((status) => status === statuses[0])) return statuses[0]
+  if (statuses.includes('received') || statuses.includes('paused')) return 'paused'
+  return statuses.includes('done') ? 'done' : 'shipReady'
+}
+
+/** 입고 건수 기준의 단계별 개수. 입고 없이 직접 등록한 바코드는 한 건씩 센다. */
+export function inboundProgress(rows: Pick<TraceBarcode, 'id' | 'inventoryId' | 'status'>[]) {
+  const groups = new Map<string, BarcodeStatus[]>()
+  for (const row of rows) {
+    const key = row.inventoryId || row.id
+    groups.set(key, [...(groups.get(key) ?? []), row.status])
+  }
+  const states = [...groups.values()].map(inboundStatus)
+  return {
+    total: states.length,
+    stages: BARCODE_STATUSES.map((key) => ({ key, label: BARCODE_STATUS_LABEL[key], count: states.filter((state) => state === key).length })),
+  }
+}

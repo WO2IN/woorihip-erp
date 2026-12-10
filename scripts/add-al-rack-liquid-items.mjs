@@ -1,10 +1,3 @@
-/**
- * 3층 알루미늄 랙 라인(lineNo 3)의 액분석 항목을 넣는다. 관리계획서 V050-00193A (넥스플러스 BUSBAR NEG/POS) 의 농도 기준.
- * 보충 기준 칸은 비워 둔다: 기록시트의 '보충기준' 은 관리범위 중간값으로 나오고, 관리범위 밑이면 그 값까지 보충량을 계산한다.
- * 액용량은 아직 모르므로 비운다. 이미 그 라인에 항목이 있으면 아무것도 하지 않는다.
- *
- *   node scripts/add-al-rack-liquid-items.mjs [--dry-run]
- */
 import fs from 'fs'
 import path from 'path'
 import { randomUUID } from 'crypto'
@@ -18,7 +11,6 @@ const LINE = 3
 const NOTE = '관리계획서 V050-00193A 기준 / 액용량 입력 필요'
 const dryRun = process.argv.includes('--dry-run')
 
-// [공정, 약품명, 단위, 하한, 상한]  공정 '' = 전·후처리
 const ITEMS = [
   ['', '침적탈지', 'g/L', 50, 60],
   ['', '전해탈지', 'g/L', 50, 60],

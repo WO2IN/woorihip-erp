@@ -15,12 +15,10 @@ export const dynamic = 'force-dynamic'
 
 const DENIED = '액분석 항목은 관리자만 고칠 수 있습니다.'
 
-/** 항목 입력값 검증. 약품명은 필수, 하한·상한 중 둘 다 있으면 하한 ≤ 상한. */
 type ParsedFields =
   | { error: string }
   | { error?: undefined; fields: Omit<LiquidItem, 'id' | 'floor' | 'lineNo' | 'order'> }
 
-/** 항목 입력값 검증. 약품명 필수, 범위는 하한 ≤ 상한. */
 function parseFields(body: Record<string, unknown> | null): ParsedFields {
   const name = cleanText(body?.name, 40)
   if (!name) return { error: '약품명을 입력해 주세요.' }
@@ -29,7 +27,6 @@ function parseFields(body: Record<string, unknown> | null): ParsedFields {
   if (min !== null && max !== null && min > max) return { error: '관리범위 하한이 상한보다 클 수 없습니다.' }
   const volume = toNumberOrNull(body?.volume)
   if (volume !== null && volume < 0) return { error: '액용량은 0 이상이어야 합니다.' }
-  // 보충기준을 비우면 관리범위 중간값을 쓴다.
   const target = toNumberOrNull(body?.target)
   return {
     fields: {

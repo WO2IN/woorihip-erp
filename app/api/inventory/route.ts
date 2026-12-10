@@ -6,9 +6,11 @@ import { canOperateFloor } from '@/lib/access'
 import { normalizeIssueDate } from '@/lib/lot'
 import { localIsoDate } from '@/lib/date-nav'
 import { normalizeProductName } from '@/lib/product-name'
-import { canIssueTraceBarcode, issueTraceBarcode, TRACE_BARCODE_COLLECTION } from '@/lib/trace-barcode'
+import { canIssueTraceBarcode, TRACE_BARCODE_COLLECTION } from '@/lib/trace-barcode'
 import { lineName, linesOf } from '@/lib/production-lines'
 import { deleteRecordsWhere } from '@/lib/records'
+import { issueLotBarcode } from '@/lib/lot-barcode'
+import { inboundLotCount, inboundLotNos, parseRollQuantities, sumRollQuantities } from '@/lib/inbound'
 import type { TraceBarcode } from '@/lib/trace'
 import type { WorkStage } from '@/lib/stock'
 
@@ -108,6 +110,8 @@ export async function DELETE(req: NextRequest) {
   await linkReturnedWorkLogs(id, [])
   // 이 입고로 발급된 바코드도 바코드 대장에서 지운다.
   await deleteRecordsWhere<TraceBarcode>(TRACE_BARCODE_COLLECTION, (row) => row.source === 'inbound' && row.inventoryId === id)
+  // 로트마다 바코드를 만들며 생긴 이력카드도 같이 지운다.
+  await deleteRecordsWhere<{ inventoryId?: string }>('lot-cards', (row) => row.inventoryId === id)
 
   await appendAuditLog({
     action: 'DELETE',
@@ -261,8 +265,10 @@ export async function POST(req: NextRequest) {
   }
   let defectQuantity = 0
   let sampleQuantity = 0
+  let rollCount = 0
   try {
     issueDate = parseIssueDate(body.issueDate) || issueDate
+    rollCount = Math.floor(parseNonNegative(body.rollCount, '롤 수'))
     if (floor === 3) {
       defectQuantity = parseNonNegative(body.defectQuantity, '불량수')
       sampleQuantity = parseNonNegative(body.sampleQuantity, '검사시료수')
@@ -274,23 +280,15 @@ export async function POST(req: NextRequest) {
   if (line && !linesOf(floor).some((item) => item.no === line)) {
     return apiError('라인이 올바르지 않습니다.', 400)
   }
+  const rollQuantities = body.quantityUnit === 'R' ? [] : parseRollQuantities(body.rollQuantities, Math.min(rollCount, 30))
+  if (rollQuantities.length && Math.abs(sumRollQuantities(rollQuantities) - Number(body.quantity)) > 0.001) {
+    return apiError('롤별 수량의 합이 전체 수량과 다릅니다.', 400)
+  }
   const id = crypto.randomUUID()
-  // 입고등록 한 건마다 제품 바코드를 하나 만든다. 이후 이력카드·출하성적서는 이 바코드에 묶인다.
-  // 테스트 단계: 지정 계정이 등록한 입고만 바코드를 만든다.
-  const traceBarcode = canIssueTraceBarcode(requestUser) ? await issueTraceBarcode({
-    company: String(body.company),
-    product: normalizeProductName(String(body.product)),
-    floor,
-    quantity: Number(body.quantity),
-    quantityUnit: body.quantityUnit || 'EA',
-    receivedAt: issueDate,
-    source: 'inbound',
-    inventoryId: id,
-    by: requestUser.displayName,
-  }) : null
   const record = {
     id,
-    barcode: traceBarcode?.barcode ?? '',
+    // 바코드는 입고 때 만들지 않고, 현장 작업 화면에서 로트마다 따로 만든다 (/api/inventory/lot-barcode).
+    barcode: '',
     company: String(body.company).trim(),
     product: normalizeProductName(String(body.product)),
     floor,
@@ -299,6 +297,9 @@ export async function POST(req: NextRequest) {
     quantityUnit: body.quantityUnit || 'EA',
     issueDate,
     lotStart: body.lotStart || '',
+    ...(rollCount > 0 ? { rollCount } : {}),
+    ...(rollQuantities.length ? { rollQuantities } : {}),
+    rollLots: inboundLotNos(String(body.lotStart || ''), inboundLotCount(rollCount, Number(body.quantity), body.quantityUnit || 'EA')),
     ...(floor === 3 ? { defectQuantity, sampleQuantity } : {}),
     ...(body.flow === true ? { flow: true } : {}),
     movementType: '입고' as const,
@@ -309,6 +310,14 @@ export async function POST(req: NextRequest) {
   }
 
   await appendInventory(record)
+  // 로트마다 바코드와 이력카드를 미리 다 만들어 둔다 (현장에서는 출력만). 테스트 단계라 지정 계정이 등록한 입고만.
+  const lotBarcodes: string[] = []
+  if (canIssueTraceBarcode(requestUser)) {
+    for (let index = 0; index < record.rollLots.length; index += 1) {
+      const made = await issueLotBarcode(record, index, requestUser.displayName)
+      if (made.card.barcode) lotBarcodes.push(made.card.barcode)
+    }
+  }
   await appendAuditLog({
     action: 'CREATE',
     target: 'inventory',
@@ -317,11 +326,11 @@ export async function POST(req: NextRequest) {
       `${record.floor}층 · ${record.quantity}${record.quantityUnit} · ${record.issueDate} 입고 등록${
         record.floor === 3 ? ` · 불량 ${defectQuantity} · 검사시료 ${sampleQuantity}` : ''
       }`,
-      ...(record.barcode ? [`바코드 ${record.barcode} 발급`] : []),
+      `로트 ${record.rollLots.length}개${lotBarcodes.length ? ` · 바코드 ${lotBarcodes.join(', ')} 발급` : ' (바코드 없음)'}`,
     ].join('\n'),
     userId: requestUser.id,
     userName: requestUser.displayName,
   })
 
-  return NextResponse.json({ success: true, data: record })
+  return NextResponse.json({ success: true, data: { ...record, lotBarcodes } })
 }

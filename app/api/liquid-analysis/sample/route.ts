@@ -8,7 +8,6 @@ import { shiftIsoDate } from '@/lib/date-nav'
 export const dynamic = 'force-dynamic'
 
 const DENIED = '액분석 임시 데이터를 다룰 권한이 없습니다.'
-/** 작성자 이름 (서명 API 의 작성자와 같은 길이 제한) */
 const writerOf = (body: { writer?: unknown } | null) => (typeof body?.writer === 'string' ? body.writer.trim().slice(0, 40) : '')
 
 async function authorizeFloor(request: NextRequest, floor: number) {
@@ -27,7 +26,6 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(await getAutoFill(floor))
 }
 
-/** 기간(비우면 오늘)을 채운다. */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const checked = await authorizeFloor(request, Number(body?.floor))
@@ -40,7 +38,6 @@ export async function POST(request: NextRequest) {
   return NextResponse.json(await fillSamples(checked.floor, from, to, process, body.emptyOnly !== false, writerOf(body)))
 }
 
-/** 매일 자동 채우기 설정. 켜면 다음 날부터 채운다. */
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const checked = await authorizeFloor(request, Number(body?.floor))
@@ -57,7 +54,6 @@ export async function PUT(request: NextRequest) {
   return NextResponse.json(setting)
 }
 
-/** 그 층의 임시 값을 모두 지우고 자동 채우기도 끈다. */
 export async function DELETE(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const checked = await authorizeFloor(request, Number(body?.floor))

@@ -1,10 +1,11 @@
 'use client'
 
-import { type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SignatureOrName } from '@/components/shared/signature-or-name'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { Judge, PlatedItem, SPEC_KINDS, specNumber, parseSpec, formatSpec, PLATED_CELLS } from './model'
+import { DIMENSION_NAMES, Judge, PlatedItem, renumberPlated, SPEC_KINDS, specNumber, parseSpec, formatSpec, PLATED_CELLS } from './model'
 
 export function JudgeMark({ value, onChange, onlyOk = false }: { value: Judge; onChange: (value: Judge) => void; onlyOk?: boolean }) {
   const options: Judge[] = onlyOk ? ['합격'] : ['합격', '불합격', '특채']
@@ -62,6 +63,70 @@ export function Slot({
       <input type={type} value={value ?? ''} autoComplete="off" onChange={(event) => onChange(event.target.value)} className={cn(inputClass, type === 'date' && 'px-1', unit && 'pr-1 text-right')} />
       {unit && <span className="pr-2 text-[12px] font-semibold text-black">{unit}</span>}
     </label>
+  )
+}
+
+/** 무게 칸에서 고르는 단위 목록 */
+const WEIGHT_UNITS = ['Kg', 'EA', 'g', 'R'] as const
+
+/** '310 Kg' → { num: '310', unit: 'Kg' } (단위가 없으면 unit 은 빈 값) */
+export function splitWeight(value: string) {
+  const match = (value ?? '').match(/^\s*([\d.,]*)\s*(.*)$/)
+  return { num: match?.[1] ?? '', unit: (match?.[2] ?? '').trim() }
+}
+
+/**
+ * 무게 칸: 숫자 + 단위 목록. 단위를 따로 고르지 않으면 defaultUnit(보통 전체 무게에 적힌 단위, 처음 Kg 로 등록되면 Kg)이 자동으로 붙는다.
+ * 값은 '77 Kg' 처럼 한 글자열로 저장한다.
+ */
+export function WeightSlot({
+  label,
+  value,
+  onChange,
+  defaultUnit = 'Kg',
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  defaultUnit?: string
+}) {
+  const { num, unit: written } = splitWeight(value)
+  const [picked, setPicked] = useState('')
+  const unit = written || picked || defaultUnit
+  const join = (nextNum: string, nextUnit: string) => (nextNum.trim() ? `${nextNum.trim()} ${nextUnit}` : '')
+  return (
+    <div className="flex min-h-9 items-center">
+      <span className="shrink-0 whitespace-nowrap bg-white px-1.5 text-[12px] font-semibold text-black">{label}</span>
+      <input
+        value={num}
+        inputMode="decimal"
+        autoComplete="off"
+        onChange={(event) => onChange(join(event.target.value, unit))}
+        className={cn(inputClass, 'pr-1 text-right')}
+      />
+      <Select
+        value={unit}
+        onValueChange={(next) => {
+          const chosen = String(next ?? unit)
+          setPicked(chosen)
+          if (num.trim()) onChange(join(num, chosen))
+        }}
+      >
+        <SelectTrigger
+          aria-label={`${label} 단위`}
+          className="h-9 w-11 shrink-0 justify-center gap-0 rounded-none border-0 bg-transparent px-1 text-[12px] font-semibold text-black shadow-none hover:bg-slate-100 focus-visible:ring-0 print:hover:bg-transparent [&_svg]:hidden"
+        >
+          <span>{unit}</span>
+        </SelectTrigger>
+        <SelectContent className="min-w-24">
+          <SelectGroup>
+            {[...new Set<string>([...WEIGHT_UNITS, unit])].map((item) => (
+              <SelectItem key={item} value={item} className="py-2 text-base font-bold">{item}</SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
   )
 }
 
@@ -230,7 +295,7 @@ export function OkNgSlot({ label, value, onChange, labelClass = 'w-[80px]' }: { 
 
 
 /**
- * 도금 후 6칸 (3칸 × 2줄). 칸 이름도 값처럼 바로 지우고 고쳐 쓸 수 있다.
+ * 치수 6칸 (3칸 × 2줄). 칸 이름(항목)은 목록에서 고른다.
  * 이름이 빈 칸은 화면에서 흐린 안내 글씨만 보이고, 인쇄에는 빈칸으로 나온다.
  */
 export function PlatedCells({ items, onChange }: { items: PlatedItem[]; onChange: (items: PlatedItem[]) => void }) {
@@ -244,17 +309,33 @@ export function PlatedCells({ items, onChange }: { items: PlatedItem[]; onChange
             const index = row * 3 + column
             const cell = cells[index]
             return (
-              <label key={column} className="flex min-h-9 min-w-0 items-center">
-                <input
-                  value={cell.name}
-                  autoComplete="off"
-                  placeholder="항목"
-                  onChange={(event) => edit(index, { name: event.target.value })}
-                  className="h-9 w-[80px] shrink-0 bg-transparent px-2 text-[12px] font-semibold text-black outline-none placeholder:font-normal placeholder:text-slate-300 print:placeholder:text-transparent"
-                />
+              <div key={column} className="flex min-h-9 min-w-0 items-center">
+                {/* 항목 이름은 목록에서만 고른다 (직접 적다 이름이 틀어지지 않게). 목록에 없는 예전 이름은 그대로 보인다. 출하성적서 치수검사에 이름으로 맞춰 들어간다. */}
+                  <Select
+                    value={cell.name || 'none'}
+                    onValueChange={(value) => onChange(renumberPlated(cells.map((item, i) => (i === index ? { ...item, name: !value || value === 'none' ? '' : String(value) } : item))))}
+                  >
+                    <SelectTrigger
+                      aria-label="항목"
+                      className={cn('h-9 w-[80px] shrink-0 justify-start gap-0 rounded-none border-0 bg-transparent px-2 text-[12px] font-semibold text-black shadow-none hover:bg-slate-100 focus-visible:ring-0 print:hover:bg-transparent [&_svg]:hidden', !cell.name && 'font-normal text-slate-300 print:text-transparent')}
+                    >
+                      <span className="truncate">{cell.name || '항목'}</span>
+                    </SelectTrigger>
+                    <SelectContent className="min-w-32">
+                      <SelectGroup>
+                        <SelectItem value="none" className="py-2 text-sm text-muted-foreground">선택 안 함</SelectItem>
+                        {cell.name && !(DIMENSION_NAMES as readonly string[]).includes(cell.name) && (
+                          <SelectItem value={cell.name} className="py-2 text-base font-bold">{cell.name}</SelectItem>
+                        )}
+                        {DIMENSION_NAMES.map((name) => (
+                          <SelectItem key={name} value={name} className="py-2 text-base font-bold">{name}</SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 <input value={cell.value} autoComplete="off" onChange={(event) => edit(index, { value: event.target.value })} className="h-9 min-w-0 flex-1 bg-transparent px-2 pr-1 text-right text-[14px] text-black outline-none" />
                 <span className="pr-2 text-[12px] font-semibold text-black">mm</span>
-              </label>
+              </div>
             )
           })}
         </div>

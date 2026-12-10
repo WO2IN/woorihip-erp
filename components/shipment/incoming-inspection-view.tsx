@@ -9,6 +9,7 @@ import { useAuth } from '@/components/auth/auth-context'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { BackButton } from '@/components/shared/back-button'
+import { DocSiblingList } from '@/components/shipment/doc-sibling-list'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
 import { Button } from '@/components/ui/button'
@@ -102,11 +103,12 @@ export function IncomingInspectionView() {
     const owner = barcodeParam ? sheets.find((item) => item.barcode.toUpperCase() === barcodeParam) : undefined
     if (owner) {
       setActiveId(owner.id)
-    } else if ((searchParams.get('new') === '1' || barcodeParam) && canWrite) {
+    } else if (barcodeParam && canWrite) {
+      void openOrCreateByCode(barcodeParam, nextFloor)
+    } else if (searchParams.get('new') === '1' && canWrite) {
       const next = { ...emptySheet(), floor: nextFloor, inspectedOn: localIsoDate(), inspector: user?.displayName ?? '', remark: '실물 보관' }
       setSheets((current) => [next, ...current])
       setActiveId(next.id)
-      if (barcodeParam) void linkByCode(barcodeParam, next.id)
     }
     openedQuery.current = true
   }, [ready, authLoading, sheets, searchParams, canWrite, user?.displayName])
@@ -241,17 +243,27 @@ export function IncomingInspectionView() {
     toast.success(`${item.barcode} 입고 정보를 연동했습니다.`)
   }
 
-  async function linkByCode(code: string, id: string) {
+  /**
+   * 바코드로 성적서를 연다. 로트마다 바코드가 따로인 입고는 성적서가 입고 한 건에 한 장이라,
+   * 다른 로트 바코드로 들어와도 같은 입고의 성적서가 있으면 새로 만들지 않고 그것을 연다.
+   */
+  async function openOrCreateByCode(code: string, nextFloor: Floor) {
+    let item: InboundItem | undefined
     try {
-      const item = findInbound(await fetchInbounds(), code)
-      if (!item) {
-        toast.error(`${code} — 입고등록에서 발급한 바코드를 찾지 못했습니다.`)
-        return
-      }
-      applyInbound(item, id)
+      item = findInbound(await fetchInbounds(), code)
     } catch {
       toast.error('입고 정보를 불러오지 못했습니다.')
     }
+    const same = item?.inventoryId ? sheetsRef.current.find((row) => row.inventoryId === item?.inventoryId) : undefined
+    if (same) {
+      setActiveId(same.id)
+      return
+    }
+    const next = { ...emptySheet(), floor: nextFloor, inspectedOn: localIsoDate(), inspector: user?.displayName ?? '', remark: '실물 보관' }
+    setSheets((current) => [next, ...current])
+    setActiveId(next.id)
+    if (item) applyInbound(item, next.id)
+    else toast.error(`${code} — 입고등록에서 발급한 바코드를 찾지 못했습니다.`)
   }
 
   function chooseLink(field: LinkField, value: string) {
@@ -347,12 +359,19 @@ export function IncomingInspectionView() {
       const response = await fetch('/api/lot-cards', { cache: 'no-store' })
       const body = await response.json().catch(() => null)
       if (!response.ok || !Array.isArray(body?.data)) throw new Error('load')
-      type CardCarry = { sourceIncomingId?: string; id?: string; createdAt?: string; done?: boolean; product?: string; barcode?: string; lotNo?: string; receivedAt?: string; quantity?: string; rollCount?: string; incomingDate?: string; incomingJudge?: string }
-      const existing = (body.data as CardCarry[]).find((item) => item.sourceIncomingId === sheet.id)
+      type CardCarry = { sourceIncomingId?: string; id?: string; createdAt?: string; done?: boolean; product?: string; barcode?: string; inventoryId?: string; lotNo?: string; receivedAt?: string; quantity?: string; rollCount?: string; incomingDate?: string; incomingJudge?: string }
+      const all = body.data as CardCarry[]
+      const existing = all.find((item) => item.sourceIncomingId === sheet.id)
+      // 입고등록 때 롤 수로 미리 만든 이력카드(같은 바코드, 성적서 연결 없음)가 있으면 새로 만들지 않고 이 성적서에 이어 붙인다.
+      const code = sheet.barcode.trim().toUpperCase()
+      // 로트마다 바코드를 만든 입고는 성적서 한 장에 그 입고의 모든 로트 카드를 이어 붙인다.
+      const premade = existing ? [] : all
+        .filter((item) => !item.sourceIncomingId && (sheet.inventoryId && item.inventoryId === sheet.inventoryId || (!!code && (item.barcode ?? '').trim().toUpperCase() === code)))
+        .sort((a, b) => Number((a as { rollIndex?: number }).rollIndex ?? 0) - Number((b as { rollIndex?: number }).rollIndex ?? 0))
       const now = new Date().toISOString()
       // 이력카드에서 이미 고친 값은 그대로 두고, 비어 있는 칸만 수입검사 성적서 값으로 채운다.
       const fill = (current: string | undefined, next: string) => (current?.trim() ? current : next)
-      const card = {
+      const carry = (existing: CardCarry | undefined) => ({
         // 새 이력카드는 OK/NG 칸을 OK로 채워 두고, 문제 있는 칸만 NG로 바꾸게 한다. 이미 있는 카드는 건드리지 않는다.
         ...(existing ? {} : NEW_CARD_OK),
         ...(existing ?? {}),
@@ -366,7 +385,8 @@ export function IncomingInspectionView() {
         product: existing?.product && existing.product !== sheet.spec ? existing.product : '',
         spec: sheet.spec,
         material: sheet.material,
-        barcode: sheet.barcode || existing?.barcode || '',
+        // 로트마다 바코드가 따로인 카드는 자기 바코드를 지킨다.
+        barcode: existing?.barcode || sheet.barcode || '',
         // LOT 번호가 아무 데도 없으면 오늘 날짜-01 로 시작한다.
         lotNo: fill(existing?.lotNo, sheet.lotNo.trim() || defaultLotNo()),
         receivedAt: fill(existing?.receivedAt, sheet.receivedAt),
@@ -374,17 +394,23 @@ export function IncomingInspectionView() {
         rollCount: fill(existing?.rollCount, sheet.lotRoll.trim()),
         incomingDate: fill(existing?.incomingDate, sheet.inspectedOn),
         incomingJudge: fill(existing?.incomingJudge, sheet.judgment),
-      }
-      // 처음 넘길 때는 성적서의 롤 수(R)만큼 이력카드(롤)를 한 번에 만든다. 현장 작업 목록에 롤이 바로 뜨게.
-      const rollTotal = existing ? 1 : Math.min(Math.max(parseInt(sheet.lotRoll, 10) || 1, 1), MAX_NEW_ROLLS)
-      const cards = [{ ...card, ...(rollTotal > 1 ? { sortOrder: 1 } : {}) }]
-      for (let index = 1; index < rollTotal; index += 1) {
-        cards.push({
-          ...card,
-          id: crypto.randomUUID(),
-          lotNo: nextLotNo(card.lotNo, cards.map((item) => item.lotNo)),
-          sortOrder: index + 1,
-        })
+      })
+      const card = carry(existing ?? premade[0])
+      const cards: (typeof card & { sortOrder?: number })[] = [card]
+      if (premade.length > 0) {
+        for (const item of premade.slice(1)) cards.push(carry(item))
+      } else if (!existing) {
+        // 처음 넘길 때는 성적서의 롤 수(R)만큼 이력카드(롤)를 한 번에 만든다. 현장 작업 목록에 롤이 바로 뜨게.
+        const rollTotal = Math.min(Math.max(parseInt(sheet.lotRoll, 10) || 1, 1), MAX_NEW_ROLLS)
+        if (rollTotal > 1) Object.assign(card, { sortOrder: 1 })
+        for (let index = 1; index < rollTotal; index += 1) {
+          cards.push({
+            ...card,
+            id: crypto.randomUUID(),
+            lotNo: nextLotNo(card.lotNo, cards.map((item) => item.lotNo)),
+            sortOrder: index + 1,
+          })
+        }
       }
       const results = await Promise.all(cards.map((item) => fetch('/api/lot-cards', {
         method: 'PUT',
@@ -399,6 +425,10 @@ export function IncomingInspectionView() {
     }
   }
 
+  // 수입검사 성적서는 입고 한 건에 한 장이다. 같은 입고(입고 id 또는 바코드)의 성적서들.
+  const sameInbound = sheet
+    ? sheets.filter((item) => item.id === sheet.id || (!!sheet.inventoryId && item.inventoryId === sheet.inventoryId) || (!!sheet.barcode && item.barcode === sheet.barcode))
+    : []
   const locked = !canWrite
   const sampleRefs = (sheet?.remark ?? '').split(' · ').filter(Boolean)
 
@@ -415,15 +445,6 @@ export function IncomingInspectionView() {
           actions={(
             <>
               {canWrite && (
-                <DocStatusMenu
-                  className={BAND_BUTTON}
-                  disabled={!sheet}
-                  status={docStatusOf(sheet)}
-                  onChange={setStatus}
-                  source={{ kind: 'incoming', company: sheet?.company ?? '', product: sheet?.model || sheet?.spec || '', floor: sheet?.floor ?? '1' }}
-                />
-              )}
-              {canWrite && (
                 <Button variant="outline" className={BAND_BUTTON} disabled={!sheet || finishing} onClick={() => void saveToExplorer()}>
                   <Save className="h-4 w-4" /> {finishing ? '저장 중…' : '저장'}
                 </Button>
@@ -438,6 +459,15 @@ export function IncomingInspectionView() {
         <ShipmentDocFlowNav
           step="incoming"
           currentId={sheet?.id}
+          actions={canWrite && (
+            <DocStatusMenu
+              className={BAND_BUTTON}
+              disabled={!sheet}
+              status={docStatusOf(sheet)}
+              onChange={setStatus}
+              source={{ kind: 'incoming', company: sheet?.company ?? '', product: sheet?.model || sheet?.spec || '', floor: sheet?.floor ?? '1' }}
+            />
+          )}
           canWrite={canWrite}
           onNext={() => { void goToLotCard() }}
           nextDisabled={!sheet}
@@ -451,6 +481,27 @@ export function IncomingInspectionView() {
         <div className="no-print flex min-h-[297mm] flex-1 items-center justify-center rounded-xl border border-dashed border-slate-300 text-sm text-slate-400">
           입고등록 목록에서 '수입검사 작성'을 눌러 성적서를 엽니다
         </div>
+      )}
+
+      {sheet && canWrite && sameInbound.length > 1 && (
+        <aside className="no-print sticky top-20 w-64 shrink-0 self-start pt-3">
+          {/* 수입검사 성적서는 이력카드(로트)가 여러 장이어도 입고 한 건에 한 장이다. 둘 이상 남아 있으면(예전에 잘못 늘어난 것) 목록으로 보이고 지울 수 있다. */}
+          <DocSiblingList
+            noun="수입검사 성적서"
+            items={sameInbound.map((item) => ({
+              id: item.id,
+              done: item.done,
+              title: item.lotNo || item.barcode,
+              chips: [['바코드', item.barcode], ['검사일', item.inspectedOn]],
+            }))}
+            activeId={sheet.id}
+            canWrite={canWrite}
+            reorderable={false}
+            onSelect={setActiveId}
+            onDelete={(id) => setPendingDelete(sameInbound.find((item) => item.id === id) ?? null)}
+            onReorder={() => undefined}
+          />
+        </aside>
       )}
 
       {sheet && (

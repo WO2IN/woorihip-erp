@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Copy, FileCheck, FileSpreadsheet, Printer, Save } from 'lucide-react'
+import { Copy, FileCheck, FileSpreadsheet, Layers, Printer, Save } from 'lucide-react'
 import { DocStatusMenu, docStatusOf, docStatusPatch } from '@/components/shipment/doc-status-menu'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
@@ -16,6 +16,7 @@ import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
 import { BulkSaveDialog } from '@/components/shipment/bulk-save-dialog'
 import { DocSiblingList } from '@/components/shipment/doc-sibling-list'
 import { sheetToExcel } from '@/components/shipment/sheet-to-excel'
+import { dashedDate, formatLotRange, lotTail, parseLotRange } from '@/lib/lot-range'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { JSON_HEADERS } from '@/lib/auth-client'
@@ -24,13 +25,67 @@ import { CERTIFICATE_TYPE } from '@/lib/file-types'
 import { useEmbedPreview } from '@/hooks/use-embed-preview'
 import { cn } from '@/lib/utils'
 import { splitLotRange, type PlatingLink, type Report } from '@/components/shipment/outgoing-forms/sheet-parts'
-import { OutgoingFormBasic } from '@/components/shipment/outgoing-forms/basic-form'
-import { form2ItemsOf, form2RowsOf, OutgoingForm2, platingParts } from '@/components/shipment/outgoing-forms/form-2'
+import { form2ItemsOf, form2RowsFromCards, form2RowsOf, OutgoingForm2, platingParts, type PlatedCard } from '@/components/shipment/outgoing-forms/form-2'
 import { HanbitSheet } from '@/components/shipment/outgoing-forms/hanbit-sheet'
 import { HanbitMeasureDialog } from '@/components/shipment/outgoing-forms/hanbit-measure-dialog'
+import { ThicknessDialog } from '@/components/shipment/outgoing-forms/thickness-dialog'
+import { ThicknessSheetPage } from '@/components/shipment/outgoing-forms/thickness-sheet'
 import { localIsoDate } from '@/lib/date-nav'
-import { normalizeReport, formForCustomer, joinLotRange, uniqueNames, sortDimensions, parseSizeSpec, configNames } from '@/components/shipment/outgoing-forms/report-model'
-import { CatalogField, Form2ItemsEditor, Form2DataDialog, DimensionDialog, lotSpanOf, ZOOM_LABEL_OFFSET } from '@/components/shipment/outgoing-forms/report-dialogs'
+import { normalizeReport, formForCustomer, joinLotRange, padLotNumber, uniqueNames, sortDimensions, parseSizeSpec, configNames } from '@/components/shipment/outgoing-forms/report-model'
+import { CatalogField, Form2DataDialog, lotSpanOf, ZOOM_LABEL_OFFSET } from '@/components/shipment/outgoing-forms/report-dialogs'
+
+type ReportCard = PlatedCard & { id?: string; quantity?: string; barcode?: string; inventoryId?: string; sourceIncomingId?: string; sortOrder?: number; createdAt?: string }
+
+/** 이 출하성적서와 같은 입고에서 나온 이력카드들 (로트 범위로 거르기 전). 로트마다 바코드가 달라도 같은 입고면 한 묶음이다. */
+function inboundCards(current: Report, cards: ReportCard[]) {
+  const code = current.barcode.trim().toUpperCase()
+  const source = cards.find((card) => card.id === current.sourceLotCardId)
+  return cards.filter((card) => (code && card.barcode?.trim().toUpperCase() === code)
+    || card.id === current.sourceLotCardId
+    || (!!source?.sourceIncomingId && card.sourceIncomingId === source.sourceIncomingId)
+    || (!!source?.inventoryId && card.inventoryId === source.inventoryId))
+}
+
+/**
+ * 이 출하성적서에 들어가는 이력카드(롤)들. 같은 바코드·같은 수입검사에서 나온 카드를 모은다.
+ * 로트 범위(01~04)가 있으면 그 번호의 카드만, 한 장짜리 성적서면 그 LOT 번호의 카드만.
+ */
+function reportCards(current: Report, cards: ReportCard[]) {
+  let group = inboundCards(current, cards)
+  const range = parseLotRange(current.lotRange)
+  if (range.length > 0) {
+    group = group.filter((card) => {
+      const seq = lotTail(card.lotNo)
+      return seq !== null && range.includes(seq)
+    })
+  } else if (current.lotNo.trim() && group.some((card) => card.lotNo?.trim() === current.lotNo.trim())) {
+    group = group.filter((card) => card.lotNo?.trim() === current.lotNo.trim())
+  }
+  return group
+}
+
+/** 로트(이력카드)들의 수량 합계: 로트마다 도금 후 수량, 없으면 해당 롤 무게. 합칠 값이 없으면 빈 글자. 예) '211 Kg' */
+function lotSizeOf(cards: ReportCard[]) {
+  const toNumber = (value: unknown) => Number(String(value ?? '').replace(/[^0-9.]/g, '')) || 0
+  const sum = cards.reduce((total, card) => total + (toNumber(card.platedQuantity) || toNumber((card as { rollWeight?: string }).rollWeight)), 0)
+  if (sum <= 0) return ''
+  const unit = cards.map((card) => (card.platedQuantity || (card as { rollWeight?: string }).rollWeight || '').match(/[A-Za-z]+/)?.[0]).find(Boolean) ?? 'Kg'
+  return `${Math.round(sum * 100) / 100} ${unit}`
+}
+
+/** 이 출하성적서와 같은 입고의 이력카드를 모두 불러온다 (로트마다 바코드가 달라도 같은 입고면 함께). */
+async function loadInboundCards(code: string): Promise<ReportCard[]> {
+  const response = await fetch(code ? `/api/lot-cards?barcode=${encodeURIComponent(code)}` : '/api/lot-cards', { cache: 'no-store' })
+  const body = await response.json().catch(() => null)
+  if (!response.ok || !Array.isArray(body?.data)) throw new Error('lot-cards')
+  let loaded = body.data as ReportCard[]
+  const inventoryId = loaded.find((card) => card.inventoryId)?.inventoryId
+  if (inventoryId) {
+    const more = await fetch(`/api/lot-cards?inventoryId=${encodeURIComponent(inventoryId)}`, { cache: 'no-store' }).then((res) => res.json()).catch(() => null)
+    if (Array.isArray(more?.data)) loaded = [...loaded, ...(more.data as ReportCard[]).filter((card) => !loaded.some((item) => item.id === card.id))]
+  }
+  return loaded
+}
 
 export function OutgoingReportView() {
   const searchParams = useSearchParams()
@@ -47,6 +102,9 @@ export function OutgoingReportView() {
   // 실제 배율 110%를 기본으로 하되 화면 표시는 100%로 보이게 한다.
   const [previewZoom, setPreviewZoom] = useState(110)
   const [dimensionOpen, setDimensionOpen] = useState(false)
+  const [thicknessOpen, setThicknessOpen] = useState(false)
+  /** 성적서 뒤에 붙는 도금두께 성적서 화면들 (저장하면 같은 PDF 뒤 쪽이 된다) */
+  const thicknessRefs = useRef<(HTMLElement | null)[]>([])
   const previewDrag = useRef<{ x: number; y: number; left: number; top: number; pointerId: number } | null>(null)
   const savedSnapshot = useRef<Map<string, string>>(new Map())
   const articleRef = useRef<HTMLElement>(null)
@@ -236,6 +294,55 @@ export function OutgoingReportView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, canWrite, activeId])
 
+  // 치수검사 표를 이력카드(롤)마다 적은 도금 후 측정값으로 채운다 (form2RowsFromCards).
+  // 성적서를 열어 두는 동안 5초마다, 그리고 이 창으로 돌아올 때마다 다시 봐서 이력카드에서 고친 값이 바로 들어온다.
+  useEffect(() => {
+    if (!ready || !canWrite || !activeId || embed) return
+    let stop = false
+    let busy = false
+    const sync = async () => {
+      const current = reportsRef.current.find((item) => item.id === activeId)
+      if (busy || document.hidden || !current || current.done || current.formId === 'hanbit') return
+      busy = true
+      try {
+        const loaded = await loadInboundCards(current.barcode.trim())
+        if (stop) return
+        const latest = reportsRef.current.find((item) => item.id === activeId)
+        if (!latest || latest.done || latest.formId === 'hanbit') return
+        const inRange = reportCards(latest, loaded)
+        const outOfRange = inboundCards(latest, loaded).filter((card) => !inRange.some((item) => item.id === card.id))
+        const cards = inRange
+          .sort((a, b) => (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity) || (a.lotNo ?? '').localeCompare(b.lotNo ?? '') || (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
+        const next = form2RowsFromCards(latest, form2ItemsOf(latest, links), cards, outOfRange)
+        // LOT SIZE(수량): 이 성적서에 들어가는 로트들의 수량 합계. 비어 있거나, 전에 자동으로 넣은 값 그대로이거나, 이력카드의 전체 무게 그대로일 때만 따라 바꾼다.
+        const autoSize = lotSizeOf(cards)
+        const sizeNow = latest.lotSize.trim()
+        const linked = { ...(next?.form2Linked ?? latest.form2Linked ?? {}) }
+        const wholeTotals = new Set(inboundCards(latest, loaded).map((card) => (card.quantity ?? '').trim()).filter(Boolean))
+        const sizeChange = autoSize && sizeNow !== autoSize && (!sizeNow || sizeNow === linked['#lotSize'] || wholeTotals.has(sizeNow))
+          ? { lotSize: autoSize, form2Linked: { ...linked, '#lotSize': autoSize } }
+          : null
+        if (next || sizeChange) patch({ ...next, ...sizeChange })
+      } catch {
+        // 이력카드를 읽지 못하면 다음 차례에 다시 본다.
+      } finally {
+        busy = false
+      }
+    }
+    void sync()
+    const timer = window.setInterval(() => { void sync() }, 5000)
+    const onFocus = () => { void sync() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      stop = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, canWrite, activeId, embed, links, report?.lotNo, report?.lotRange])
+
   useEffect(() => {
     if (!ready || !activeId) return
     const current = reportsRef.current.find((item) => item.id === activeId)
@@ -269,23 +376,7 @@ export function OutgoingReportView() {
       const response = await fetch('/api/lot-cards', { cache: 'no-store' })
       const body = await response.json().catch(() => null)
       if (response.ok && Array.isArray(body?.data)) {
-        type LotCard = { id?: string; barcode?: string; sourceIncomingId?: string; lotNo?: string; platedQuantity?: string; rollWeight?: string }
-        const cards = body.data as LotCard[]
-        const code = current.barcode.trim().toUpperCase()
-        const source = cards.find((card) => card.id === current.sourceLotCardId)
-        let group = cards.filter((card) => (code && card.barcode?.trim().toUpperCase() === code)
-          || card.id === current.sourceLotCardId
-          || (!!source?.sourceIncomingId && card.sourceIncomingId === source.sourceIncomingId))
-        // 로트 범위(01~04)가 있으면 그 번호의 카드만, 한 장짜리 성적서면 그 LOT 번호의 카드만 센다.
-        const range = current.lotRange.match(/^(\d+)\s*~\s*(\d+)$/)
-        if (range) {
-          group = group.filter((card) => {
-            const seq = card.lotNo?.match(/-(\d+)$/)?.[1]
-            return seq !== undefined && Number(seq) >= Number(range[1]) && Number(seq) <= Number(range[2])
-          })
-        } else if (current.lotNo.trim() && group.some((card) => card.lotNo?.trim() === current.lotNo.trim())) {
-          group = group.filter((card) => card.lotNo?.trim() === current.lotNo.trim())
-        }
+        const group = reportCards(current, body.data as ReportCard[])
         const sum = group.reduce((total, card) => total + (toNumber(card.platedQuantity) || toNumber(card.rollWeight)), 0)
         if (sum > 0) return { quantity: sum, quantityUnit: 'EA' }
       }
@@ -303,8 +394,12 @@ export function OutgoingReportView() {
     }
     setFinishing(true)
     try {
+      // 도금두께 성적서는 출하성적서 PDF 의 2쪽부터 이어 붙인다 (한 장당 한 쪽).
+      const thicknessNodes = thicknessRefs.current.slice(0, report.thickness?.length ?? 0).filter((node): node is HTMLElement => !!node)
+      if (thicknessNodes.length < (report.thickness?.length ?? 0)) toast.warning('도금두께 성적서 화면을 찾지 못해 일부가 빠진 채 저장합니다. 화면을 새로고침한 뒤 다시 저장해 주세요.')
       const saved = await saveSheetDocument({
         node: articleRef.current,
+        extraNodes: thicknessNodes,
         documentType: CERTIFICATE_TYPE,
         sourceSheetId: report.id,
         company: report.customer,
@@ -496,8 +591,28 @@ export function OutgoingReportView() {
     }
   }
 
-  function copyReport() {
+  /**
+   * 출하성적서 복사. 같은 입고의 이력카드(롤) 중 다른 성적서(원본 포함)가 아직 안 쓴 로트만 로트 범위로 넣어서
+   * 번호가 겹치지 않게 한다. 예) 첫 성적서가 01~03 이면 복사본은 04~05, 02~03 이면 01, 04~05.
+   */
+  async function copyReport() {
     if (!report) return
+    let cards: ReportCard[] = []
+    try {
+      cards = inboundCards(report, await loadInboundCards(report.barcode.trim()))
+    } catch {
+      // 이력카드를 못 읽으면 범위 없이 복사한다.
+    }
+    const tails = cards.flatMap((card) => { const tail = lotTail(card.lotNo); return tail === null ? [] : [tail] })
+    const used = new Set(siblings.flatMap((item) => parseLotRange(item.lotRange)))
+    const left = tails.filter((tail) => !used.has(tail))
+    if (tails.length > 0 && left.length === 0) {
+      toast.error('이 입고의 로트가 모두 다른 출하성적서에 들어 있어 복사할 로트가 없습니다.')
+      return
+    }
+    const width = Math.max(2, ...cards.map((card) => (card.lotNo?.match(/-(\d+)$/)?.[1] ?? '').length))
+    const inRange = cards.filter((card) => { const tail = lotTail(card.lotNo); return tail !== null && left.includes(tail) })
+    const size = lotSizeOf(inRange)
     const now = new Date().toISOString()
     const next: Report = {
       ...report,
@@ -507,10 +622,15 @@ export function OutgoingReportView() {
       sortOrder: undefined,
       createdAt: now,
       updatedAt: now,
-      lotSize: '',
-      lotRange: '',
+      lotRange: tails.length > 0 ? formatLotRange(left, width) : '',
+      lotSize: size,
       visual: [...report.visual],
       dimensions: report.dimensions.map((row) => ({ ...row })),
+      // 치수검사 표는 새 로트 범위의 이력카드로 다시 채운다 (원본의 측정값은 가져오지 않는다).
+      form2Rows: form2RowsOf({ ...report, form2Rows: undefined, dimensions: [] }),
+      form2Linked: size ? { '#lotSize': size } : {},
+      // 도금두께는 LOT마다 따로 재므로 복사하지 않는다.
+      thickness: undefined,
     }
     setReports((current) => [next, ...current])
     setActiveId(next.id)
@@ -542,16 +662,6 @@ export function OutgoingReportView() {
             <>
               <DocFormSelect kind="outgoing" value={report?.formId} onChange={(formId) => patch({ formId })} disabled={!canWrite || !report} />
               {canWrite && (
-                <DocStatusMenu
-                  className={BAND_BUTTON}
-                  disabled={!report}
-                  status={docStatusOf(report)}
-                  count={picked.length}
-                  onChange={setStatus}
-                  source={{ kind: 'process', company: report?.customer ?? '', product: report?.product ?? '', floor: report?.floor ?? '1' }}
-                />
-              )}
-              {canWrite && (
                 <Button variant="outline" className={BAND_BUTTON} disabled={!report || finishing || bulkQueue.length > 0} onClick={() => (picked.length ? bulkSave(picked) : void saveToExplorer())}>
                   <Save className="h-4 w-4" /> {finishing || bulkQueue.length > 0 ? '저장 중…' : picked.length ? `저장 (${picked.length}장)` : '저장'}
                 </Button>
@@ -574,6 +684,17 @@ export function OutgoingReportView() {
         <ShipmentDocFlowNav
           step="outgoing"
           currentId={report?.id}
+          from={report ? { sourceLotCardId: report.sourceLotCardId } : undefined}
+          actions={canWrite && (
+            <DocStatusMenu
+              className={BAND_BUTTON}
+              disabled={!report}
+              status={docStatusOf(report)}
+              count={picked.length}
+              onChange={setStatus}
+              source={{ kind: 'process', company: report?.customer ?? '', product: report?.product ?? '', floor: report?.floor ?? '1' }}
+            />
+          )}
         />
       </div>
 
@@ -597,8 +718,10 @@ export function OutgoingReportView() {
                     id: item.id,
                     done: item.done,
                     defect: item.defect,
-                    title: item.lotNo,
-                    chips: [['로트', item.lotRange], ['LOT Size', item.lotSize], ['발행일', item.issuedOn]],
+                    // 제목은 날짜(2026-12-09), 로트 범위는 그 아래 한 줄(01 ~ 05)로 따로 보여 잘리지 않게 한다.
+                    title: dashedDate(item.lotNo),
+                    subtitle: item.lotRange.trim().replace(/\s*[~～]\s*/g, ' ~ '),
+                    chips: [['LOT Size', item.lotSize], ['발행일', item.issuedOn]],
                   }))}
                   activeId={report.id}
                   canWrite={canWrite}
@@ -632,9 +755,14 @@ export function OutgoingReportView() {
                       <div className="flex items-center gap-1">
                         <Input value={report.lotNo} disabled={locked} onChange={(event) => patch({ lotNo: event.target.value })} placeholder="20261119" className="h-10 min-w-0 flex-1" />
                         <span className="text-slate-400">-</span>
-                        <Input value={splitLotRange(report.lotRange).start} disabled={locked} inputMode="numeric" onChange={(event) => patch({ lotRange: joinLotRange(event.target.value, splitLotRange(report.lotRange).end) })} placeholder="1" className="h-10 w-12 px-1 text-center" />
+                        {report.lotRange.includes(',') ? (
+                          // 여러 조각('01, 04~05')은 한 칸에 그대로 보이고 고친다.
+                          <Input value={report.lotRange} disabled={locked} onChange={(event) => patch({ lotRange: event.target.value })} className="h-10 w-36 px-2 text-center" />
+                        ) : (<>
+                        <Input value={splitLotRange(report.lotRange).start} disabled={locked} inputMode="numeric" onChange={(event) => patch({ lotRange: joinLotRange(event.target.value, splitLotRange(report.lotRange).end) })} onBlur={() => patch({ lotRange: joinLotRange(padLotNumber(splitLotRange(report.lotRange).start), splitLotRange(report.lotRange).end) })} placeholder="1" className="h-10 w-12 px-1 text-center" />
                         <span className="text-slate-400">~</span>
-                        <Input value={splitLotRange(report.lotRange).end} disabled={locked} inputMode="numeric" onChange={(event) => patch({ lotRange: joinLotRange(splitLotRange(report.lotRange).start, event.target.value) })} placeholder="9" className="h-10 w-12 px-1 text-center" />
+                        <Input value={splitLotRange(report.lotRange).end} disabled={locked} inputMode="numeric" onChange={(event) => patch({ lotRange: joinLotRange(splitLotRange(report.lotRange).start, event.target.value) })} onBlur={() => patch({ lotRange: joinLotRange(splitLotRange(report.lotRange).start, padLotNumber(splitLotRange(report.lotRange).end)) })} placeholder="9" className="h-10 w-12 px-1 text-center" />
+                        </>)}
                       </div>
                     </label>
                     <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -647,25 +775,14 @@ export function OutgoingReportView() {
                       수량
                       <Input value={report.lotSize} disabled={locked} onChange={(event) => patch({ lotSize: event.target.value })} className="h-10" />
                     </label>
-                    {report.formId === 'form-2' && (
-                      <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium">
-                        고객 LOT No.
-                        <input type="checkbox" checked={report.form2ShowLot === true} disabled={locked} onChange={(event) => patch({ form2ShowLot: event.target.checked })} className="h-4 w-4 accent-teal-600" />
-                      </label>
+                    {/* 양식 2 의 치수검사는 서식 미리보기의 치수 표에 마우스를 올리면 뜨는 버튼으로 연다. */}
+                    {report.formId === 'hanbit' && (
+                      <Button type="button" variant="outline" className="h-10" disabled={locked} onClick={() => setDimensionOpen(true)}>
+                        측정값 입력
+                      </Button>
                     )}
-                    {report.formId === 'form-2' && (
-                      <Form2ItemsEditor
-                        items={form2ItemsOf(report, links)}
-                        disabled={locked}
-                        onChange={(form2Items, removed) => patch(removed === undefined ? { form2Items } : {
-                          form2Items,
-                          form2Rows: form2RowsOf(report).map((row) => ({ ...row, our: row.our.filter((_, i) => i !== removed), cust: row.cust.filter((_, i) => i !== removed) })),
-                        })}
-                        platingSpec={(kind, index) => platingParts(links, report, kind)[index] ?? ''}
-                      />
-                    )}
-                    <Button type="button" variant="outline" className="h-10" disabled={locked} onClick={() => setDimensionOpen(true)}>
-                      {report.formId === 'hanbit' ? '측정값 입력' : '치수검사 수정'}
+                    <Button type="button" variant="outline" className="h-10" disabled={locked} onClick={() => setThicknessOpen(true)}>
+                      <Layers className="h-4 w-4" /> 도금두께 입력{report.thickness?.length ? ` (${report.thickness.length}장)` : ''}
                     </Button>
                   </div>
                 </section>
@@ -686,28 +803,48 @@ export function OutgoingReportView() {
                   onPointerCancel={endPreviewDrag}
                 >
               <article ref={articleRef} inert={embed} style={{ zoom: previewZoom / 100 }} className="outgoing-sheet mx-auto flex w-[210mm] shrink-0 flex-col bg-white px-[4mm] py-[3mm] text-[8px] text-slate-900 shadow-md ring-1 ring-black/10 print:h-[297mm] print:shadow-none print:ring-0">
-                {report.formId === 'form-2' ? (
-                  <OutgoingForm2 report={report} approval={approval} writerName={user?.displayName || user?.username || ''} links={links} />
-                ) : report.formId === 'hanbit' ? (
+                {report.formId === 'hanbit' ? (
                   <HanbitSheet report={report} writerName={user?.displayName || user?.username || ''} canUpload={canWrite && !embed} />
                 ) : (
-                  <OutgoingFormBasic report={report} approval={approval} writerName={user?.displayName || user?.username || ''} links={links} />
+                  <OutgoingForm2 report={report} approval={approval} writerName={user?.displayName || user?.username || ''} links={links} onEditDimensions={locked || embed ? undefined : () => setDimensionOpen(true)} />
                 )}
               </article>
+              {report.thickness?.map((sheet, index) => (
+                <ThicknessSheetPage
+                  key={sheet.id}
+                  ref={(node) => { thicknessRefs.current[index] = node }}
+                  sheet={sheet}
+                  customer={report.customer}
+                  product={report.product || report.spec}
+                  style={{ zoom: previewZoom / 100 }}
+                  className="mt-6"
+                />
+              ))}
                 </div>
               </div>
             </div>
           )}
         </div>
 
+      {thicknessOpen && report && (
+        <ThicknessDialog
+          report={report}
+          onClose={() => setThicknessOpen(false)}
+          onSave={(sheets) => {
+            patch({ thickness: sheets.length ? sheets : undefined })
+            setThicknessOpen(false)
+          }}
+        />
+      )}
       {dimensionOpen && report && report.formId === 'form-2' && (
         <Form2DataDialog
           items={form2ItemsOf(report, links)}
           rows={form2RowsOf(report)}
           showLot={report.form2ShowLot === true}
+          platingSpec={(kind, index) => platingParts(links, report, kind)[index] ?? ''}
           onClose={() => setDimensionOpen(false)}
-          onSave={(form2Rows) => {
-            patch({ form2Rows })
+          onSave={(form2Items, form2Rows, form2ShowLot) => {
+            patch({ form2Items, form2Rows, form2ShowLot })
             setDimensionOpen(false)
           }}
         />
@@ -718,16 +855,6 @@ export function OutgoingReportView() {
           onClose={() => setDimensionOpen(false)}
           onSave={(hanbit) => {
             patch({ hanbit })
-            setDimensionOpen(false)
-          }}
-        />
-      )}
-      {dimensionOpen && report && report.formId !== 'form-2' && report.formId !== 'hanbit' && (
-        <DimensionDialog
-          rows={report.dimensions.map((row) => ({ ...row }))}
-          onClose={() => setDimensionOpen(false)}
-          onSave={(dimensions) => {
-            patch({ dimensions })
             setDimensionOpen(false)
           }}
         />

@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { refillTarget, valueText, type LiquidItem, type LiquidResult } from '@/lib/liquid-analysis'
 
-/** 범주 색 8개(고정 순서). 9번째부터는 같은 색을 점선으로 구분한다. */
 const PALETTE = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647']
 const DASHES = [undefined, '6 3', '2 3']
 const CRITICAL = '#d03b3b'
@@ -12,29 +11,21 @@ const BAND = '#16a34a'
 
 const REFILL = '#b45309'
 
-/** 관리범위 하한 0%, 상한 100%. */
 const toPercent = (item: LiquidItem, value: number) => ((value - item.min!) / (item.max! - item.min!)) * 100
-/** % 를 그 항목의 실제 값으로 되돌린 축 글자. */
 const realText = (item: LiquidItem, percent: number) =>
   String(Number((item.min! + (percent / 100) * (item.max! - item.min!)).toPrecision(4)))
 
 const day = (date: string) => date.slice(5).replace('-', '.')
 const label = (item: LiquidItem) => [item.process, item.name].filter(Boolean).join(' ')
-/** 'pH (1#)' → 'pH'. 같은 약품끼리 한 번에 고르는 데 쓴다. */
 const kind = (item: LiquidItem) => item.name.replace(/\s*\(.*\)\s*$/, '')
 
-/** 한 라인의 여러 항목을 한 그래프에 겹친다(선 아래를 옅게 채운 영역). 단위가 달라 관리범위 하한을 0%, 상한을 100% 로 맞춘다. */
 export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; results: LiquidResult[] }) {
-  // 하한·상한이 모두 있어야 % 로 바꿀 수 있다.
   const options = items.filter((item) => item.min !== null && item.max !== null && item.max > item.min)
   const kinds = [...new Set(options.map(kind))]
-  // 처음에는 첫 약품(보통 pH)만 켠다. 전부 켜면 선이 많아 읽기 어렵다.
   const [picked, setPicked] = useState(() => options.filter((item) => kind(item) === kinds[0]).map((item) => item.id))
-  // 선을 클릭하면 그 항목을 강조한다. 다시 클릭하면 풀린다.
   const [pinned, setPinned] = useState<string | null>(null)
   const shown = options.filter((item) => picked.includes(item.id))
   const focus = shown.find((item) => item.id === pinned)
-  // 데이터가 같으면 같은 배열을 써야, 선을 눌러 강조만 바꿀 때 그리기 애니메이션이 다시 돌지 않는다.
   const rows = useMemo(() => [...results].sort((a, b) => a.date.localeCompare(b.date)), [results])
   const data = useMemo(() => {
     const drawn = items.filter((item) => picked.includes(item.id) && item.min !== null && item.max !== null && item.max > item.min)
@@ -56,7 +47,6 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
   const kindIds = (name: string) => options.filter((item) => kind(item) === name).map((item) => item.id)
   const only = (ids: string[]) => ids.length === picked.length && ids.every((id) => picked.includes(id))
 
-  /** 축·기준선·영역. 화면 그래프와 출력용 그래프가 같이 쓴다. */
   const chartBody = (animate: boolean, idPrefix: string) => (
     <>
       <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.07} />
@@ -64,7 +54,6 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
       <YAxis
         domain={[(low: number) => Math.min(0, Math.floor(low / 10) * 10), (high: number) => Math.max(100, Math.ceil(high / 10) * 10)]}
         ticks={[0, 25, 50, 75, 100]}
-        // 선을 누르면 축을 그 항목의 실제 값으로 바꿔 읽는다. 0%·100% 가 그 항목의 하한·상한이다.
         tickFormatter={(value: number) => (focus ? realText(focus, value) : `${value}%`)}
         fontSize={12}
         width={focus ? 56 : 44}
@@ -115,12 +104,10 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
             strokeWidth={focus === item ? 3 : 2}
             strokeOpacity={dim ? 0.12 : 1}
             fill={`url(#${idPrefix}-${item.id})`}
-            // 항목이 많으면 채운 색이 겹쳐 탁해지므로 개수에 따라 옅게 한다.
             fillOpacity={dim ? 0.1 : focus === item ? 1 : Math.min(1, 3 / shown.length)}
             dot={false}
             activeDot={dim ? false : { r: 4, strokeWidth: 2, stroke: 'var(--card)' }}
             connectNulls
-            // 왼쪽에서 오른쪽으로 그려진다. 항목을 켜고 끄거나 기간·라인을 바꿀 때 다시 그린다. (출력용은 끈다)
             isAnimationActive={animate}
             animationDuration={900}
             animationEasing="ease-out"
@@ -172,7 +159,6 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
                 type="button"
                 aria-pressed={on}
                 onClick={() => setPicked(on ? picked.filter((id) => id !== item.id) : [...picked, item.id])}
-                // 출력할 때는 켜진 항목만 범례로 남긴다.
                 className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
                   on ? 'bg-background font-semibold text-foreground shadow-sm' : 'border-dashed text-muted-foreground/70 print:hidden'
                 }`}
@@ -205,7 +191,6 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
             </span>
           </div>
         )}
-        {/* 화면: 폭에 맞춰 늘어나는 그래프 */}
         <div className="print:hidden">
           <ResponsiveContainer width="100%" height={400}>
             <ComposedChart data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
@@ -214,7 +199,6 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
                 cursor={{ stroke: 'currentColor', strokeOpacity: 0.2 }}
                 content={({ active, payload, label: date }) => {
                   if (!active || !payload?.length) return null
-                  // payload 에는 누르는 곳으로 겹친 선도 같은 dataKey 로 들어 있어, 항목 목록에서 직접 만든다.
                   const point = data.find((row) => row.date === date) as Record<string, number | null> | undefined
                   const entries = rows.find((row) => row.date === date)?.entries
                   const lines = shown
@@ -224,7 +208,6 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
                       return value != null && percent != null ? [{ item, value, percent }] : []
                     })
                     .sort((x, y) => y.percent - x.percent)
-                  // 강조한 선이 있으면 그 항목만 크게 보여 준다.
                   const picked = focus ? lines.filter((line) => line.item === focus) : lines
                   return (
                     <div className="min-w-56 rounded-xl border bg-card px-3 py-2 text-xs shadow-lg">
@@ -248,7 +231,6 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
                   )
                 }}
               />
-              {/* 얇은 선은 누르기 어려워서, 선마다 보이지 않는 굵은 선(14px)을 겹쳐 누르는 곳으로 쓴다. */}
               {shown.map((item) => (
                 <Line
                   key={`hit-${item.id}`}
@@ -269,7 +251,6 @@ export function LiquidCompareChart({ items, results }: { items: LiquidItem[]; re
             </ComposedChart>
           </ResponsiveContainer>
         </div>
-        {/* 출력: 크기를 고정하고 애니메이션을 끈 그래프. (화면 크기를 재는 그래프는 출력할 때 비어 나온다) CSS 로 페이지 폭에 맞춘다. */}
         <div className="liquid-print-chart hidden print:block">
           <ComposedChart width={1040} height={540} data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
             {chartBody(false, 'liquid-print-fill')}

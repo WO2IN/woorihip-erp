@@ -4,7 +4,6 @@ import {
   findRecords,
   listRecords,
   patchRecord,
-  patchRecordsWhere,
 } from "./records"
 import type { TableRows } from "./checksheet-rows"
 
@@ -42,11 +41,6 @@ export async function writeRows<K extends TableName>(
 
 export function updateById<K extends TableName>(table: K, id: number, patch: Partial<Row<K>>) {
   return patchRecord<Row<K>>(table, id, patch)
-}
-
-export async function updateWhere<K extends TableName>(table: K, predicate: (row: Row<K>) => boolean, patch: Partial<Row<K>>) {
-  const updated = await patchRecordsWhere<Row<K>>(table, predicate, patch)
-  return updated.at(-1) ?? null
 }
 
 export async function removeWhere<K extends TableName>(table: K, predicate: (row: Row<K>) => boolean) {

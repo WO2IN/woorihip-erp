@@ -1,12 +1,3 @@
-/**
- * '3층 알루미늄.xlsx'(월별 시트) 의 액분석 값을 3층 알루미늄 랙(lineNo 3) 기록으로 넣는다. 기간: FROM ~ TO.
- * 엑셀에 없는 2# 조(징게이트 M981·M982, Tin·Acid)는 같은 날 1# 값의 ±2.5% 안에서 비슷한 값을 만든다(날짜·항목마다 고정).
- * 엑셀에 열이 없는 후처리는 줄었다가 보충하는 톱니 모양으로 만든다(10~30 이면 21.4 → 하루 0.2~0.4 감소 → 18.6 밑이면 21.6 근처로). 값은 모두 소수 첫째 자리까지.
- * 판정·보충량은 앱과 같은 방식(관리범위 · 보충 기준 없으면 관리범위 중간값까지)으로 계산해 저장한다.
- * 그 날짜에 이미 기록이 있으면 덮어쓴다.
- *
- *   node scripts/import-al-rack-liquid-excel.mjs "3층 알루미늄.xlsx" [--dry-run]
- */
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -23,22 +14,18 @@ const [file, ...flags] = process.argv.slice(2)
 const dryRun = flags.includes('--dry-run')
 if (!file) throw new Error('엑셀 파일 경로를 주세요.')
 
-// 엑셀 열 번호(1=A) → 항목 이름
 const COLUMNS = {
   3: '침적탈지', 4: '전해탈지', 5: '에칭', 6: '디스먼트 (1#)',
   7: '징게이트 M981 (1#)', 8: '징게이트 M982 (1#)',
   9: 'pH', 10: '설파민산니켈', 11: '염화니켈', 12: '붕산',
   13: 'Tin (1#)', 14: 'Acid (1#)', 15: '디스먼트 (2#)',
 }
-// 엑셀에 없는 2# 조: 1# 값을 따라 만든다
 const MIRROR = { '징게이트 M981 (2#)': '징게이트 M981 (1#)', '징게이트 M982 (2#)': '징게이트 M982 (1#)', 'Tin (2#)': 'Tin (1#)', 'Acid (2#)': 'Acid (1#)' }
 const WOBBLE = 0.025
-// 엑셀에 없는 항목: 실제 액처럼 하루에 조금씩 줄다가 보충선 밑이면 보충해 다시 오른다(톱니). 관리범위 폭에 대한 비율.
 const GENERATE = ['후처리']
 const SAW = { start: 0.57, refillBelow: 0.43, refillTo: 0.58, dropMin: 0.01, dropMax: 0.02 }
 
 const round = (value, digits = 1) => Math.round(value * 10 ** digits) / 10 ** digits
-/** 날짜·항목마다 늘 같은 -1~1 값 */
 function noise(key) {
   let hash = 2166136261
   for (const char of key) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
@@ -53,7 +40,6 @@ const cellDate = (cell) => {
   return value instanceof Date ? value.toISOString().slice(0, 10) : null
 }
 
-// 앱(lib/liquid-analysis.ts)과 같은 계산
 function judge(value, item) {
   const { min, max, refillMin = null, refillMax = null } = item
   if (min !== null && value < min) return 'low'
@@ -100,7 +86,6 @@ try {
     })
   }
 
-  // 생성 항목의 직전 값 (날짜순으로 이어 간다)
   const last = new Map()
   const now = new Date().toISOString()
   const records = []

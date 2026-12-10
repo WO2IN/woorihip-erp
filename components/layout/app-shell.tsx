@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Header } from './header'
 import { Sidebar } from './sidebar'
 import { AuthProvider, useAuth } from '@/components/auth/auth-context'
-import { MAIN_TAB, TabBar, TabsProvider, useTabs, withTabMode } from './tab-bar'
+import { MAIN_TAB, TabBar, TabsProvider, normalizeHref, samePage, useTabs, withTabMode } from './tab-bar'
 import { cn } from '@/lib/utils'
 import { pageLabelFor } from '@/lib/nav'
 
@@ -18,7 +18,7 @@ function ShellInner({ children, currentPage }: AppShellProps) {
   const { user, loading } = useAuth()
   const pathname = usePathname()
   const router = useRouter()
-  const { frames, activeId, openTab, activate } = useTabs()
+  const { frames, activeId, openTab, activate, close } = useTabs()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   // 탭 화면(iframe, ?tabmode=1)인지 여부. 서버에서는 알 수 없으므로 마운트 후에 정한다.
@@ -32,6 +32,17 @@ function ShellInner({ children, currentPage }: AppShellProps) {
     document.documentElement.classList.add('tab-frame')
     return () => document.documentElement.classList.remove('tab-frame')
   }, [])
+
+  // 화면 안의 링크 등으로 현재 화면이 이미 열려 있는 탭의 주소로 바뀌면, 그 탭은 없애고 현재 화면 탭 하나로 합친다.
+  // (이걸 안 하면 같은 화면이 두 탭으로 남는다.)
+  useEffect(() => {
+    const here = normalizeHref(`${pathname}${window.location.search}`)
+    const twin = frames.find((frame) => samePage(frame.href, here))
+    if (!twin) return
+    close(twin.id)
+    activate(MAIN_TAB)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
 
   // 탭 화면(iframe)은 별도 문서라서 부모의 다크 모드 상태를 따로 맞춰야 한다
   const syncFrameTheme = useCallback((frame: HTMLIFrameElement) => {
@@ -89,7 +100,7 @@ function ShellInner({ children, currentPage }: AppShellProps) {
     event.preventDefault()
     // 지금 보고 있는 화면(현재 화면 탭)과 같은 주소면 새 탭을 만들지 않고 그 탭으로 간다
     const [path, query] = href.split('?')
-    if (!query && path === pathname) {
+    if (normalizeHref(href) === normalizeHref(`${pathname}${window.location.search}`) || (!query && normalizeHref(path) === normalizeHref(pathname))) {
       activate(MAIN_TAB)
       return
     }

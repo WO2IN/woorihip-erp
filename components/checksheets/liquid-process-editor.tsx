@@ -8,12 +8,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { JSON_HEADERS, apiRequest } from '@/lib/auth-client'
-import { lineTitle, midOf, toNumberOrNull, type LiquidFloor, type LiquidItem } from '@/lib/liquid-analysis'
+import { lineTitle, refillLevel, toNumberOrNull, type LiquidFloor, type LiquidItem } from '@/lib/liquid-analysis'
 import type { ProductionLine } from '@/lib/production-lines'
 import { cn } from '@/lib/utils'
 
 const API = '/api/liquid-analysis/items'
-/** 공정 버튼. 빈 값 = 전·후처리. 목록에 없으면 직접 입력. */
 const PROCESSES = [
   { value: '', label: '전·후처리' },
   { value: 'Ni', label: 'Ni 도금' },
@@ -25,7 +24,6 @@ const PROCESSES = [
 const TANKS = ['', '1#', '2#', '3#', '4#']
 const UNITS = ['g/L', 'ml/L', '%', '']
 
-/** 약품명 끝의 '(1#)' 를 떼어 낸다. */
 function splitName(name: string) {
   const match = name.match(/^(.*?)\s*\(([^)]*)\)\s*$/)
   return match ? { base: match[1], tank: match[2] } : { base: name, tank: '' }
@@ -33,7 +31,6 @@ function splitName(name: string) {
 const keyOf = (process: string, tank: string) => `${process}|${tank}`
 
 type Row = {
-  /** 저장된 항목이면 그 항목, 새로 넣는 줄이면 없음 */
   item?: LiquidItem
   rowKey: string
   name: string
@@ -46,18 +43,12 @@ type Row = {
 
 const text = (value: number | null | undefined) => (value == null ? '' : String(value))
 let rowSeq = 0
-/** 새 줄은 바로 위 줄의 단위·액용량으로 시작한다. */
 const blankRow = (above?: Row): Row => ({ rowKey: `new-${++rowSeq}`, name: '', unit: above?.unit ?? 'g/L', min: '', max: '', target: '', volume: above?.volume ?? '' })
 
-/** 보충기준 칸의 회색 안내값: 비워 두면 쓰일 관리범위 중간값. */
 function defaultTarget(row: Row) {
-  return text(midOf(toNumberOrNull(row.min), toNumberOrNull(row.max)))
+  return text(refillLevel(toNumberOrNull(row.min), toNumberOrNull(row.max)))
 }
 
-/**
- * 공정 하나(전·후처리 · Ni 도금 #1 …)를 추가하거나 고치는 창.
- * 공정 · 도금조는 묶음 전체에, 약품(액용량 포함)은 표에서 한 줄씩. [저장]을 누르면 바뀐 것만 한꺼번에 보낸다.
- */
 export function ProcessEditor({
   floor,
   line,
@@ -68,9 +59,7 @@ export function ProcessEditor({
 }: {
   floor: LiquidFloor
   line: ProductionLine
-  /** 라인의 모든 항목 (같은 공정이 겹치는지 보려고) */
   lineItems: LiquidItem[]
-  /** 고칠 묶음의 키('Ni|1#'). 없으면 새 공정 추가. */
   groupKey?: string
   onClose: () => void
   onChanged: () => void
@@ -105,7 +94,6 @@ export function ProcessEditor({
     const base = !process ? '전·후처리' : ['Ni', 'Sn', 'Ag', 'Au'].includes(process) ? `${process} 도금` : process
     return [base, tank.replace(/^(\d+)#$/, '#$1')].filter(Boolean).join(' ')
   })()
-  // 다른 묶음과 공정·도금조가 같으면 기록시트에서 한 묶음으로 합쳐진다.
   const clash = lineItems.some(
     (item) => keyOf(item.process, splitName(item.name).tank) === keyOf(process.trim(), tank) && keyOf(item.process, splitName(item.name).tank) !== groupKey,
   )
@@ -211,7 +199,7 @@ export function ProcessEditor({
       'h-9 rounded-lg border px-3.5 text-sm font-semibold transition-colors',
       active
         ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
-        : 'bg-(--color-card) text-muted-foreground hover:border-slate-400 hover:text-foreground', // bg-card 를 쓰면 전역 카드 규칙(globals.css)에 걸려 모서리·그림자가 바뀐다
+        : 'bg-(--color-card) text-muted-foreground hover:border-slate-400 hover:text-foreground',
     )
   const step = (no: number, label: string, hint?: string) => (
     <p className="mb-2 flex items-baseline gap-2 text-sm font-bold">
@@ -293,7 +281,7 @@ export function ProcessEditor({
           )}
 
           <section>
-            {step(3, '약품', '보충기준을 비워 두면 관리범위 중간값으로 계산합니다')}
+            {step(3, '약품', '보충기준을 비워 두면 관리범위 30% 지점으로 계산합니다')}
             <div className="overflow-x-auto rounded-xl border">
               <table className="w-full min-w-[720px] text-sm">
                 <thead className="bg-muted/60 text-xs font-bold text-muted-foreground">
@@ -347,7 +335,7 @@ export function ProcessEditor({
                           step="any"
                           value={row.target}
                           onChange={(event) => setRow(row.rowKey, { target: event.target.value })}
-                          placeholder={defaultTarget(row) || '중간값'}
+                          placeholder={defaultTarget(row) || '30% 지점'}
                           className={cn(cellInput, 'placeholder:text-muted-foreground/70')}
                         />
                       </td>

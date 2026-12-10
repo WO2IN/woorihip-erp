@@ -34,10 +34,10 @@ export function ComingSoon({ group, title, description, plans, status = '향후 
         <p className="mt-3 text-base font-semibold">{description}</p>
         <p className="mt-1 text-sm text-muted-foreground">현재 준비 중인 메뉴. 기능이 완성되면 이 화면에서 바로 사용할 수 있다.</p>
 
-        <ul className="mx-auto mt-6 max-w-md space-y-2 text-left">
+        <ul className="mx-auto mt-6 w-fit max-w-2xl space-y-2 text-left">
           {plans.map((plan) => (
-            <li key={plan} className="flex items-start gap-2 rounded-lg bg-muted/60 px-4 py-2.5 text-sm">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[oklch(0.52_0.19_258)]" />
+            <li key={plan} className="flex items-start gap-2.5 rounded-lg bg-muted/60 px-4 py-2.5 text-sm leading-5">
+              <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[oklch(0.52_0.19_258)]" />
               {plan}
             </li>
           ))}

@@ -79,7 +79,6 @@ export function compareCustomerNc(
   b: CustomerNonconformity,
   key: CustomerNcSortKey,
   order: 'asc' | 'desc',
-  today: string,
   codeById: Map<string, string>,
 ) {
   const sign = order === 'asc' ? 1 : -1

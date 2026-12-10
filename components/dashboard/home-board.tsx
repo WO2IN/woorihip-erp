@@ -147,7 +147,7 @@ export function HomeBoard({ data, myTasks, today }: { data: DashboardStats; myTa
       <TodayFlow data={data} scope={scope} />
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <BarcodeStatusPanel barcode={data.process.views.barcodeStatus} />
+        <BarcodeStatusPanel barcode={data.process.views.barcodeStatus} initialFloor={homeFloor} />
         <FloorCheckPanel data={data} />
       </section>
 
@@ -446,25 +446,41 @@ const BARCODE_STAGE_STYLE: Record<BarcodeStage, { icon: typeof Inbox; bar: strin
   shipped: { icon: Truck, bar: 'bg-emerald-500', chip: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300', text: 'text-emerald-700 dark:text-emerald-300', hint: '출하 완료' },
 }
 
-function BarcodeStatusPanel({ barcode }: { barcode: DashboardStats['process']['views']['barcodeStatus'] }) {
-  const total = barcode.total
-  const shipped = barcode.stages.find((stage) => stage.key === 'shipped')?.count ?? 0
+function BarcodeStatusPanel({ barcode, initialFloor }: { barcode: DashboardStats['process']['views']['barcodeStatus']; initialFloor: number | null }) {
+  // 담당 층이 정해진 계정은 처음에 그 층을 보여 준다.
+  const [floor, setFloor] = useState(initialFloor ? String(initialFloor) : 'all')
+  const view = floor === 'all' ? barcode : barcode.floors[floor]
+  const total = view.total
+  const shipped = view.stages.find((stage) => stage.key === 'shipped')?.count ?? 0
 
   return (
     <article className={cn(CARD, 'h-full min-h-0')}>
-      <CardHeader tone="violet" icon={<Workflow className="h-4 w-4" />} title="바코드 진행 현황" solid>
+      <CardHeader tone="violet" icon={<Workflow className="h-4 w-4" />} title="작업 진행 현황" solid>
         <p className="text-xs text-white/75">
-          발급 <span className="font-semibold tabular-nums text-white">{num(total)}</span>건 · 출하 완료 <span className="font-semibold tabular-nums text-white">{num(shipped)}</span>건
+          입고 <span className="font-semibold tabular-nums text-white">{num(total)}</span>건 · 출하 완료 <span className="font-semibold tabular-nums text-white">{num(shipped)}</span>건
         </p>
+        <div className="flex gap-0.5 rounded-lg bg-white/15 p-0.5" role="group" aria-label="층 선택">
+          {['all', '1', '2', '3'].map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={floor === key}
+              onClick={() => setFloor(key)}
+              className={cn('rounded-md px-2.5 py-1 text-xs font-semibold transition', floor === key ? 'bg-white text-slate-800 shadow-sm' : 'text-white/80 hover:bg-white/15 hover:text-white')}
+            >
+              {key === 'all' ? '전체' : `${key}층`}
+            </button>
+          ))}
+        </div>
       </CardHeader>
       <div className="flex flex-1 flex-col p-4">
 
       {total === 0 ? (
-        <p className="flex flex-1 items-center justify-center rounded-xl border border-dashed py-10 text-sm text-muted-foreground">발급된 바코드가 아직 없습니다.</p>
+        <p className="flex flex-1 items-center justify-center rounded-xl border border-dashed py-10 text-sm text-muted-foreground">{floor === 'all' ? '' : `${floor}층 `}입고 내역이 아직 없습니다.</p>
       ) : (
         <>
           <div className="mb-4 flex h-2.5 shrink-0 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden>
-            {barcode.stages.map((stage) => (
+            {view.stages.map((stage) => (
               <div
                 key={stage.key}
                 title={`${stage.label} ${stage.count}건`}
@@ -475,11 +491,11 @@ function BarcodeStatusPanel({ barcode }: { barcode: DashboardStats['process']['v
           </div>
 
           <div className="grid flex-1 auto-rows-fr grid-cols-2 gap-3 lg:grid-cols-6">
-            {barcode.stages.map((stage, index) => {
+            {view.stages.map((stage, index) => {
               const style = BARCODE_STAGE_STYLE[stage.key]
               const Icon = style.icon
               const pct = Math.round((stage.count / total) * 100)
-              const isLast = index === barcode.stages.length - 1
+              const isLast = index === view.stages.length - 1
               return (
                 <div key={stage.key} className="relative flex min-w-0 flex-col justify-between rounded-xl border bg-slate-50/60 p-3 dark:bg-slate-900/40">
                   <span className={cn('absolute inset-x-0 top-0 h-1 rounded-t-[11px]', style.bar)} />

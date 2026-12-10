@@ -1,0 +1,2519 @@
+{
+ "groups": [
+  {
+   "id": "dashboard",
+   "label": "대시보드"
+  },
+  {
+   "id": "management-review",
+   "label": "경영검토보고서"
+  },
+  {
+   "id": "process",
+   "label": "공정관리"
+  },
+  {
+   "id": "customer",
+   "label": "고객관리"
+  },
+  {
+   "id": "quality",
+   "label": "품질관리"
+  },
+  {
+   "id": "development",
+   "label": "개발관리"
+  },
+  {
+   "id": "risk",
+   "label": "위험성평가"
+  },
+  {
+   "id": "kpi",
+   "label": "KPI 관리"
+  },
+  {
+   "id": "shipment",
+   "label": "재고 관리"
+  },
+  {
+   "id": "equipment",
+   "label": "설비관리"
+  },
+  {
+   "id": "documents",
+   "label": "문서관리"
+  },
+  {
+   "id": "organization",
+   "label": "조직/사용자"
+  },
+  {
+   "id": "system",
+   "label": "시스템관리"
+  },
+  {
+   "id": "etc",
+   "label": "메뉴 밖 화면"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "/",
+   "label": "대시보드",
+   "group": "dashboard",
+   "reads": [
+    "approvals",
+    "auditLogs",
+    "config:companies",
+    "config:document-types",
+    "config:products",
+    "customer-audits",
+    "customerNonconformities",
+    "external_links",
+    "floor3WorkLogs",
+    "inventory",
+    "manual_absences",
+    "manual_tasks",
+    "metadata",
+    "organization",
+    "processChecks",
+    "processNonconformities",
+    "processTemplates",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "external_links",
+    "manual_absences",
+    "manual_tasks"
+   ]
+  },
+  {
+   "id": "/management-review",
+   "label": "경영검토보고서",
+   "group": "management-review",
+   "status": "soon",
+   "reads": [],
+   "writes": []
+  },
+  {
+   "id": "/checksheets",
+   "label": "공정관리",
+   "group": "process",
+   "reads": [
+    "equipment",
+    "fiveSSheets",
+    "fiveSTargets",
+    "processChecks",
+    "processTemplates",
+    "tempHumiditySheets",
+    "tempHumidityTargets"
+   ],
+   "writes": [
+    "auditLogs",
+    "dailyCheckEntries",
+    "dailyCheckIssues",
+    "dailyCheckItems",
+    "dailyCheckSheets",
+    "equipment",
+    "equipmentEmergencyGuides",
+    "equipmentEmergencyHistories",
+    "equipmentPhotos",
+    "fiveSCheckItems",
+    "fiveSEntries",
+    "fiveSSheets",
+    "fiveSTargets",
+    "notifications",
+    "processChecks",
+    "processHiddenLines",
+    "processTemplates",
+    "tempHumidityEntries",
+    "tempHumidityIssues",
+    "tempHumiditySheets",
+    "tempHumidityTargets"
+   ]
+  },
+  {
+   "id": "/checksheets/5s",
+   "label": "3정 5S",
+   "group": "process",
+   "reads": [
+    "equipment",
+    "fiveSCheckItems",
+    "fiveSEntries",
+    "fiveSSheets",
+    "fiveSTargets",
+    "tempHumiditySheets",
+    "tempHumidityTargets"
+   ],
+   "writes": [
+    "fiveSCheckItems",
+    "fiveSEntries",
+    "fiveSSheets",
+    "notifications"
+   ]
+  },
+  {
+   "id": "/checksheets/daily",
+   "label": "설비 일상점검",
+   "group": "process",
+   "reads": [
+    "dailyCheckEntries",
+    "dailyCheckSheets",
+    "equipment",
+    "fiveSSheets",
+    "fiveSTargets",
+    "tempHumiditySheets",
+    "tempHumidityTargets"
+   ],
+   "writes": [
+    "dailyCheckEntries",
+    "dailyCheckItems",
+    "dailyCheckSheets",
+    "equipment",
+    "equipmentEmergencyGuides",
+    "equipmentEmergencyHistories",
+    "equipmentPhotos",
+    "notifications"
+   ]
+  },
+  {
+   "id": "/checksheets/liquid-analysis",
+   "label": "액분석",
+   "group": "process",
+   "reads": [
+    "approvals",
+    "development-change-requests",
+    "liquidAnalysisItems",
+    "liquidAnalysisLines",
+    "liquidAnalysisResults",
+    "liquidAnalysisSigns",
+    "liquidChemicals",
+    "organization",
+    "suitability-stamps"
+   ],
+   "writes": [
+    "approvals",
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/checksheets/temp-humidity",
+   "label": "온·습도 점검",
+   "group": "process",
+   "reads": [
+    "equipment",
+    "fiveSSheets",
+    "fiveSTargets",
+    "tempHumidityEntries",
+    "tempHumidityIssues",
+    "tempHumiditySheets",
+    "tempHumidityTargets"
+   ],
+   "writes": [
+    "notifications",
+    "tempHumidityEntries",
+    "tempHumidityIssues",
+    "tempHumiditySheets"
+   ]
+  },
+  {
+   "id": "/customer/audit-status",
+   "label": "고객심사현황",
+   "group": "customer",
+   "reads": [
+    "customer-audits",
+    "organization"
+   ],
+   "writes": [
+    "auditLogs",
+    "customer-audits"
+   ]
+  },
+  {
+   "id": "/customer/qsa-qpa",
+   "label": "QSA · QPA",
+   "group": "customer",
+   "status": "soon",
+   "reads": [],
+   "writes": []
+  },
+  {
+   "id": "/quality/nonconformity",
+   "label": "부적합관리",
+   "group": "quality",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incomingNonconformities",
+    "inventory",
+    "metadata",
+    "organization",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ],
+   "writes": [
+    "auditLogs",
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "id": "/quality/scrap",
+   "label": "폐기품 관리",
+   "group": "quality",
+   "status": "testing",
+   "reads": [
+    "organization",
+    "quality-scrap"
+   ],
+   "writes": [
+    "auditLogs",
+    "quality-scrap"
+   ]
+  },
+  {
+   "id": "/quality/change-points",
+   "label": "변경점관리 (4M)",
+   "group": "quality",
+   "reads": [
+    "approvals",
+    "development-change-requests",
+    "liquidAnalysisSigns",
+    "organization",
+    "suitability-stamps"
+   ],
+   "writes": [
+    "approvals",
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/quality/qualifications",
+   "label": "자격인증 관리",
+   "group": "quality",
+   "reads": [
+    "approvals",
+    "development-change-requests",
+    "inspectorExams",
+    "internalAuditorExams",
+    "liquidAnalysisSigns",
+    "organization",
+    "qualification-ledger",
+    "suitability-sheet",
+    "suitability-stamps"
+   ],
+   "writes": [
+    "approvals",
+    "auditLogs",
+    "qualification-ledger",
+    "suitability-sheet",
+    "suitability-stamps"
+   ]
+  },
+  {
+   "id": "/quality/iatf",
+   "label": "IATF 16949",
+   "group": "quality",
+   "reads": [
+    "iatfInternalAudit"
+   ],
+   "writes": [
+    "auditLogs",
+    "iatfInternalAudit"
+   ]
+  },
+  {
+   "id": "/quality/supplier-evaluation",
+   "label": "협력업체 평가",
+   "group": "quality",
+   "status": "testing",
+   "reads": [
+    "supplierEvaluation"
+   ],
+   "writes": [
+    "supplierEvaluation"
+   ]
+  },
+  {
+   "id": "/quality/education",
+   "label": "교육관리",
+   "group": "quality",
+   "status": "testing",
+   "reads": [
+    "edu-journals",
+    "edu-plan-meta",
+    "edu-plans",
+    "edu-standard"
+   ],
+   "writes": [
+    "edu-journals",
+    "edu-plan-meta",
+    "edu-plans",
+    "edu-standard"
+   ]
+  },
+  {
+   "id": "/development",
+   "label": "개발관리",
+   "group": "development",
+   "status": "soon",
+   "reads": [],
+   "writes": []
+  },
+  {
+   "id": "/risk-assessment",
+   "label": "위험성평가",
+   "group": "risk",
+   "reads": [
+    "config:risk",
+    "risk-assessments"
+   ],
+   "writes": [
+    "config:risk",
+    "risk-assessments"
+   ]
+  },
+  {
+   "id": "/quality/kpi",
+   "label": "수입검사 KPI",
+   "group": "kpi",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incomingNonconformities",
+    "inventory",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ],
+   "writes": [
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/quality/kpi/process",
+   "label": "공정불량률 KPI",
+   "group": "kpi",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incomingNonconformities",
+    "inventory",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ],
+   "writes": [
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/quality/kpi/outgoing",
+   "label": "출하검사 KPI",
+   "group": "kpi",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incomingNonconformities",
+    "inventory",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ],
+   "writes": [
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/quality/kpi/customer",
+   "label": "고객부적합 KPI",
+   "group": "kpi",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incomingNonconformities",
+    "inventory",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ],
+   "writes": [
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/quality/kpi/delivery",
+   "label": "납기준수 KPI",
+   "group": "kpi",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incomingNonconformities",
+    "inventory",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ],
+   "writes": [
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/shipment",
+   "label": "재고 관리",
+   "group": "shipment",
+   "status": "testing",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processChecks",
+    "processNonconformities",
+    "processTemplates",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "notifications",
+    "outgoing-reports",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "id": "/shipment/doc-flow",
+   "label": "입고 · 이력 · 출하 현황",
+   "group": "shipment",
+   "reads": [
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "outgoing-reports",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "id": "/shipment/incoming-inspection",
+   "label": "수입검사 성적서",
+   "group": "shipment",
+   "reads": [
+    "config:companies",
+    "config:document-types",
+    "config:products",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "organization",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "config:companies",
+    "config:document-types",
+    "config:products",
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "id": "/shipment/lot-card",
+   "label": "LOT 이력카드",
+   "group": "shipment",
+   "reads": [
+    "config:companies",
+    "config:document-types",
+    "config:products",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "organization",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "config:companies",
+    "config:document-types",
+    "config:products",
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "id": "/shipment/outgoing-report",
+   "label": "출하성적서",
+   "group": "shipment",
+   "reads": [
+    "approvals",
+    "config:companies",
+    "config:document-types",
+    "config:products",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "hanbitDrawings",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "organization",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "config:companies",
+    "config:document-types",
+    "config:products",
+    "customerNonconformities",
+    "hanbitDrawings",
+    "incomingNonconformities",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "id": "/equipment/mtbf-mttr",
+   "label": "MTBF · MTTR 현황",
+   "group": "equipment",
+   "status": "testing",
+   "reads": [
+    "equipment-reliability-targets"
+   ],
+   "writes": [
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/equipment/gauges",
+   "label": "계측기 이력관리",
+   "group": "equipment",
+   "status": "testing",
+   "reads": [
+    "gauge-internal-check-signs",
+    "gauge-internal-checks",
+    "gaugeInternalCheckSetup",
+    "gauges"
+   ],
+   "writes": [
+    "auditLogs",
+    "gauge-internal-check-signs",
+    "gauge-internal-checks",
+    "gaugeInternalCheckSetup",
+    "gauges"
+   ]
+  },
+  {
+   "id": "/equipment/consumables",
+   "label": "소모품 (설비재고)",
+   "group": "equipment",
+   "status": "soon",
+   "reads": [],
+   "writes": []
+  },
+  {
+   "id": "/explorer",
+   "label": "문서탐색기",
+   "group": "documents",
+   "reads": [
+    "metadata"
+   ],
+   "writes": [
+    "auditLogs",
+    "metadata"
+   ]
+  },
+  {
+   "id": "/upload",
+   "label": "문서등록",
+   "group": "documents",
+   "reads": [
+    "config:companies",
+    "config:document-types",
+    "config:materials",
+    "config:products",
+    "config:specifications",
+    "metadata"
+   ],
+   "writes": [
+    "auditLogs",
+    "config:companies",
+    "config:document-types",
+    "config:products",
+    "metadata"
+   ]
+  },
+  {
+   "id": "/organization",
+   "label": "조직도",
+   "group": "organization",
+   "reads": [
+    "organization"
+   ],
+   "writes": [
+    "auditLogs",
+    "organization"
+   ]
+  },
+  {
+   "id": "/admin/users",
+   "label": "사용자 관리",
+   "group": "organization",
+   "reads": [],
+   "writes": [
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/settings",
+   "label": "설정",
+   "group": "system",
+   "reads": [
+    "metadata"
+   ],
+   "writes": [
+    "auditLogs",
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "id": "/system-logs",
+   "label": "시스템 로그",
+   "group": "system",
+   "reads": [
+    "auditLogs"
+   ],
+   "writes": [
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/approvals",
+   "label": "결재 현황",
+   "group": "etc",
+   "reads": [
+    "approvals",
+    "development-change-requests",
+    "liquidAnalysisSigns",
+    "organization",
+    "suitability-stamps"
+   ],
+   "writes": [
+    "approvals",
+    "auditLogs"
+   ]
+  },
+  {
+   "id": "/m",
+   "label": "모바일 현황판",
+   "group": "etc",
+   "reads": [
+    "approvals",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "notifications",
+    "organization",
+    "outgoing-reports",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "inventory",
+    "lot-cards",
+    "notifications",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "id": "/process-check",
+   "label": "공정 점검",
+   "group": "etc",
+   "reads": [
+    "organization",
+    "processChecks",
+    "processTemplates"
+   ],
+   "writes": [
+    "auditLogs",
+    "notifications",
+    "processChecks",
+    "processHiddenLines",
+    "processTemplates"
+   ]
+  },
+  {
+   "id": "bell",
+   "label": "알림 종",
+   "group": "etc",
+   "reads": [
+    "approvals",
+    "notifications",
+    "organization"
+   ],
+   "writes": [
+    "notifications"
+   ]
+  },
+  {
+   "id": "scan",
+   "label": "바코드 스캔 · 현장 작업",
+   "group": "etc",
+   "reads": [
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "inventory",
+    "lot-cards",
+    "notifications",
+    "trace-barcodes"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "/checksheets",
+   "to": "/",
+   "data": [
+    "processChecks",
+    "processTemplates"
+   ]
+  },
+  {
+   "from": "/checksheets",
+   "to": "/checksheets/5s",
+   "data": [
+    "equipment",
+    "fiveSCheckItems",
+    "fiveSEntries",
+    "fiveSSheets",
+    "fiveSTargets",
+    "tempHumiditySheets",
+    "tempHumidityTargets"
+   ]
+  },
+  {
+   "from": "/checksheets",
+   "to": "/checksheets/daily",
+   "data": [
+    "dailyCheckEntries",
+    "dailyCheckSheets",
+    "equipment",
+    "fiveSSheets",
+    "fiveSTargets",
+    "tempHumiditySheets",
+    "tempHumidityTargets"
+   ]
+  },
+  {
+   "from": "/checksheets",
+   "to": "/checksheets/temp-humidity",
+   "data": [
+    "equipment",
+    "fiveSSheets",
+    "fiveSTargets",
+    "tempHumidityEntries",
+    "tempHumidityIssues",
+    "tempHumiditySheets",
+    "tempHumidityTargets"
+   ]
+  },
+  {
+   "from": "/checksheets",
+   "to": "/m",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/checksheets",
+   "to": "/process-check",
+   "data": [
+    "processChecks",
+    "processTemplates"
+   ]
+  },
+  {
+   "from": "/checksheets",
+   "to": "/shipment",
+   "data": [
+    "processChecks",
+    "processTemplates"
+   ]
+  },
+  {
+   "from": "/checksheets",
+   "to": "bell",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/checksheets/5s",
+   "to": "/checksheets",
+   "data": [
+    "fiveSSheets"
+   ]
+  },
+  {
+   "from": "/checksheets/5s",
+   "to": "/checksheets/daily",
+   "data": [
+    "fiveSSheets"
+   ]
+  },
+  {
+   "from": "/checksheets/5s",
+   "to": "/checksheets/temp-humidity",
+   "data": [
+    "fiveSSheets"
+   ]
+  },
+  {
+   "from": "/checksheets/5s",
+   "to": "/m",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/checksheets/5s",
+   "to": "bell",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/checksheets/daily",
+   "to": "/checksheets",
+   "data": [
+    "equipment"
+   ]
+  },
+  {
+   "from": "/checksheets/daily",
+   "to": "/checksheets/5s",
+   "data": [
+    "equipment"
+   ]
+  },
+  {
+   "from": "/checksheets/daily",
+   "to": "/checksheets/temp-humidity",
+   "data": [
+    "equipment"
+   ]
+  },
+  {
+   "from": "/checksheets/daily",
+   "to": "/m",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/checksheets/daily",
+   "to": "bell",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/checksheets/temp-humidity",
+   "to": "/checksheets",
+   "data": [
+    "tempHumiditySheets"
+   ]
+  },
+  {
+   "from": "/checksheets/temp-humidity",
+   "to": "/checksheets/5s",
+   "data": [
+    "tempHumiditySheets"
+   ]
+  },
+  {
+   "from": "/checksheets/temp-humidity",
+   "to": "/checksheets/daily",
+   "data": [
+    "tempHumiditySheets"
+   ]
+  },
+  {
+   "from": "/checksheets/temp-humidity",
+   "to": "/m",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/checksheets/temp-humidity",
+   "to": "bell",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/customer/audit-status",
+   "to": "/",
+   "data": [
+    "customer-audits"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/m",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/quality/kpi",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/quality/kpi/process",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/quality/nonconformity",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/settings",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/shipment",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/shipment/lot-card",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/upload",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "scan",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/",
+   "data": [
+    "inventory",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/quality/kpi",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/quality/kpi/process",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/quality/nonconformity",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/shipment",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/shipment/doc-flow",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/shipment/lot-card",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "bell",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "scan",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/approvals",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/checksheets/liquid-analysis",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/customer/audit-status",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/m",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/process-check",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/quality/change-points",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/quality/nonconformity",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/quality/qualifications",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/quality/scrap",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/shipment/lot-card",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "bell",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/process-check",
+   "to": "/",
+   "data": [
+    "processChecks",
+    "processTemplates"
+   ]
+  },
+  {
+   "from": "/process-check",
+   "to": "/checksheets",
+   "data": [
+    "processChecks",
+    "processTemplates"
+   ]
+  },
+  {
+   "from": "/process-check",
+   "to": "/m",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/process-check",
+   "to": "/shipment",
+   "data": [
+    "processChecks",
+    "processTemplates"
+   ]
+  },
+  {
+   "from": "/process-check",
+   "to": "bell",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/",
+   "data": [
+    "customerNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/quality/kpi",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/quality/kpi/process",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/shipment",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/shipment/lot-card",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/qualifications",
+   "to": "/approvals",
+   "data": [
+    "suitability-stamps"
+   ]
+  },
+  {
+   "from": "/quality/qualifications",
+   "to": "/checksheets/liquid-analysis",
+   "data": [
+    "suitability-stamps"
+   ]
+  },
+  {
+   "from": "/quality/qualifications",
+   "to": "/quality/change-points",
+   "data": [
+    "suitability-stamps"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/quality/kpi",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/quality/kpi/process",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/quality/nonconformity",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/shipment",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/shipment/lot-card",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/",
+   "data": [
+    "floor3WorkLogs",
+    "inventory",
+    "metadata",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/explorer",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/m",
+   "data": [
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "notifications",
+    "outgoing-reports",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/quality/kpi",
+   "data": [
+    "floor3WorkLogs",
+    "inventory",
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "floor3WorkLogs",
+    "inventory",
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "floor3WorkLogs",
+    "inventory",
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "floor3WorkLogs",
+    "inventory",
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/quality/kpi/process",
+   "data": [
+    "floor3WorkLogs",
+    "inventory",
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/quality/nonconformity",
+   "data": [
+    "floor3WorkLogs",
+    "inventory",
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/settings",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/shipment/doc-flow",
+   "data": [
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "outgoing-reports",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/shipment/lot-card",
+   "data": [
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/upload",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "bell",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "scan",
+   "data": [
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment/doc-flow",
+   "to": "/m",
+   "data": [
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/doc-flow",
+   "to": "/shipment",
+   "data": [
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/doc-flow",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/doc-flow",
+   "to": "/shipment/lot-card",
+   "data": [
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/doc-flow",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/doc-flow",
+   "to": "scan",
+   "data": [
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/",
+   "data": [
+    "customerNonconformities",
+    "metadata",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/explorer",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/m",
+   "data": [
+    "incoming-inspections",
+    "lot-cards",
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/quality/kpi",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/quality/kpi/process",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/quality/nonconformity",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/settings",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/shipment",
+   "data": [
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/shipment/doc-flow",
+   "data": [
+    "incoming-inspections",
+    "lot-cards"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/shipment/lot-card",
+   "data": [
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/upload",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "scan",
+   "data": [
+    "incoming-inspections",
+    "lot-cards",
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/",
+   "data": [
+    "customerNonconformities",
+    "metadata",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/explorer",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/m",
+   "data": [
+    "incoming-inspections",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/quality/kpi",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/quality/kpi/process",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/quality/nonconformity",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/settings",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/shipment",
+   "data": [
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/shipment/doc-flow",
+   "data": [
+    "incoming-inspections",
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "/upload",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
+   "to": "scan",
+   "data": [
+    "incoming-inspections",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/",
+   "data": [
+    "customerNonconformities",
+    "metadata",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/explorer",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/m",
+   "data": [
+    "metadata",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/quality/kpi",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/quality/kpi/process",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/quality/nonconformity",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/settings",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/shipment",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/shipment/doc-flow",
+   "data": [
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/shipment/lot-card",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "/upload",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
+   "to": "scan",
+   "data": [
+    "metadata",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/explorer",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/m",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/quality/kpi",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/quality/kpi/process",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/quality/nonconformity",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/settings",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/shipment",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/shipment/lot-card",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "scan",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "bell",
+   "to": "/m",
+   "data": [
+    "notifications"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/",
+   "data": [
+    "inventory",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/m",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "notifications",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/quality/kpi",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/quality/kpi/customer",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/quality/kpi/delivery",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/quality/kpi/outgoing",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/quality/kpi/process",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/quality/nonconformity",
+   "data": [
+    "inventory"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/shipment",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/shipment/doc-flow",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/shipment/incoming-inspection",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/shipment/lot-card",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/shipment/outgoing-report",
+   "data": [
+    "inventory",
+    "lot-cards",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "bell",
+   "data": [
+    "notifications"
+   ]
+  }
+ ],
+ "common": [
+  "approvals",
+  "auditLogs",
+  "config:companies",
+  "config:document-types",
+  "config:materials",
+  "config:products",
+  "config:specifications"
+ ]
+}

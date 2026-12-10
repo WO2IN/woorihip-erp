@@ -1,5 +1,5 @@
 import {
-  BarChart3, Building2, ClipboardCheck, Factory, FileText, LayoutDashboard,
+  BarChart3, Building2, ClipboardCheck, Factory, FileText, LayoutDashboard, Presentation, FlaskConical,
   Settings, ShieldAlert, ShieldCheck, Users, Wrench, type LucideIcon,
 } from 'lucide-react'
 
@@ -26,6 +26,7 @@ export interface NavSection {
 
 export const NAV: NavSection[] = [
   { id: 'dashboard', label: '대시보드', icon: LayoutDashboard, href: '/' },
+  { id: 'management-review', label: '경영검토보고서', icon: Presentation, href: '/management-review', minRole: 'admin' },
   {
     id: 'process', label: '공정관리', icon: ClipboardCheck, href: '/checksheets',
   },
@@ -46,6 +47,7 @@ export const NAV: NavSection[] = [
       { label: '교육관리', href: '/quality/education', testing: true },
     ],
   },
+  { id: 'development', label: '개발관리', icon: FlaskConical, href: '/development', minRole: 'admin' },
   { id: 'risk', label: '위험성평가', icon: ShieldAlert, href: '/risk-assessment', minRole: 'admin' },
   {
     id: 'kpi', label: 'KPI 관리', icon: BarChart3, minRole: 'admin', children: [
@@ -79,6 +81,7 @@ export const NAV: NavSection[] = [
   {
     id: 'system', label: '시스템관리', icon: Settings, minRole: 'editor', children: [
       { label: '설정', href: '/settings', minRole: 'editor' },
+      { label: '기능 연결도', href: '/system-map', minRole: 'editor' },
       { label: '시스템 로그', href: '/system-logs', minRole: 'admin' },
     ],
   },
@@ -95,6 +98,8 @@ const EXTRA_PAGE_LABELS: [string, string][] = [
   ['/checksheets/daily', '설비 일상점검'],
   ['/checksheets/5s', '3정 5S'],
   ['/checksheets/temp-humidity', '온·습도 점검'],
+  ['/checksheets/liquid-analysis', '액분석'],
+  ['/m', '모바일 현황판'],
 ]
 
 function navEntries(items: (NavSection | NavItem)[]): [string, string][] {

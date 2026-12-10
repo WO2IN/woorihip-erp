@@ -417,7 +417,7 @@ function KpiSheet({
   monthAgg: ReturnType<typeof aggregateMonths>
   bothMajority: boolean
 }) {
-  const pendingOr = (value: string, index: number, ok: boolean) => (months[index]?.pending ? 'muted' : ok ? 'ok' : 'bad') as 'muted' | 'ok' | 'bad'
+  const pendingOr = (index: number, ok: boolean) => (months[index]?.pending ? 'muted' : ok ? 'ok' : 'bad') as 'muted' | 'ok' | 'bad'
 
   return (
     <article className="mtbf-mttr-print-sheet overflow-hidden rounded-2xl border bg-card shadow-sm">
@@ -462,7 +462,7 @@ function KpiSheet({
               label="MTBF 실적(h)"
               values={months.map((row) => (row.pending ? EMPTY_CELL : String(row.mtbf)))}
               total={monthAgg.cumMtbf == null ? '—' : String(monthAgg.cumMtbf)}
-              toneOf={(_, index) => pendingOr('', index, (months[index]?.mtbf ?? 0) >= MTBF_TARGET)}
+              toneOf={(_, index) => pendingOr(index, (months[index]?.mtbf ?? 0) >= MTBF_TARGET)}
               totalTone={monthAgg.cumMtbf != null && monthAgg.cumMtbf >= MTBF_TARGET ? 'ok' : 'bad'}
             />
             <SheetRow
@@ -477,7 +477,7 @@ function KpiSheet({
               label="MTTR 실적(h)"
               values={months.map((row) => (row.pending || row.mttr == null ? EMPTY_CELL : row.mttr.toFixed(2)))}
               total={monthAgg.cumMttr == null ? '—' : monthAgg.cumMttr.toFixed(2)}
-              toneOf={(_, index) => pendingOr('', index, (months[index]?.mttr ?? 99) <= MTTR_TARGET)}
+              toneOf={(_, index) => pendingOr(index, (months[index]?.mttr ?? 99) <= MTTR_TARGET)}
               totalTone={monthAgg.cumMttr != null && monthAgg.cumMttr <= MTTR_TARGET ? 'ok' : 'bad'}
             />
             <SheetRow

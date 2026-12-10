@@ -3,7 +3,7 @@ import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth'
 
 const PUBLIC_PATHS = new Set(['/login', '/api/auth/login', '/api/auth/register', '/api/auth/session', '/manifest.webmanifest'])
 // 관리자만 볼 수 있는 화면(고객관리·품질관리·KPI 관리·위험성평가)과 그 API. lib/nav.ts의 minRole: 'admin' 과 맞춘다.
-const ADMIN_PAGE_PREFIXES = ['/customer', '/quality', '/risk-assessment']
+const ADMIN_PAGE_PREFIXES = ['/management-review', '/development', '/customer', '/quality', '/risk-assessment']
 const ADMIN_API_PREFIXES = ['/api/customer', '/api/quality', '/api/risk-assessment']
 
 function under(pathname: string, prefixes: string[]) {

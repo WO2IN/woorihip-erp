@@ -41,6 +41,8 @@ export type Card = {
   spec: string
   material: string
   sourceIncomingId: string
+  /** 로트마다 바코드를 따로 만든 입고의 id (같은 입고의 로트끼리 한 묶음) */
+  inventoryId?: string
   lotNo: string
   receivedAt: string
   seqNo: string
@@ -256,6 +258,9 @@ export const JUDGED_FIELDS: Record<JudgeKey, (keyof Card)[]> = {
 }
 
 export const PLATED_CELLS = 6
+/** 치수 칸의 '항목' 이름 목록. 빈 칸에서 이 중에서 고른다. */
+export const DIMENSION_NAMES = ['전폭', '간격', '도금폭', '두께'] as const
+
 export const PLATED_CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧']
 
 /** 간격·도금폭이 두 개 이상이면 간격 ①, 간격 ② 처럼 번호를 붙이고, 하나만 남으면 번호를 뗀다. */
@@ -272,7 +277,7 @@ export function renumberPlated(items: PlatedItem[]): PlatedItem[] {
 
 /**
  * 도금 후 기본 칸: 전폭 + 도금 정보 설정의 간격·도금폭 개수만큼 (간격 → 도금폭 → 간격 … 순서).
- * 설정이 없으면 전폭·간격·도금폭. 예전에 칸마다 따로 적어 둔 값은 같은 자리에 넣는다.
+ * 설정이 없고 예전에 적은 간격·도금폭 값도 없으면 전폭·두께만. 예전에 칸마다 따로 적어 둔 값은 같은 자리에 넣는다.
  */
 export function dimensionDefaults(old: { full: string; gaps: string[]; plates: string[] }, setting?: { gap?: string; plateWidth?: string }): PlatedItem[] {
   const split = (value?: string) => (value ?? '').split(/[\/,]/).map((part) => part.trim()).filter(Boolean)
@@ -280,6 +285,9 @@ export function dimensionDefaults(old: { full: string; gaps: string[]; plates: s
   const plateCount = Math.max(split(setting?.plateWidth).length, 1)
   const oldGaps = old.gaps
   const oldPlates = old.plates
+  if (!setting?.gap?.trim() && !setting?.plateWidth?.trim() && ![...oldGaps, ...oldPlates].some((value) => (value ?? '').trim())) {
+    return [{ name: '전폭', value: old.full }, { name: '두께', value: '' }]
+  }
   const items: PlatedItem[] = [{ name: '전폭', value: old.full }]
   for (let index = 0; index < Math.max(gapCount, plateCount); index += 1) {
     if (index < gapCount) items.push({ name: '간격', value: oldGaps[index] ?? '' })
@@ -298,11 +306,6 @@ export function canWriteLotCards() {
   return role === 'editor' || role === 'admin'
 }
 
-/**
- * 복사한 카드의 LOT 번호. 같은 묶음에서 가장 큰 꼬리 번호 + 1.
- * 예) 20261126-01 → 20261126-02. 꼬리 번호가 없으면 원본을 01 로 보고 -02 를 붙인다.
- * 지운 번호는 다시 쓰지 않는다. LOT 가 비어 있으면 비워 둔다.
- */
 /** 복사한 카드의 순번: 같은 입고 카드들의 순번 중 가장 큰 수 + 1 (자릿수 유지). 숫자가 아니면 그대로 둔다. */
 export function nextSeqNo(seq: string, siblingSeqs: string[]) {
   const trimmed = (seq ?? '').trim()
@@ -311,21 +314,7 @@ export function nextSeqNo(seq: string, siblingSeqs: string[]) {
   return String(max + 1).padStart(trimmed.length, '0')
 }
 
-export function nextLotNo(lot: string, siblingLots: string[]) {
-  const trimmed = lot.trim()
-  if (!trimmed) return ''
-  const match = trimmed.match(/^(.*)-(\d+)$/)
-  const base = match ? match[1] : trimmed
-  const width = match ? match[2].length : 2
-  let max = 1
-  for (const other of siblingLots) {
-    const value = other.trim()
-    if (value.startsWith(`${base}-`) && /^\d+$/.test(value.slice(base.length + 1))) {
-      max = Math.max(max, Number(value.slice(base.length + 1)))
-    }
-  }
-  return `${base}-${String(max + 1).padStart(width, '0')}`
-}
+export { nextLotNo } from '@/lib/lot'
 
 /** 목록에 보일 카드 이름. 우리 LOT 번호 뒤 괄호에 고객 LOT 번호. 예) 20261126-01 (ABCDEFG1264) */
 export function cardName(card: Card, index: number) {

@@ -25,6 +25,7 @@ const CONFIG_LABELS: Record<string, string> = {
   'mtbf-category': '설비분류',
   'mtbf-equipment': '설비번호',
   'mtbf-line': '라인',
+  'thickness-funcs': 'FUNC',
 }
 
 interface SearchableComboboxProps {

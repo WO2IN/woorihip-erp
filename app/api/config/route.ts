@@ -5,7 +5,7 @@ import { normalizeProductName } from '@/lib/product-name'
 import { readMetadata } from '@/lib/storage'
 import { apiError, authorize } from '@/lib/api-helpers'
 
-const VALID_CONFIGS = ['companies', 'document-types', 'materials', 'specifications', 'products', 'shipment-categories']
+const VALID_CONFIGS = ['companies', 'document-types', 'materials', 'specifications', 'products', 'shipment-categories', 'thickness-funcs']
 const CONFIG_ALIASES: Record<string, string> = {
   'shipment-category': 'shipment-categories',
 }

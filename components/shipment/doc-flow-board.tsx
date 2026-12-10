@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { isPendingInboundCard } from '@/lib/inbound'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Barcode, CheckCircle2, ChevronRight, ClipboardCheck, FileCheck, PackagePlus, Plus, Search, Trash2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -39,7 +40,7 @@ type Chain = {
 
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const dayOf = (value: string) => (/^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '')
-const stateOf = (doc?: Doc): StepState => (!doc ? 'none' : doc.defect ? 'defect' : doc.done ? 'done' : 'wip')
+const stateOf = (doc?: Doc): StepState => (!doc || isPendingInboundCard(doc) ? 'none' : doc.defect ? 'defect' : doc.done ? 'done' : 'wip')
 
 const barcodeKey = (value: unknown) => str(value).toUpperCase()
 

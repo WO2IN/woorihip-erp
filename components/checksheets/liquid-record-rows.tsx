@@ -19,7 +19,6 @@ type Draft = Record<string, { input: string; confirm: string }>
 export const CELL = 'break-keep border border-slate-300 px-1 py-1 align-middle dark:border-slate-600'
 
 export const HEADS = ['분석항목', '공정', '약품명', '관리범위', '보충기준', '분석 DATA', '보충량', '판정', '조치사항']
-// 라인 묶음 사이를 띄워 서로 떨어진 구역으로 보이게 한다.
 const LINE_GAP = (
   <tr aria-hidden="true">
     <td colSpan={9} className="liquid-gap h-5 border-0 p-0" />
@@ -28,7 +27,6 @@ const LINE_GAP = (
 const LINE_BOX = 'border-[3px] border-slate-700 dark:border-slate-300'
 const JUDGE_BADGE: Record<LiquidJudge, { label: string; tone: string }> = {
   none: { label: '', tone: '' },
-  // 관리범위를 벗어나면 부적합, 안이면 적합. (refill 은 예전 기준으로 저장된 기록이라 적합으로 보인다)
   pass: { label: '적합', tone: 'bg-emerald-100 text-emerald-800' },
   refill: { label: '적합', tone: 'bg-emerald-100 text-emerald-800' },
   dilute: { label: '적합', tone: 'bg-emerald-100 text-emerald-800' },
@@ -38,10 +36,6 @@ const JUDGE_BADGE: Record<LiquidJudge, { label: string; tone: string }> = {
 
 
 
-/**
- * 라인 묶음이 쪽 중간에서 잘리지 않으므로, 묶음을 차례로 채워 A4 2장에 들어가는 가장 큰 행 높이(mm)를 찾는다.
- * 첫 장은 제목·서명란만큼 좁다. 액용량을 함께 적는 묶음 제목은 두 줄이라 최소 높이가 있다.
- */
 export function printRowHeight(blocks: ReturnType<typeof tankGroups>[]) {
   const pages = [230, 264]
   for (let height = 6.5; height > 3.8; height -= 0.05) {
@@ -61,7 +55,6 @@ export function printRowHeight(blocks: ReturnType<typeof tankGroups>[]) {
   return 3.8
 }
 
-/** 한 라인의 행 묶음. 왼쪽 라인 칸으로 구역을 나누고, 인쇄할 때 라인 중간에서 쪽이 넘어가지 않는다. */
 export function LineRows({
   floor,
   line,
@@ -100,32 +93,23 @@ export function LineRows({
   const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'error'>('')
   const sentRef = useRef(JSON.stringify(saved))
   const queueRef = useRef<Promise<void>>(Promise.resolve())
-  // 항목 관리 창: 'line' 은 라인 전체 묶음 관리, 'line-items' 는 라인 전체 항목 목록, 'add' 는 공정 추가, 그 밖은 공정·도금조 묶음의 key('Ni|1#').
   const [managing, setManaging] = useState<string | null>(null)
-  // 입력을 안 바꾼 라인은 저장 당시의 결과를 그대로 보여 주고, 바꾸면 현재 기준으로 다시 계산한다.
   const changed = lineItems.some((item) => (draft[item.id]?.input ?? '') !== (saved[item.id]?.input ?? ''))
-  /**
-   * 보충한 날의 재분석 값(저장된 것). 입력 중에 칸 모양이 바뀌면 입력이 끊기므로 입력값과 상관없이 저장된 값으로 정한다.
-   * 보충 전 값을 고쳐 저장하면 서버가 재분석 값을 지운다.
-   */
   const afterOf = (item: LiquidItem) => stored?.entries[item.id]?.after ?? null
   const resultOf = (item: LiquidItem) => {
     const entry = stored?.entries[item.id]
     if (entry && !changed) {
-      // 단위를 L 로 바꾸기 전에 저장한 기록은 kg 으로 남아 있다.
-      return { value: entry.value, judge: entry.judge ?? judgeValue(entry.value, item), refill: entry.refill?.replace(/kg$/, 'L') ?? refillText(entry.value, item) }
+      return { value: entry.value, judge: entry.judge ?? judgeValue(entry.value, item), refill: refillText(entry.value, item) }
     }
     const value = toNumberOrNull(draft[item.id]?.input)
     return { value, judge: judgeValue(value, item), refill: refillText(value, item) }
   }
 
-  // 탭으로 거른 행만 그린다. 입력 중인 값(draft)은 가려진 항목 것도 그대로 두고 함께 저장한다.
   const items = process ? lineItems.filter((item) => item.process === process) : lineItems
 
   const setField = (id: string, key: keyof Draft[string], next: string) =>
     setDraft((current) => ({ ...current, [id]: { ...(current[id] ?? { input: '', confirm: '' }), [key]: next } }))
 
-  // 입력칸을 벗어날 때 바뀐 값이 있으면 라인 전체를 저장한다. 늦게 보낸 값이 덮이지 않게 차례대로 보낸다.
   const autoSave = (snapshot: Draft = draft) => {
     const body = JSON.stringify(snapshot)
     if (!canWrite || body === sentRef.current) return
@@ -142,7 +126,7 @@ export function LineRows({
         setSaved(snapshot)
         setSaveState('saved')
       } catch (error) {
-        sentRef.current = '' // 다음에 칸을 벗어날 때 다시 보낸다.
+        sentRef.current = ''
         setSaveState('error')
         toast.error(`${lineTitle(floor, line)}: ${error instanceof Error ? error.message : '액분석 기록을 저장하지 못했습니다.'}`)
       }
@@ -151,7 +135,6 @@ export function LineRows({
 
   const field = (item: LiquidItem, key: keyof Draft[string], label: string, className?: string) => (
     <input
-      // 숫자 칸도 text 로 둔다. number 는 스크롤·방향키로 값이 바뀐다.
       type="text"
       inputMode={key === 'input' ? 'decimal' : undefined}
       aria-label={`${lineTitle(floor, line)} ${item.process} ${item.name} ${label}`}
@@ -173,7 +156,6 @@ export function LineRows({
     />
   )
 
-  // 고른 공정이 없는 라인은 감춘다. (컴포넌트는 남아 있어 입력 중인 값이 유지된다)
   if (process && items.length === 0) return null
 
   const manageButton = (key: string, label = '항목 관리') => (
@@ -193,9 +175,7 @@ export function LineRows({
           {saveState === 'saving' ? '저장 중...' : saveState === 'saved' ? '저장됨' : '저장 실패'}
         </span>
       )}
-      {/* 라인 전체(전·후처리 · 도금조 묶음 모두)를 한 창에서 관리한다. 묶음마다 버튼도 따로 있다. */}
       {canManage && manageButton(lineItems.length ? 'line' : 'add', lineItems.length ? '전체 항목 관리' : '공정 추가')}
-      {/* 항목이 있으면 묶음 관리부터, 없거나 [개별 항목 관리]를 누르면 항목 목록 */}
       {managing === 'line' && lineItems.length > 0 && (
         <LiquidGroupManager floor={floor} line={line} items={lineItems} onClose={() => setManaging(null)} onChanged={onChanged} onOpenItems={() => setManaging('line-items')} />
       )}
@@ -216,7 +196,6 @@ export function LineRows({
     />
   )
 
-  // 항목이 없는 라인은 화면에만 안내하고 출력에서는 뺀다.
   if (items.length === 0) {
     return (
       <>
@@ -244,8 +223,7 @@ export function LineRows({
           const { value, judge, refill } = resultOf(item)
           const isPh = /ph/i.test(item.name)
           const badge = JUDGE_BADGE[judge]
-          // 관리범위 하한보다 낮으면 보충, 상한보다 높으면 '-'
-          const needsRefill = value !== null && item.min !== null && value < item.min
+          const needsRefill = value !== null && ((item.min !== null && value < item.min) || afterOf(item) !== null)
           const needsDilute = value !== null && item.max !== null && value > item.max
           return (
             <tr key={item.id} className={cn('bg-card', index === 0 && groupIndex > 0 && 'border-t-2 border-slate-400')}>
@@ -262,13 +240,11 @@ export function LineRows({
                 {item.unit && <span className="ml-1 text-[0.8em] font-normal text-muted-foreground">{item.unit}</span>}
               </td>
               <td className={cn(CELL, 'tabular-nums')}>{rangeLabel(item)}</td>
-              {/* 보충량은 이 값(보충 기준 중앙값, 없으면 관리범위 중앙값)까지 채우는 양이다. */}
               <td className={cn(CELL, 'tabular-nums')}>{refillTarget(item) ?? '-'}</td>
               <td className={cn(CELL, 'bg-blue-50/60 p-0 tabular-nums dark:bg-blue-950/20')}>
                 {afterOf(item) === null ? (
                   field(item, 'input', '측정값')
                 ) : (
-                  // 보충한 날: 위에 재분석 값, 아래에 '보충 전 111.6'. 칸이 좁아도 넘치지 않게 두 줄로. 보충 전 값이 분석값이라 그 칸을 고칠 수 있게 둔다.
                   <span className="flex h-full flex-col items-center justify-center px-1 py-0.5 leading-tight">
                     <b className="whitespace-nowrap">{valueText(afterOf(item), item.name)}</b>
                     <span className="flex items-center whitespace-nowrap text-[0.75em] font-normal text-muted-foreground">
@@ -293,7 +269,6 @@ export function LineRows({
                 {badge.label && (
                   <span className={cn('relative inline-block rounded px-1.5 text-xs font-bold', badge.tone)}>
                     {badge.label}
-                    {/* 보충한 날(재분석 값이 있는 날)은 배지 오른쪽에 작은 점만 띄운다. 자리를 차지하지 않아 배지 정렬이 그대로다. */}
                     {afterOf(item) !== null && (
                       <span title="보충함" aria-label="보충함" className="absolute -right-2.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-amber-500" />
                     )}
@@ -306,7 +281,6 @@ export function LineRows({
         }),
       )}
     </tbody>
-    {/* 공정 추가는 라인 표 테두리 밖에 조금 띄워 둔다. (화면 전용) */}
     {canManage && (
       <tbody className="no-print">
         <tr>

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { type ReactNode } from 'react'
 import { Barcode, CheckCircle2, ClipboardCheck, FileCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { type Doc, type StepState, type Row, stateOf } from './model'
+import { type Doc, type StepState, type Row, stateOf, sheetStateOf } from './model'
 
 export function Field({ label, required, children }: { label: string; required?: boolean; children: ReactNode }) {
   return (
@@ -34,7 +34,7 @@ export function DocStepper({ row }: { row: Row }) {
   return (
     <ol className="flex min-w-0 items-center">
       {steps.map((step, index) => {
-        const state = stateOf(step.docs)
+        const state = step.label === '수입검사' ? sheetStateOf(step.docs) : stateOf(step.docs)
         const tone = STEP_TONE[state]
         const Icon = state === 'done' ? CheckCircle2 : step.icon
         const clickable = !!step.docs[0]
@@ -52,7 +52,7 @@ export function DocStepper({ row }: { row: Row }) {
             </span>
           </span>
         )
-        const prevDone = index > 0 && stateOf(steps[index - 1].docs) === 'done'
+        const prevDone = index > 0 && (steps[index - 1].label === '수입검사' ? sheetStateOf(steps[index - 1].docs) : stateOf(steps[index - 1].docs)) === 'done'
         return (
           <li key={step.label} className="flex min-w-0 items-center">
             {index > 0 && <span className={cn('mx-1 h-0.5 w-5 shrink-0 rounded-full xl:w-8', prevDone ? 'bg-emerald-400' : 'bg-slate-200 dark:bg-white/10')} />}
@@ -67,12 +67,12 @@ export function DocStepper({ row }: { row: Row }) {
 }
 
 /** 현장 작업 진행: 롤(이력카드) 중 작업 완료된 수 / 전체. 작업중인 롤은 주황으로 이어 붙인다. */
-export function WorkGauge({ cards }: { cards: Doc[] }) {
-  const total = cards.length
+export function WorkGauge({ cards, expected = 0 }: { cards: Doc[]; /** 입고 때 정해 둔 로트(롤) 수 — 카드가 아직 없어도 칸 수를 보인다 */ expected?: number }) {
+  const total = Math.max(cards.length, expected)
   const done = cards.filter((card) => card.workStatus === 'done').length
   const working = cards.filter((card) => card.workStatus === 'working').length
   const percent = total ? Math.round((done / total) * 100) : 0
-  const label = total === 0 ? '롤 없음' : done === total ? '작업 완료' : working > 0 ? '작업중' : done > 0 ? '대기' : '작업 전'
+  const label = total === 0 ? '롤 없음' : cards.length === 0 ? '작업 전' : done === total ? '작업 완료' : working > 0 ? '작업중' : done > 0 ? '대기' : '작업 전'
   const badge =
     label === '작업 완료' ? 'bg-emerald-600 text-white'
       : label === '작업중' ? 'bg-amber-500 text-white'

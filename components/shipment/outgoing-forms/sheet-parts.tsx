@@ -1,7 +1,8 @@
 import { type ApprovalRequest } from '@/lib/approval'
+import { type ThicknessSheet } from '@/lib/plating-thickness'
 import { cn } from '@/lib/utils'
 
-/* 출하성적서 양식들이 같이 쓰는 타입·셀·도면·결재 도우미. 양식 화면(basic-form, form-2)과 편집 화면이 함께 쓴다. */
+/* 출하성적서 양식들이 같이 쓰는 타입·셀·도면·결재 도우미. 양식 화면(form-2)과 편집 화면이 함께 쓴다. */
 
 export type Floor = '1' | '2' | '3'
 
@@ -98,8 +99,12 @@ export type Report = {
   form2ShowLot?: boolean
   /** 양식 2 치수 표 측정값 (LOT 줄마다) */
   form2Rows?: Form2Row[]
+  /** 치수 표에 이력카드 도금 후 값을 자동으로 넣은 기록. 'LOT|항목' → 마지막으로 넣은 값. 칸이 이 값 그대로면 이력카드를 따라 바꾸고, 사람이 고쳤으면 둔다. */
+  form2Linked?: Record<string, string>
   /** 한빛티앤아이 양식 값. 없으면 기본값 (lib/hanbit-cells.ts) */
   hanbit?: HanbitData
+  /** 같이 나가는 도금두께 성적서들 (초물 · 종물 …). 저장하면 성적서 뒤 쪽으로 붙는다. */
+  thickness?: ThicknessSheet[]
   platingResult: Mark
   adhesionSpec: string
   adhesionResult: Mark
@@ -142,6 +147,11 @@ export function splitLotRange(lotRange: string) {
 
 export function formatLot(lotNo: string, lotRange: string) {
   const date = lotNo.trim()
+  // 로트 범위가 여러 조각이면('01, 04~05') 조각마다 ' ~ ' 로 이어 그대로 적는다: 20261209-01, 04 ~ 05
+  if (lotRange.includes(',')) {
+    const parts = lotRange.split(',').map((part) => part.trim().replace(/\s*[~～]\s*/, ' ~ ')).filter(Boolean)
+    return date ? `${date}-${parts.join(', ')}` : parts.join(', ')
+  }
   const { start, end } = splitLotRange(lotRange)
   if (!start) return date
   const head = date ? `${date}-${start}` : start

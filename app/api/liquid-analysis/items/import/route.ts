@@ -3,13 +3,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { apiError, authorize } from '@/lib/api-helpers'
 import { appendAuditLog } from '@/lib/storage'
 import { listRecords, putRecord } from '@/lib/records'
-import { LIQUID_ITEMS_COLLECTION, midOf, type LiquidItem } from '@/lib/liquid-analysis'
+import { LIQUID_ITEMS_COLLECTION, type LiquidItem } from '@/lib/liquid-analysis'
 import { LIQUID_PRESETS } from '@/lib/liquid-presets'
 import { isLiquidLine } from '@/lib/liquid-lines'
 
 export const dynamic = 'force-dynamic'
 
-/** 액보충기준서 기준 항목을 비어 있는 라인에만 넣는다. 항목이 하나라도 있는 라인은 건드리지 않는다. */
 export async function POST(request: NextRequest) {
   const auth = await authorize(request, { editDenied: '기준을 불러올 권한이 없습니다.' })
   if ('response' in auth) return auth.response
@@ -20,12 +19,10 @@ export async function POST(request: NextRequest) {
   let lines = 0
   let count = 0
   for (const [floor, lineNo, presets] of LIQUID_PRESETS) {
-    // 액분석에서 지운 라인에는 다시 채우지 않는다.
     if (filled.has(`${floor}-${lineNo}`) || !(await isLiquidLine(floor, lineNo))) continue
-    // 기준서의 보충 기준 범위는 그 중간값을 보충기준 하나로 넣는다. (기록시트와 같은 방식)
-    const items: LiquidItem[] = presets.map(({ refillMin, refillMax, ...preset }, index) => ({
+    const items: LiquidItem[] = presets.map(({ refillMin: _min, refillMax: _max, ...preset }, index) => ({
       ...preset,
-      target: midOf(refillMin, refillMax),
+      target: null,
       id: randomUUID(),
       floor,
       lineNo,

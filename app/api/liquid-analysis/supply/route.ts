@@ -5,10 +5,6 @@ import { LIQUID_CHEMICALS_COLLECTION, LIQUID_ITEMS_COLLECTION, type LiquidChemic
 
 export const dynamic = 'force-dynamic'
 
-/**
- * 라인별 약품: 분석 항목의 보충 약품을 정한다. 편집자 이상.
- * { id, supply: [{ chemicalId, ratio }] } 하나면 원액, 둘 이상이면 혼합, 빈 배열이면 미지정.
- */
 export async function PUT(request: NextRequest) {
   const auth = await authorize(request, { editDenied: '보충 약품을 정할 권한이 없습니다.' })
   if ('response' in auth) return auth.response

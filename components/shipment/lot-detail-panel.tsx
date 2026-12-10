@@ -720,7 +720,7 @@ function ProcessCheckSnapshot({
                           <span className="mt-0.5 block text-xs font-medium text-destructive">원본 {typeof raw === 'number' ? Math.round(raw) : raw}{field.unit ? ` ${field.unit}` : ''} · 이탈</span>
                         ) : null}
                       </p>
-                      <p className={cn('shrink-0 text-sm font-semibold tabular-nums', answerTone(field, value, out))}>
+                      <p className={cn('shrink-0 text-sm font-semibold tabular-nums', answerTone(value, out))}>
                         {formatCheckAnswer(field, value)}
                       </p>
                     </li>
@@ -740,7 +740,7 @@ function formatCheckAnswer(field: ProcessFieldSpec, value: ProcessAnswer | undef
   return displayProcessAnswer(field, value)
 }
 
-function answerTone(field: ProcessFieldSpec, value: ProcessAnswer | undefined, out = false) {
+function answerTone(value: ProcessAnswer | undefined, out = false) {
   if (value === 'yes') return 'text-emerald-600'
   if (value === 'no' || out) return 'text-destructive'
   return ''

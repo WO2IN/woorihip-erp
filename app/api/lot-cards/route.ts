@@ -3,7 +3,7 @@ import { deleteRecord, findRecords, listRecords, patchRecord, patchRecordsWhere,
 import { apiError, authorize } from '@/lib/api-helpers'
 
 const COLLECTION = 'lot-cards'
-const WORK_FIELDS = ['workStatus', 'workStartedAt', 'workStartedBy', 'workDoneAt', 'workDoneBy', 'workLine', 'workDefect', 'workNote']
+const WORK_FIELDS = ['workStatus', 'workStartedAt', 'workStartedBy', 'workDoneAt', 'workDoneBy', 'workLine', 'workDefect', 'workDefectType', 'workNote']
 
 type LotCardRecord = { id: string; floor?: string }
 
@@ -19,9 +19,17 @@ function asCard(body: unknown): LotCardRecord | null {
 export async function GET(req: NextRequest) {
   const auth = await authorize(req)
   if ('response' in auth) return auth.response
+  // ?lines=1: 라인을 고른 롤만, 라인 번호와 어느 입고·바코드인지만 보낸다 (작업 현황 화면의 라인별 보기).
+  if (req.nextUrl.searchParams.get('lines')) {
+    const cards = await findRecords<LotCardRecord & { inventoryId?: string; barcode?: string; workLine?: number }>(COLLECTION, (row) => !!row.workLine)
+    return NextResponse.json({ data: cards.map(({ inventoryId, barcode, workLine }) => ({ inventoryId, barcode, workLine })) })
+  }
   // ?barcode= 를 주면 그 바코드의 이력카드만 보낸다 (현장 작업 칸 등에서 전체 목록을 받지 않도록).
   const barcode = (req.nextUrl.searchParams.get('barcode') ?? '').trim().toUpperCase()
-  const data = barcode
+  const inventoryId = (req.nextUrl.searchParams.get('inventoryId') ?? '').trim()
+  const data = inventoryId
+    ? await findRecords<LotCardRecord & { inventoryId?: unknown }>(COLLECTION, (row) => row.inventoryId === inventoryId)
+    : barcode
     ? await findRecords<LotCardRecord & { barcode?: unknown }>(COLLECTION, (row) => String(row.barcode ?? '').trim().toUpperCase() === barcode)
     : await listRecords<LotCardRecord>(COLLECTION)
   return NextResponse.json({ data })

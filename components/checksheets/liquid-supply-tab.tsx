@@ -14,13 +14,11 @@ import { cn } from '@/lib/utils'
 
 const API = '/api/liquid-analysis'
 
-/** 라인별 약품 탭: 분석 항목(조)마다 보충에 쓰는 약품. 기본 약품을 원액 그대로 쓰거나 비율대로 섞어 쓴다. */
 export function LiquidSupplyTab({ floor, lines, process, items, canEdit, onChanged }: {
   floor: LiquidFloor
   lines: ProductionLine[]
   process: string
   items: LiquidItem[]
-  /** 편집자 이상 */
   canEdit: boolean
   onChanged: () => void
 }) {
@@ -55,7 +53,6 @@ export function LiquidSupplyTab({ floor, lines, process, items, canEdit, onChang
         </p>
       </div>
 
-      {/* 라인 고르기: 약품을 정하지 않은 항목이 있으면 주황 숫자 */}
       <div role="tablist" aria-label="라인 선택" className="flex flex-wrap gap-1.5">
         {lines.map((entry) => {
           const active = entry.no === line?.no
@@ -71,7 +68,7 @@ export function LiquidSupplyTab({ floor, lines, process, items, canEdit, onChang
                 'inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-semibold transition-colors',
                 active
                   ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
-                  : 'bg-(--color-card) text-muted-foreground hover:border-slate-400 hover:text-foreground', // bg-card 는 전역 카드 규칙(globals.css)에 걸린다
+                  : 'bg-(--color-card) text-muted-foreground hover:border-slate-400 hover:text-foreground',
               )}
             >
               {lineTitle(floor, entry)}
@@ -166,7 +163,6 @@ export function LiquidSupplyTab({ floor, lines, process, items, canEdit, onChang
   )
 }
 
-/** 표의 보충 약품 칸: 원액이면 약품 하나, 혼합이면 약품마다 비율과 %. */
 function SupplyText({ supply, nameOf }: { supply: LiquidSupply[]; nameOf: (id: string) => string }) {
   if (!supply.length) return <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">미지정</span>
   if (supply.length === 1) {
@@ -209,7 +205,6 @@ function Kind({ mix }: { mix: boolean }) {
 
 type Mode = 'none' | 'single' | 'mix'
 
-/** 보충 약품 정하기: 미지정 / 원액 그대로 / 혼합(약품과 비율) */
 function SupplyDialog({ title, item, chemicals, onClose, onSaved }: {
   title: string
   item: LiquidItem
@@ -220,7 +215,6 @@ function SupplyDialog({ title, item, chemicals, onClose, onSaved }: {
   const initial = item.supply ?? []
   const [mode, setMode] = useState<Mode>(initial.length > 1 ? 'mix' : 'single')
   const [single, setSingle] = useState(initial.length === 1 ? initial[0].chemicalId : '')
-  // 비율은 입력 글자 그대로 들고 있다가 저장할 때 숫자로 바꾼다.
   const [parts, setParts] = useState(() =>
     initial.length > 1 ? initial.map((part) => ({ chemicalId: part.chemicalId, ratio: String(part.ratio) })) : [{ chemicalId: '', ratio: '1' }, { chemicalId: '', ratio: '1' }],
   )

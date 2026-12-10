@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, judgeValue, midOf, rangeText, refillLiters, refillTarget, refillText, spcStats, splitTank, tankGroups, toNumberOrNull, valueText, type LiquidItem } from '@/lib/liquid-analysis'
+import { actionLabel, judgeValue, refillLevel, rangeText, refillAmount, refillTarget, refillText, spcStats, splitTank, tankGroups, toNumberOrNull, valueText, type LiquidItem } from '@/lib/liquid-analysis'
 
 const item = (patch: Partial<LiquidItem> = {}) => ({ id: 'x', floor: 1, lineNo: 1, process: 'Ni', name: 'Ni 금속', unit: 'g/L', min: 60, max: 80, target: null, volume: 1000, ...patch }) as LiquidItem
 
@@ -29,20 +29,42 @@ describe('판정 (judgeValue)', () => {
 })
 
 describe('보충량', () => {
-  it('보충기준이 없으면 관리범위 중간값을 쓴다', () => {
-    expect(refillTarget(item())).toBe(70)
+  it('보충기준이 없으면 관리범위 30% 지점을 쓴다', () => {
+    expect(refillTarget(item())).toBe(66)
+    expect(refillTarget(item({ min: 50, max: 90 }))).toBe(62)
     expect(refillTarget(item({ target: 75 }))).toBe(75)
-    expect(midOf(null, 10)).toBe(10)
-    expect(midOf(null, null)).toBeNull()
+    expect(refillLevel(null, 10)).toBe(10)
+    expect(refillLevel(null, null)).toBeNull()
   })
 
-  it('(보충기준 − 분석값) × 액용량 ÷ 1000, 하한보다 낮을 때만', () => {
-    expect(refillLiters(55, item())).toBeCloseTo(15)
-    expect(refillLiters(55, item({ target: 75 }))).toBeCloseTo(20)
-    expect(refillText(55, item())).toBe('15.00 L')
-    expect(refillLiters(60, item())).toBeNull()
-    expect(refillLiters(55, item({ volume: 0 }))).toBeNull()
-    expect(refillLiters(null, item())).toBeNull()
+  it('(보충기준 − 분석값) × 액용량 ÷ 1000, 보충기준보다 낮을 때만', () => {
+    expect(refillAmount(55, item())).toBeCloseTo(11)
+    expect(refillAmount(55, item({ target: 75 }))).toBeCloseTo(20)
+    expect(refillText(55, item())).toBe('11.00 kg')
+    expect(refillAmount(64, item())).toBeCloseTo(2)
+    expect(refillAmount(66, item())).toBeNull()
+    expect(refillAmount(55, item({ volume: 0 }))).toBeNull()
+    expect(refillAmount(null, item())).toBeNull()
+  })
+
+  it('Sn 도금 Tin 은 ÷300, Acid 는 ÷900', () => {
+    expect(refillAmount(57.4, item({ name: 'Tin', min: 50, max: 90, target: 70, volume: 1120 }))).toBeCloseTo(47.04)
+    expect(refillAmount(100.7, item({ name: 'Acid (1#)', min: 80, max: 200, target: 140, volume: 1120 }))).toBeCloseTo(48.91)
+  })
+
+  it('액상: 탈지는 모자란 g, 설파민산니켈은 L', () => {
+    expect(refillText(53.8, item({ name: '침적탈지', min: 50, max: 60, target: 55, volume: 336 }))).toBe('403 g')
+    expect(refillText(527.9, item({ name: '설파민산니켈', min: 500, max: 600, target: 550, volume: 1120 }))).toBe('24.75 L')
+    expect(refillText(10.9, item({ name: '염화니켈', min: 10, max: 20, target: 15, volume: 1120 }))).toBe('4.59 kg')
+    expect(refillText(57.4, item({ name: 'Tin', min: 50, max: 90, target: 70, volume: 1120 }))).toBe('47.04 L')
+    expect(refillText(100.7, item({ name: 'Acid', min: 80, max: 200, target: 140, volume: 1120 }))).toBe('48.91 L')
+  })
+
+  it('관리범위 안이어도 보충기준 밑이면 보충기준까지 채운 양', () => {
+    expect(refillAmount(65, item())).toBeCloseTo(1)
+    expect(refillText(65, item())).toBe('1.00 kg')
+    expect(refillAmount(70, item())).toBeNull()
+    expect(refillAmount(65, item({ volume: 0 }))).toBeNull()
   })
 })
 
@@ -75,7 +97,6 @@ describe('SPC (I-MR)', () => {
 
   it('평균·σ·관리한계·Cp·Cpk', () => {
     const stats = spcStats([70, 72, 71, 73], 60, 80)!
-    // 이동범위 2,1,2 → 평균 5/3, σ = (5/3)/1.128
     const sigma = 5 / 3 / 1.128
     expect(stats.mean).toBeCloseTo(71.5)
     expect(stats.sigma).toBeCloseTo(sigma)

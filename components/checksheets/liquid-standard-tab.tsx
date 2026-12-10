@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { JSON_HEADERS, apiRequest } from '@/lib/auth-client'
-import { lineTitle, midOf, rangeLabel, refillTarget, toNumberOrNull, type LiquidFloor, type LiquidItem } from '@/lib/liquid-analysis'
+import { lineTitle, rangeLabel, refillLevel, refillTarget, toNumberOrNull, type LiquidFloor, type LiquidItem } from '@/lib/liquid-analysis'
 import type { ProductionLine } from '@/lib/production-lines'
 import { cn } from '@/lib/utils'
 
@@ -22,10 +22,8 @@ const PROCESS_TONE: Record<string, string> = {
   Au: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
 }
 
-/** 대화상자에서 보여 줄 것: 라인 전체, 새 항목만, 또는 항목 하나. */
 type Editing = { line: ProductionLine; only: 'new' | string }
 
-/** 기준정보 탭: 층의 라인별 분석 항목과 관리범위·보충기준·액용량. 고치는 것은 관리자만. */
 export function LiquidStandardTab({
   floor,
   lines,
@@ -46,7 +44,6 @@ export function LiquidStandardTab({
   const [importing, setImporting] = useState(false)
   const shown = items.filter((item) => !process || item.process === process)
   const reviewCount = shown.filter((item) => item.note).length
-  // 한 번에 한 라인만 보여 준다. 고른 라인이 없어졌으면 첫 라인.
   const [picked, setPicked] = useState<number | null>(null)
   const line = lines.find((entry) => entry.no === picked) ?? lines[0]
   const countOf = (no: number, onlyNotes = false) => shown.filter((item) => item.lineNo === no && (!onlyNotes || item.note)).length
@@ -103,7 +100,6 @@ export function LiquidStandardTab({
         )}
       </div>
 
-      {/* 라인 고르기: 라인마다 항목 수, 확인 필요가 있으면 주황 숫자 */}
       <div role="tablist" aria-label="라인 선택" className="flex flex-wrap gap-1.5">
         {lines.map((entry) => {
           const active = entry.no === line?.no
@@ -119,7 +115,7 @@ export function LiquidStandardTab({
                 'inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-semibold transition-colors',
                 active
                   ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
-                  : 'bg-(--color-card) text-muted-foreground hover:border-slate-400 hover:text-foreground', // bg-card 를 쓰면 전역 카드 규칙(globals.css)에 걸려 모서리·그림자가 바뀐다
+                  : 'bg-(--color-card) text-muted-foreground hover:border-slate-400 hover:text-foreground',
               )}
             >
               {lineTitle(floor, entry)}
@@ -168,14 +164,13 @@ export function LiquidStandardTab({
                       <th className="px-3 py-1.5 text-center">
                         <span className="inline-flex items-center gap-1">
                           보충기준
-                          {/* 마우스를 올리거나 키보드로 고르면 바로 아래에 설명이 뜬다. */}
                           <span tabIndex={0} aria-label="보충기준 설명" className="group/help relative cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <CircleHelp className="h-3.5 w-3.5" />
                             <span
                               role="tooltip"
                               className="pointer-events-none absolute left-1/2 top-full z-20 mt-1.5 hidden w-max max-w-56 -translate-x-1/2 rounded-md bg-slate-900 px-2.5 py-1.5 text-left text-xs font-medium normal-case text-white shadow-lg group-hover/help:block group-focus-visible/help:block dark:bg-slate-100 dark:text-slate-900"
                             >
-                              직접 넣지 않은 항목은 관리범위 중간값을 씁니다.
+                              직접 넣지 않은 항목은 관리범위 30% 지점을 씁니다.
                             </span>
                           </span>
                         </span>
@@ -186,7 +181,6 @@ export function LiquidStandardTab({
                   </thead>
                   <tbody>
                     {rows.map((item, index) => {
-                      // 같은 공정·도금조가 이어지면 공정 칸을 합치고, 묶음이 바뀌는 곳에 진한 선을 긋는다.
                       const groupOf = (other: LiquidItem) => `${other.process}|${other.name.match(/\(([^)]*)\)\s*$/)?.[1] ?? ''}`
                       const startsGroup = index === 0 || groupOf(rows[index - 1]) !== groupOf(item)
                       let span = 1
@@ -262,14 +256,12 @@ export function LiquidStandardTab({
   )
 }
 
-/** 보충기준 칸: 기록시트와 같은 값. (직접 넣지 않았으면 관리범위 중간값, 설명은 표 머리의 ? 에) */
 function RefillCell({ item }: { item: LiquidItem }) {
   const target = refillTarget(item)
   if (target === null) return <span className="text-muted-foreground">-</span>
   return <span className="font-semibold tabular-nums">{target}</span>
 }
 
-/** 기록시트의 공정·도금조 묶음('Ni 도금 #1'). 새 항목은 이 공정·액용량으로 시작하고 약품명 뒤에 (1#) 을 붙인다. */
 export type ItemGroup = { title: string; process: string; tank: string; volume: number | null }
 
 type ItemForm = Record<
@@ -292,7 +284,6 @@ function itemToForm(item?: LiquidItem): ItemForm {
 
 const LIST_GRID = 'grid grid-cols-[4.5rem_1fr_8rem_1.5rem] items-center gap-3 px-4 sm:grid-cols-[5rem_1fr_10rem_8rem_5rem_1.5rem]'
 
-/** 라인의 분석 항목(공정·약품명·기준·액용량)을 추가·수정·삭제한다. */
 export function ItemManager({
   floor,
   line,
@@ -305,14 +296,11 @@ export function ItemManager({
   floor: LiquidFloor
   line: ProductionLine
   items: LiquidItem[]
-  /** 비우면 라인 전체 + 새 항목, 'new' 면 새 항목만, id 면 그 항목만 */
   only?: string
-  /** 주면 그 묶음의 항목만 다룬다(items 도 그 묶음 것만 넘긴다). */
   group?: ItemGroup
   onClose: () => void
   onChanged: () => void
 }) {
-  // 라인 전체를 열면 목록만 보여 주고, 누른 항목 하나만 펼친다. ('new' 는 새 항목 칸)
   const [openId, setOpenId] = useState('')
   const row = (item?: LiquidItem) => (
     <ItemRow
@@ -322,7 +310,6 @@ export function ItemManager({
       item={item}
       group={group}
       onChanged={onChanged}
-      // 항목 하나만 열었으면 저장·삭제 뒤에 창을 닫는다.
       onDone={only && only !== 'new' ? onClose : undefined}
     />
   )
@@ -381,7 +368,6 @@ export function ItemManager({
             {items.map((item, index) => (
               <div
                 key={item.id}
-                // 공정이 바뀌는 곳은 선을 진하게 해 묶음이 보이게 한다.
                 className={cn(index > 0 && (items[index - 1].process === item.process ? 'border-t' : 'border-t-2 border-slate-300 dark:border-slate-600'))}
               >
                 {toggle(item.id, cn(LIST_GRID, 'py-2.5'), (
@@ -436,7 +422,6 @@ export function ItemManager({
 const UNITS = ['g/L', 'ml/L', '']
 const INPUT = 'h-9 text-sm tabular-nums'
 
-/** 여러 개 중 하나를 고르는 알약 버튼 줄 */
 function Choices({
   label,
   value,
@@ -492,7 +477,6 @@ function Labeled({ label, className, children }: { label: string; className?: st
   )
 }
 
-/** 하한 ~ 상한 한 줄 */
 function RangeInputs({
   label,
   tone,
@@ -521,10 +505,9 @@ function RangeInputs({
   )
 }
 
-/** 관리범위(회색) 위에 보충기준(선)을 겹쳐 보여 준다. 범위를 벗어난 보충기준을 바로 알아볼 수 있다. */
 function RangeBar({ form }: { form: ItemForm }) {
   const [min, max] = [form.min, form.max].map(toNumberOrNull)
-  const target = toNumberOrNull(form.target) ?? midOf(min, max)
+  const target = toNumberOrNull(form.target) ?? refillLevel(min, max)
   if (min === null || max === null || max <= min) return null
   const points = [min, max, target].filter((value): value is number => value !== null)
   const pad = (max - min) * 0.1
@@ -557,10 +540,8 @@ function ItemRow({
 }) {
   const [form, setForm] = useState<ItemForm>(() => {
     const initial = itemToForm(item)
-    // 묶음에서 새로 추가하면 그 묶음의 공정·액용량으로 시작한다.
     return !item && group ? { ...initial, process: group.process, volume: group.volume == null ? '' : String(group.volume) } : initial
   })
-  // 묶음에 넣으려면 약품명 끝에 (1#) 같은 도금조 표시가 있어야 한다. 직접 적지 않았으면 붙인다.
   const newName = group?.tank && !/\([^)]*\)\s*$/.test(form.name.trim()) ? `${form.name.trim()} (${group.tank})` : form.name
   const [busy, setBusy] = useState(false)
   const set = (key: keyof ItemForm) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -626,13 +607,13 @@ function ItemRow({
 
       <Group title="보충량 계산" hint="(보충기준 − 입력값) × 액용량 ÷ 1000 (L)">
         <div className="grid grid-cols-2 gap-2">
-          <Labeled label="보충기준 (비우면 관리범위 중간값)">
+          <Labeled label="보충기준 (비우면 관리범위 30% 지점)">
             <Input
               type="number"
               step="any"
               value={form.target}
               onChange={set('target')}
-              placeholder={String(midOf(toNumberOrNull(form.min), toNumberOrNull(form.max)) ?? '')}
+              placeholder={String(refillLevel(toNumberOrNull(form.min), toNumberOrNull(form.max)) ?? '')}
               className={INPUT}
             />
           </Labeled>

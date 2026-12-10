@@ -13,13 +13,10 @@ import type { ProductionLine } from '@/lib/production-lines'
 import { cn } from '@/lib/utils'
 
 const API = '/api/liquid-analysis/groups'
-/** 공정 고르기 목록 (항목 관리와 같은 목록). 빈 값 = 전·후처리 */
 const PROCESSES = ['', 'Ni', 'Ni S/T', 'Sn', 'Ag', 'Au']
 const PLATING = ['Ni', 'Sn', 'Ag', 'Au']
 
-/** 약품명 끝의 '(1#)' → '1#' */
 const tankOf = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1] ?? ''
-/** 화면 제목과 같은 규칙: 빈 공정 = 전·후처리, 도금 공정 = 'Ni 도금', 도금조 '1#' = '#1' */
 function titleOf(process: string, tank: string) {
   const base = !process ? '전·후처리' : PLATING.includes(process) ? `${process} 도금` : process
   const digits = tank.trim().match(/^#?\s*(\d+)\s*#?$/)
@@ -49,10 +46,6 @@ function rowsOf(items: LiquidItem[]): Row[] {
   })
 }
 
-/**
- * 라인 전체 항목 관리: 큰 묶음(전·후처리 · Ni S/T · Ni 도금 …)의 공정 · 도금조 · 순서를 고치고, 묶음을 지운다.
- * 묶음 안 항목 하나하나는 [개별 항목 관리]로 넘어가 고친다.
- */
 export function LiquidGroupManager({ floor, line, items, onClose, onChanged, onOpenItems }: {
   floor: LiquidFloor
   line: ProductionLine
@@ -66,7 +59,6 @@ export function LiquidGroupManager({ floor, line, items, onClose, onChanged, onO
   const start = rowsOf(items)
   const dirty = JSON.stringify(rows.map(({ key, process, tank }) => [key, process, tank]))
     !== JSON.stringify(start.map(({ key, process, tank }) => [key, process, tank]))
-  // 고친 뒤 두 묶음이 같은 공정·도금조가 되면 하나로 합쳐진다.
   const titles = rows.map((row) => titleOf(row.process, row.tank))
   const merging = titles.some((title, index) => titles.indexOf(title) !== index)
 
@@ -96,7 +88,6 @@ export function LiquidGroupManager({ floor, line, items, onClose, onChanged, onO
         body: JSON.stringify({
           floor,
           lineNo: line.no,
-          // 액용량은 보내지 않는다(약품마다 공정 수정 창에서 고친다).
           groups: rows.map((row) => ({ key: row.key, process: row.process, tank: row.tank })),
         }),
       }, '묶음을 저장하지 못했습니다.')

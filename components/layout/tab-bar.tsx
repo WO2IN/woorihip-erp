@@ -31,15 +31,40 @@ type TabsValue = {
 
 const TabsContext = createContext<TabsValue | null>(null)
 
+/**
+ * 같은 화면인지 비교하려고 주소를 다듬는다: 탭 화면 표시(tabmode)를 떼고, 끝의 '/'와 비어 있는 '?'를 없앤다.
+ * 이렇게 하지 않으면 '/checksheets' 와 '/checksheets/' 가 서로 다른 탭으로 열려 같은 화면이 두 번 보인다.
+ */
+export function normalizeHref(href: string) {
+  const [path, query = ''] = href.split('?')
+  const params = new URLSearchParams(query)
+  params.delete('tabmode')
+  const rest = params.toString()
+  const trimmed = path.length > 1 ? path.replace(/\/+$/, '') : path
+  return rest ? `${trimmed}?${rest}` : trimmed
+}
+
+/**
+ * 한 탭으로 합칠 같은 화면인지. 주소가 같거나, 경로가 같고 한쪽에 ?tab= 같은 뒤 조건이 없으면 같은 화면이다.
+ * (메뉴의 '/shipment' 와 화면 안에서 바뀐 '/shipment?tab=flow' 가 '재고 관리' 탭 두 개로 남지 않게)
+ */
+export function samePage(a: string, b: string) {
+  const left = normalizeHref(a)
+  const right = normalizeHref(b)
+  return left === right || left === right.split('?')[0] || right === left.split('?')[0]
+}
+
 export function TabsProvider({ children }: { children: ReactNode }) {
   const [frames, setFrames] = useState<FrameTab[]>([])
   const [mainPos, setMainPos] = useState(0)
   const [activeId, setActiveId] = useState(MAIN_TAB)
 
-  const openTab = useCallback((href: string, title: string) => {
-    setFrames((current) => (current.some((frame) => frame.id === href) ? current : [...current, { id: href, href, title: title || href }]))
-    setActiveId(href)
-  }, [])
+  const openTab = useCallback((rawHref: string, title: string) => {
+    const href = normalizeHref(rawHref)
+    const open = frames.find((frame) => frame.id === href) ?? frames.find((frame) => samePage(frame.id, href))
+    if (!open) setFrames([...frames, { id: href, href, title: title || href }])
+    setActiveId(open?.id ?? href)
+  }, [frames])
 
   const activate = useCallback((id: string) => setActiveId(id), [])
 
@@ -64,8 +89,9 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     setMainPos(order.indexOf(MAIN_TAB))
   }, [frames, mainPos])
 
-  const stashMain = useCallback((href: string, title: string) => {
-    if (!frames.some((frame) => frame.id === href)) {
+  const stashMain = useCallback((rawHref: string, title: string) => {
+    const href = normalizeHref(rawHref)
+    if (!frames.some((frame) => samePage(frame.id, href))) {
       const next = [...frames]
       next.splice(mainPos, 0, { id: href, href, title: title || href })
       setFrames(next)

@@ -16,6 +16,18 @@ import { useAuth } from '@/components/auth/auth-context'
 const LEVELS: Record<Role, number> = { viewer: 1, editor: 2, admin: 3 }
 
 const SECTION_ACCENT: Record<string, { icon: string; active: string; child: string; dot: string }> = {
+  development: {
+    icon: 'text-teal-600 dark:text-teal-300',
+    active: 'bg-teal-500/10 text-slate-900 after:bg-teal-600 dark:bg-teal-400/15 dark:text-white dark:after:bg-teal-300',
+    child: 'bg-teal-500/10 font-semibold text-teal-700 before:bg-teal-600 dark:bg-teal-400/15 dark:text-teal-200 dark:before:bg-teal-300',
+    dot: 'bg-teal-600 dark:bg-teal-300',
+  },
+  'management-review': {
+    icon: 'text-violet-600 dark:text-violet-300',
+    active: 'bg-violet-500/10 text-slate-900 after:bg-violet-600 dark:bg-violet-400/15 dark:text-white dark:after:bg-violet-300',
+    child: 'bg-violet-500/10 font-semibold text-violet-700 before:bg-violet-600 dark:bg-violet-400/15 dark:text-violet-200 dark:before:bg-violet-300',
+    dot: 'bg-violet-600 dark:bg-violet-300',
+  },
   dashboard: {
     icon: 'text-sky-600 dark:text-sky-300',
     active: 'bg-sky-500/10 text-slate-900 after:bg-sky-600 dark:bg-sky-400/15 dark:text-white dark:after:bg-sky-300',

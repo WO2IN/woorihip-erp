@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { isPendingInboundCard } from '@/lib/inbound'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Barcode, Check, ChevronRight, ClipboardCheck, FileCheck, Loader2, PackagePlus } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { SHIPMENT_BUNDLE_QUERY } from '@/lib/shipment-bundle'
 
 export type ShipmentDocStep = 'inbound' | 'incoming' | 'lot-card' | 'outgoing'
 type Chain = Partial<Record<ShipmentDocStep, string>>
@@ -72,7 +74,15 @@ const NEXT_LABEL: Record<ShipmentDocStep, string | null> = {
   outgoing: null,
 }
 
-type Rec = { id?: string; sourceIncomingId?: string; sourceLotCardId?: string; barcode?: string; done?: boolean; defect?: boolean }
+/** 아직 서버에 저장되지 않은 문서(복사한 직후 등)의 연결 정보. 서버에서 못 찾으면 이것으로 앞 단계를 찾는다. */
+export type Hint = { sourceIncomingId?: string; sourceLotCardId?: string; inventoryId?: string; barcode?: string }
+
+type Rec = { id?: string; inventoryId?: string; sourceIncomingId?: string; sourceLotCardId?: string; barcode?: string; floor?: string; done?: boolean; defect?: boolean }
+
+/** 로트마다 바코드를 따로 만든 입고는 수입검사 성적서가 입고 한 건에 한 장이다. 카드의 입고 id 로 그 성적서를 찾는다. */
+const sheetOfInventory = (sheets: Rec[], inventoryId?: string) => (inventoryId ? sheets.find((sheet) => sheet.inventoryId === inventoryId)?.id : undefined)
+/** 수입검사 성적서가 아직 없을 때 수입검사 단계로 넘길 바코드·층 */
+type Inbound = { barcode: string; floor: string }
 
 async function loadRecords(path: string): Promise<Rec[]> {
   try {
@@ -85,7 +95,7 @@ async function loadRecords(path: string): Promise<Rec[]> {
 }
 
 /** 문서 하나의 id에서 같은 묶음의 수입검사·이력카드·출하성적서 id를 찾는다. */
-async function resolveChain(step: ShipmentDocStep, currentId: string): Promise<{ chain: Chain; states: Partial<Record<ShipmentDocStep, ShipmentDocState>> }> {
+async function resolveChain(step: ShipmentDocStep, currentId: string, hint?: Hint): Promise<{ chain: Chain; states: Partial<Record<ShipmentDocStep, ShipmentDocState>>; inbound?: Inbound }> {
   const [sheets, cards, reports] = await Promise.all([
     loadRecords('/api/incoming-inspections'),
     loadRecords('/api/lot-cards'),
@@ -96,8 +106,9 @@ async function resolveChain(step: ShipmentDocStep, currentId: string): Promise<{
   let reportId: string | undefined
   if (step === 'incoming') {
     sheetId = currentId
-    const code = sheets.find((sheet) => sheet.id === currentId)?.barcode?.trim().toUpperCase()
-    const mine = cards.filter((card) => card.sourceIncomingId === currentId || (code && card.barcode?.trim().toUpperCase() === code))
+    const current = sheets.find((sheet) => sheet.id === currentId)
+    const code = current?.barcode?.trim().toUpperCase()
+    const mine = cards.filter((card) => card.sourceIncomingId === currentId || (code && card.barcode?.trim().toUpperCase() === code) || (!!current?.inventoryId && card.inventoryId === current.inventoryId))
     const mineIds = new Set(mine.map((card) => card.id))
     cardId = mine.find((card) => card.sourceIncomingId === currentId)?.id ?? mine[0]?.id
     reportId = reports.find((report) => report.sourceLotCardId && mineIds.has(report.sourceLotCardId))?.id
@@ -105,35 +116,47 @@ async function resolveChain(step: ShipmentDocStep, currentId: string): Promise<{
   } else if (step === 'lot-card') {
     // 한 입고를 여러 롤로 나눠 카드를 여러 장 만들어도 수입검사·출하성적서는 하나를 같이 쓴다.
     cardId = currentId
-    const card = cards.find((item) => item.id === currentId)
+    const card = cards.find((item) => item.id === currentId) ?? (hint ? { id: currentId, ...hint } : undefined)
     const code = card?.barcode?.trim().toUpperCase()
     const siblings = new Set(cards
-      .filter((item) => item.id === currentId || (code && item.barcode?.trim().toUpperCase() === code) || (card?.sourceIncomingId && item.sourceIncomingId === card.sourceIncomingId))
+      .filter((item) => item.id === currentId || (code && item.barcode?.trim().toUpperCase() === code) || (card?.sourceIncomingId && item.sourceIncomingId === card.sourceIncomingId) || (card?.inventoryId && item.inventoryId === card.inventoryId))
       .map((item) => item.id))
     sheetId = card?.sourceIncomingId
       || cards.find((item) => siblings.has(item.id) && item.sourceIncomingId)?.sourceIncomingId
+      || sheetOfInventory(sheets, card?.inventoryId)
       || (code ? sheets.find((sheet) => sheet.barcode?.trim().toUpperCase() === code)?.id : undefined)
     reportId = reports.find((report) => report.sourceLotCardId === currentId)?.id
       ?? reports.find((report) => report.sourceLotCardId && siblings.has(report.sourceLotCardId))?.id
       ?? (code ? reports.find((report) => report.barcode?.trim().toUpperCase() === code)?.id : undefined)
   } else if (step === 'outgoing') {
     reportId = currentId
-    cardId = reports.find((report) => report.id === currentId)?.sourceLotCardId
-    sheetId = cards.find((card) => card.id === cardId)?.sourceIncomingId
+    cardId = reports.find((report) => report.id === currentId)?.sourceLotCardId || hint?.sourceLotCardId
+    const source = cards.find((card) => card.id === cardId)
+    sheetId = source?.sourceIncomingId || sheetOfInventory(sheets, source?.inventoryId)
   }
   // 기록이 있으면 불량·완료 표시로 상태를 가린다. 이력카드는 한 장이라도 불량이면 불량, 모두 완료여야 완료다.
   const stateOf = (docs: (Rec | undefined)[]): ShipmentDocState =>
-    docs.some((doc) => doc?.defect) ? 'defect' : docs.every((doc) => doc?.done) ? 'done' : 'wip'
+    docs.every(isPendingInboundCard) ? 'none' : docs.some((doc) => doc?.defect) ? 'defect' : docs.every((doc) => doc?.done) ? 'done' : 'wip'
   const card = cards.find((item) => item.id === cardId)
   const cardCode = card?.barcode?.trim().toUpperCase()
   const cardGroup = card
-    ? cards.filter((item) => item.id === card.id || (cardCode && item.barcode?.trim().toUpperCase() === cardCode) || (card.sourceIncomingId && item.sourceIncomingId === card.sourceIncomingId))
+    ? cards.filter((item) => item.id === card.id || (cardCode && item.barcode?.trim().toUpperCase() === cardCode) || (card.sourceIncomingId && item.sourceIncomingId === card.sourceIncomingId) || (card.inventoryId && item.inventoryId === card.inventoryId))
     : []
   const states: Partial<Record<ShipmentDocStep, ShipmentDocState>> = {}
-  if (sheetId) states.incoming = stateOf([sheets.find((item) => item.id === sheetId)])
+  // 수입검사 성적서는 입고 한 건에 한 장이다. 예전에 늘어난 성적서가 남아 있어도 완료한 것이 있으면 그것을 따른다.
+  const sheet = sheets.find((item) => item.id === sheetId)
+  if (sheet) {
+    const code = sheet.barcode?.trim().toUpperCase()
+    const finished = sheets.find((item) => item.done && !item.defect && (item.id === sheet.id || (!!sheet.inventoryId && item.inventoryId === sheet.inventoryId) || (!!code && item.barcode?.trim().toUpperCase() === code)))
+    if (finished) sheetId = finished.id
+    states.incoming = stateOf([finished ?? sheet])
+  }
   if (card) states['lot-card'] = stateOf(cardGroup)
   if (reportId) states.outgoing = stateOf([reports.find((item) => item.id === reportId)])
-  return { chain: { incoming: sheetId, 'lot-card': cardId, outgoing: reportId }, states }
+  // 성적서 없이 이력카드(입고 때 미리 만든 카드)나 출하성적서부터 연 경우, 그 바코드로 수입검사를 열 수 있게 한다.
+  const source = card ?? reports.find((item) => item.id === reportId)
+  const inbound = source?.barcode?.trim() ? { barcode: source.barcode.trim(), floor: source.floor || '1' } : undefined
+  return { chain: { incoming: sheetId, 'lot-card': cardId, outgoing: reportId }, states, inbound }
 }
 
 /**
@@ -149,6 +172,7 @@ export function ShipmentDocFlowNav({
   nextLoading,
   currentId,
   ids,
+  from,
   actions,
   states,
 }: {
@@ -161,6 +185,8 @@ export function ShipmentDocFlowNav({
   currentId?: string
   /** 입고 목록처럼 묶음을 직접 알려 줄 때 쓴다. 있으면 currentId 조회보다 우선한다. */
   ids?: Chain
+  /** 지금 문서가 아직 저장되기 전(복사 직후 등)이어도 앞 단계를 찾도록 알려 주는 연결 정보 */
+  from?: Hint
   /** 흐름 바 오른쪽에 놓는 문서 버튼들 (양식·완료·인쇄 등) */
   actions?: ReactNode
   /** 단계별 작성 상태. 주면 카드를 상태 색(회색·노랑·초록)으로 칠한다. */
@@ -169,6 +195,7 @@ export function ShipmentDocFlowNav({
   const router = useRouter()
   const [fetched, setFetched] = useState<Chain>({})
   const [fetchedStates, setFetchedStates] = useState<Partial<Record<ShipmentDocStep, ShipmentDocState>>>({})
+  const [fetchedInbound, setFetchedInbound] = useState<Inbound>()
   const activeIndex = STEPS.findIndex((item) => item.id === step)
   const chain: Chain = ids ?? fetched
   // 묶음을 직접 받지 않은 문서 화면에서는 불러온 완료 여부로 단계 색을 칠한다.
@@ -178,17 +205,24 @@ export function ShipmentDocFlowNav({
   useEffect(() => {
     if (ids || !currentId) return
     let cancelled = false
-    void resolveChain(step, currentId).then((result) => {
+    void resolveChain(step, currentId, from).then((result) => {
       if (cancelled) return
       setFetched(result.chain)
       setFetchedStates(result.states)
+      setFetchedInbound(result.inbound)
     })
     return () => { cancelled = true }
-  }, [ids, currentId, step])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, currentId, step, from?.sourceIncomingId, from?.sourceLotCardId, from?.inventoryId, from?.barcode])
 
   function go(index: number) {
     const item = STEPS[index]
     const id = chain[item.id]
+    // 수입검사 성적서가 아직 없으면 바코드로 연다. 수입검사 화면이 입고 정보를 채운 새 성적서를 만든다.
+    if (!id && item.id === 'incoming' && !ids && fetchedInbound) {
+      router.push(`${item.href}?barcode=${encodeURIComponent(fetchedInbound.barcode)}&floor=${fetchedInbound.floor}&${SHIPMENT_BUNDLE_QUERY}=1`)
+      return
+    }
     router.push(id ? `${item.href}?open=${encodeURIComponent(id)}` : item.href)
   }
 

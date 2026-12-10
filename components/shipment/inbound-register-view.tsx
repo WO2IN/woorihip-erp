@@ -9,6 +9,7 @@ import { BarcodePrintButton } from '@/components/shared/barcode-print-button'
 import { BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { ShipmentDocFlowNav, type ShipmentDocState } from '@/components/shipment/shipment-doc-flow-nav'
 import { WorkDialog, type WorkDialogTarget } from '@/components/shipment/work-dialog'
+import { MAX_INBOUND_ROLLS, splitRollQuantities, sumRollQuantities } from '@/lib/inbound'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -21,12 +22,14 @@ import { barcodeSvg } from '@/lib/barcode-label'
 import { lineName, linesOf } from '@/lib/production-lines'
 import { SHIPMENT_BUNDLE_QUERY, withShipmentBundle } from '@/lib/shipment-bundle'
 import { cn } from '@/lib/utils'
-import { SELECTED_INBOUND_KEY, ADMIN_VIEW_KEY, type Doc, type Inbound, type Row, type Form, FLOORS, dot, UNITS, defaultUnit, emptyForm, stateOf, loadList, loadOptions, loadProductsByCompany, normName, productsOf, buildRows } from './inbound-register/model'
+import { SELECTED_INBOUND_KEY, ADMIN_VIEW_KEY, type Doc, type Inbound, type Row, type Form, FLOORS, dot, UNITS, defaultUnit, emptyForm, stateOf, sheetStateOf, loadList, loadOptions, loadProductsByCompany, normName, productsOf, buildRows } from './inbound-register/model'
 import { Field, DocStepper, WorkGauge } from './inbound-register/parts'
 
 /** 입고 목록 행의 수정·삭제·바코드 출력 버튼 */
 const ROW_ACTION = 'h-8 gap-1.5 rounded-lg border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
 const ROW_ACTION_DANGER = 'border-red-200 bg-red-50 text-red-600 hover:border-red-300 hover:bg-red-100 hover:text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20'
+/** 롤별 수량 칸은 세로로 이만큼 쌓고, 넘으면 오른쪽으로 새 줄을 늘린다. */
+const ROLLS_PER_COLUMN = 9
 
 /**
  * embedded: 재고 관리 '진행현황' 탭 안에 넣을 때. 페이지 머리말 없이 목록만 보인다.
@@ -157,10 +160,35 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
       lotStart: inbound.lotStart ?? '',
       quantity: String(inbound.quantity),
       quantityUnit: inbound.quantityUnit,
+      rollCount: '',
+      rollQuantities: [],
     })
     setEditingId(inbound.id)
     setCreated(null)
     setFormOpen(true)
+  }
+
+  /** 바코드가 없는 입고: 로트 목록을 열어 로트마다 '바코드 생성'을 누르게 한다. */
+  function openLots(inbound: Inbound, row?: Row) {
+    setSelectedId(inbound.id)
+    setWorkTarget({
+      ...(row ? { steps: [{ label: '수입검사', state: sheetStateOf(row.sheets) }, { label: '이력카드', state: stateOf(row.cards) }, { label: '출하성적서', state: stateOf(row.reports) }] } : {}),
+      barcode: '',
+      company: inbound.company,
+      product: inbound.product,
+      floor: inbound.floor,
+      lotStart: inbound.lotStart,
+      inboundQuantity: `${inbound.quantity} ${inbound.quantityUnit}`,
+      inventory: {
+        id: inbound.id,
+        company: inbound.company,
+        product: inbound.product,
+        issueDate: inbound.issueDate,
+        floor: inbound.floor,
+        lots: inbound.rollLots ?? [],
+        weights: (inbound.rollLots ?? []).map((_, index) => (inbound.quantityUnit === 'Kg' ? inbound.rollQuantities?.[index] ?? ((inbound.rollLots?.length ?? 0) === 1 ? inbound.quantity : 0) : 0)),
+      },
+    })
   }
 
   async function saveEdit() {
@@ -187,6 +215,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
       setRows((current) => current.map((row) => (row.inbound.id === updated.id ? { ...row, inbound: { ...row.inbound, ...updated } } : row)))
       setFormOpen(false)
       setEditingId('')
+      void load()
       toast.success('입고 내용을 고쳤습니다.')
       onChanged?.()
     } catch (cause) {
@@ -233,6 +262,15 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
     }
   }
 
+  // 롤 수가 2 이상이면 롤마다 수량 칸을 보인다 (등록할 때만).
+  const rollSlots = !editingId && form.quantityUnit !== 'R' ? Math.min(Math.max(Math.floor(Number(form.rollCount)) || 0, 0), MAX_INBOUND_ROLLS) : 0
+  const rollColumns = Math.max(1, Math.ceil(rollSlots / ROLLS_PER_COLUMN))
+  /** 수량·롤 수·단위를 바꾸면 롤별 수량을 다시 똑같이 나눈다. 그 뒤에 롤 칸을 따로 고치면 합이 전체 수량이 된다. */
+  const setSplitForm = (next: Form) => {
+    const rolls = Math.min(Math.max(Math.floor(Number(next.rollCount)) || 0, 0), MAX_INBOUND_ROLLS)
+    setForm({ ...next, rollQuantities: splitRollQuantities(next.quantity, rolls, next.quantityUnit) })
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!form.company.trim() || !form.product.trim()) {
@@ -261,6 +299,8 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
           quantity: Number(form.quantity),
           quantityUnit: form.quantityUnit,
           lotStart: form.lotStart,
+          rollCount: form.quantityUnit === 'R' ? 0 : Number(form.rollCount) || 0,
+          rollQuantities: rollSlots > 1 ? form.rollQuantities.slice(0, rollSlots).map((value) => Number(value) || 0) : [],
           flow: true,
         }),
       })
@@ -269,7 +309,8 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
       const record = result.data as Inbound
       setRows((current) => [{ inbound: record, sheets: [], cards: [], reports: [] }, ...current])
       setCreated(record)
-      toast.success(record.barcode ? `입고를 등록하고 바코드 ${record.barcode}를 발급했습니다.` : '입고를 등록했습니다.')
+      toast.success(record.lotBarcodes?.length ? `입고를 등록하고 로트 바코드 ${record.lotBarcodes.length}개를 만들었습니다.` : '입고를 등록했습니다.')
+      void load()
       onChanged?.()
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : '입고 등록에 실패했습니다.')
@@ -300,12 +341,16 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
   }
 
   /** 이 입고의 바코드로 수입검사 성적서를 연다. 쓰던 성적서가 있으면 그것을, 없으면 입고 정보가 채워진 새 성적서를 만든다. */
-  function startIncoming(inbound: Inbound, sheet?: Doc) {
-    if (!inbound.barcode) return
+  function startIncoming(inbound: Inbound, sheet?: Doc, row?: Row) {
+    // 로트마다 바코드를 만든 입고: 성적서는 입고 한 건에 한 장이라, 첫 로트의 바코드로 새 성적서를 만든다 (다른 로트 카드도 이 성적서에 이어진다).
+    const lotCards = (row?.cards ?? []).filter((card) => card.barcode)
+    const lotCard = lotCards[0]
+    const barcode = inbound.barcode || String(lotCard?.barcode ?? '')
+    if (!barcode && !sheet) return
     router.push(
       sheet
         ? withShipmentBundle(sheet.id, '/shipment/incoming-inspection')
-        : `/shipment/incoming-inspection?barcode=${encodeURIComponent(inbound.barcode)}&floor=${inbound.floor}&${SHIPMENT_BUNDLE_QUERY}=1`,
+        : `/shipment/incoming-inspection?barcode=${encodeURIComponent(barcode)}&floor=${inbound.floor}&${SHIPMENT_BUNDLE_QUERY}=1`,
     )
   }
 
@@ -318,12 +363,12 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
 
   const pickedRow = rows.find((row) => row.inbound.id === selectedId)
   const flowStates = useMemo<Partial<Record<'incoming' | 'lot-card' | 'outgoing', ShipmentDocState>> | undefined>(
-    () => (pickedRow ? { incoming: stateOf(pickedRow.sheets), 'lot-card': stateOf(pickedRow.cards), outgoing: stateOf(pickedRow.reports) } : undefined),
+    () => (pickedRow ? { incoming: sheetStateOf(pickedRow.sheets), 'lot-card': stateOf(pickedRow.cards), outgoing: stateOf(pickedRow.reports) } : undefined),
     [pickedRow],
   )
 
   const flowRows = useMemo(
-    () => rows.filter((row) => !!row.inbound.barcode && (row.inbound.flow || row.sheets.length + row.cards.length + row.reports.length > 0)),
+    () => rows.filter((row) => (!!row.inbound.barcode || !!row.inbound.rollLots?.length) && (row.inbound.flow || row.sheets.length + row.cards.length + row.reports.length > 0)),
     [rows],
   )
   const finished = (row: Row) => row.reports.length > 0 && stateOf(row.reports) === 'done'
@@ -331,7 +376,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
   const pool = scoped.filter((row) => finished(row) === (tab === 'done'))
   const needle = query.trim().toUpperCase()
   const shown = pool
-    .filter((row) => !needle || [row.inbound.barcode ?? '', row.inbound.company, row.inbound.product, row.inbound.lotStart ?? ''].some((text) => text.toUpperCase().includes(needle)))
+    .filter((row) => !needle || [row.inbound.barcode ?? '', ...row.cards.flatMap((card) => [String(card.barcode ?? ''), String(card.lotNo ?? '')]), row.inbound.company, row.inbound.product, row.inbound.lotStart ?? ''].some((text) => text.toUpperCase().includes(needle)))
     .sort((a, b) => (b.inbound.createdAt || '').localeCompare(a.inbound.createdAt || ''))
   const activeCount = scoped.filter((row) => !finished(row)).length
   const doneCount = scoped.filter(finished).length
@@ -382,8 +427,8 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
           step="inbound"
           ids={flowIds}
           states={flowStates}
-          canWrite={canWrite && !!pickedRow?.inbound.barcode}
-          onNext={pickedRow ? () => startIncoming(pickedRow.inbound, pickedRow.sheets[0]) : undefined}
+          canWrite={canWrite && (!!pickedRow?.inbound.barcode || !!pickedRow?.cards.some((card) => card.barcode))}
+          onNext={pickedRow ? () => startIncoming(pickedRow.inbound, pickedRow.sheets[0], pickedRow) : undefined}
         />
       </div>
 
@@ -488,7 +533,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
             return (
               <li
                 key={inbound.id}
-                onClick={() => setSelectedId(inbound.id)}
+                onClick={() => (isWorker && inbound.rollLots?.length ? openLots(inbound, row) : setSelectedId(inbound.id))}
                 className={cn(
                   'group relative cursor-pointer overflow-hidden rounded-2xl border bg-card shadow-sm transition-all',
                   selected
@@ -521,6 +566,10 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                         >
                           <Barcode className="h-3 w-3" />{inbound.barcode}
                         </button>
+                      ) : inbound.rollLots?.length && row.cards.some((card) => card.barcode) ? (
+                        <span className="rounded-md border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[11px] font-bold text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200">
+                          <Barcode className="mr-1 inline h-3 w-3" />로트 바코드 {row.cards.filter((card) => card.barcode).length}개
+                        </span>
                       ) : (
                         <span className="rounded-md border border-dashed px-1.5 py-0.5 text-[11px]">바코드 없음</span>
                       )}
@@ -532,7 +581,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:justify-end">
-                    {isWorker && inbound.barcode && (
+                    {isWorker && (inbound.barcode || !!inbound.rollLots?.length) && (
                       <Button
                         type="button"
                         className={cn(
@@ -541,6 +590,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                         )}
                         onClick={(event) => {
                           event.stopPropagation()
+                          if (!inbound.barcode) { openLots(inbound, row); return }
                           setSelectedId(inbound.id)
                           setWorkTarget({
                             barcode: inbound.barcode ?? '',
@@ -550,7 +600,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                             lotStart: inbound.lotStart,
                             inboundQuantity: `${inbound.quantity} ${inbound.quantityUnit}`,
                             steps: [
-                              { label: '수입검사', state: stateOf(row.sheets) },
+                              { label: '수입검사', state: sheetStateOf(row.sheets) },
                               { label: '이력카드', state: stateOf(row.cards) },
                               { label: '출하성적서', state: stateOf(row.reports) },
                             ],
@@ -576,7 +626,13 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                         className={ROW_ACTION}
                         label={{ barcode: inbound.barcode, partner: inbound.company, product: inbound.product, lotNo: inbound.lotStart, date: inbound.issueDate }}
                       />
-                    )) : canWrite ? (
+                    )) : inbound.rollLots?.length ? (
+                      isWorker ? null : (
+                        <Button type="button" variant="outline" size="sm" className={ROW_ACTION} onClick={(event) => { event.stopPropagation(); openLots(inbound, row) }}>
+                          <Barcode className="h-3.5 w-3.5" />로트별 바코드
+                        </Button>
+                      )
+                    ) : canWrite ? (
                       <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-[13px]" disabled={issuing === inbound.id} onClick={() => void issue(inbound)}>
                         <Barcode className="h-3.5 w-3.5" />{issuing === inbound.id ? '발급 중…' : '바코드 발급'}
                       </Button>
@@ -589,7 +645,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                   <div className="min-w-0 overflow-x-auto">
                     <DocStepper row={row} />
                   </div>
-                  <WorkGauge cards={row.cards} />
+                  <WorkGauge cards={row.cards} expected={inbound.rollLots?.length ?? 0} />
                 </div>
               </li>
             )
@@ -635,33 +691,28 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
       </Dialog>
 
       <Dialog open={formOpen} onOpenChange={(next) => { if (!saving) setFormOpen(next) }}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[460px]">
+        <DialogContent
+          className={cn('max-h-[92dvh] overflow-y-auto', rollSlots > 1 && !created ? undefined : created ? 'sm:max-w-[300px]' : 'sm:max-w-[460px]')}
+          style={rollSlots > 1 && !created ? { maxWidth: `min(calc(100vw - 2rem), ${500 + rollColumns * 210}px)` } : undefined}
+        >
           {created ? (
             <>
               <DialogHeader>
-                <DialogTitle>입고 등록 완료</DialogTitle>
-                <DialogDescription>바코드가 발급되었습니다. 라벨을 출력해 제품에 붙이고, 이어서 수입검사 성적서를 작성하세요.</DialogDescription>
+                <DialogTitle className="text-xl font-extrabold">입고 등록 완료</DialogTitle>
+                <DialogDescription className="text-base">입고를 등록했습니다.</DialogDescription>
               </DialogHeader>
-              <div className="space-y-3">{labelPreview(created)}</div>
-              <DialogFooter className="gap-2 sm:flex-wrap">
-                {created.barcode && (
-                  <BarcodePrintButton
-                    label={{ barcode: created.barcode, partner: created.company, product: created.product, lotNo: created.lotStart, date: created.issueDate }}
-                    className="h-8 text-sm"
-                  />
-                )}
-                <Button type="button" onClick={() => { setFormOpen(false); startIncoming(created) }}>
-                  수입검사 성적서 작성
-                </Button>
+              <DialogFooter className="py-2">
+                <Button type="button" className="h-9 px-5 text-base font-bold" onClick={() => setFormOpen(false)}>확인</Button>
               </DialogFooter>
             </>
           ) : (
             <>
               <DialogHeader>
                 <DialogTitle>{editingId ? '입고 수정' : '입고 등록'}</DialogTitle>
-                <DialogDescription>{editingId ? '입고 내용을 고칩니다. 바코드는 바뀌지 않습니다.' : '거래명세표 기준으로 입고 한 건을 등록하면 바코드가 바로 만들어집니다.'}</DialogDescription>
+                <DialogDescription>{editingId ? '입고 내용을 고칩니다. 바코드는 바뀌지 않습니다.' : '거래명세표 기준으로 입고 한 건을 등록하면 로트마다 바코드가 미리 만들어집니다.'}</DialogDescription>
               </DialogHeader>
-              <form onSubmit={save} className="space-y-3 py-2">
+              <form onSubmit={save} autoComplete="off" className={cn('py-2', rollSlots > 1 ? 'grid gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto]' : 'space-y-3')}>
+                <div className="min-w-0 space-y-3">
                 <Field label="입고일자">
                   <Input type="date" value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} required />
                 </Field>
@@ -736,12 +787,15 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                   </Field>
                 </div>
                 <Field label="로트번호 (선택)">
-                  <Input value={form.lotStart} onChange={(event) => setForm({ ...form, lotStart: event.target.value })} placeholder="(선택)" className="h-10 px-3 text-sm" />
+                  <Input autoComplete="off" value={form.lotStart} onChange={(event) => setForm({ ...form, lotStart: event.target.value })} placeholder="(선택)" className="h-10 px-3 text-sm" />
                 </Field>
                 <Field label="수량" required>
                   <div className="flex gap-2">
-                    <Input type="number" min="0" step="any" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} required />
-                    <Select value={form.quantityUnit} onValueChange={(value) => setForm({ ...form, quantityUnit: String(value ?? form.quantityUnit) })}>
+                    <Input type="number" min="0" step="any" value={form.quantity} onChange={(event) => setSplitForm({ ...form, quantity: event.target.value })} required />
+                    {!editingId && form.quantityUnit !== 'R' && (
+                      <Input type="number" min="0" step="1" aria-label="롤 수 (선택)" title="롤 수를 알면 적기 — 롤마다 이력카드를 미리 만듭니다" value={form.rollCount} onChange={(event) => setSplitForm({ ...form, rollCount: event.target.value })} placeholder="롤 수" className="w-24 shrink-0" />
+                    )}
+                    <Select value={form.quantityUnit} onValueChange={(value) => setSplitForm({ ...form, quantityUnit: String(value ?? form.quantityUnit) })}>
                       <SelectTrigger aria-label="단위" className="h-10 w-24 shrink-0 bg-background px-3">
                         <span>{form.quantityUnit}</span>
                       </SelectTrigger>
@@ -757,7 +811,29 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                     </Select>
                   </div>
                 </Field>
-                <DialogFooter>
+                </div>
+                {rollSlots > 1 && (
+                  <div className="flex min-h-0 flex-col gap-1.5">
+                    <p className="text-sm font-medium">롤별 수량 ({form.quantityUnit})</p>
+                    <p className="text-xs text-muted-foreground">똑같이 나눠 넣습니다. 고치면 합이 전체 수량이 됩니다.</p>
+                    <div className="grid grid-flow-col gap-x-4 gap-y-2" style={{ gridTemplateRows: `repeat(${Math.min(rollSlots, ROLLS_PER_COLUMN)}, auto)` }}>
+                      {Array.from({ length: rollSlots }, (_, index) => (
+                        <label key={index} className="flex w-[194px] items-center gap-2 text-sm">
+                          <span className="w-10 shrink-0 text-muted-foreground tabular-nums">{index + 1}R</span>
+                          <Input
+                            type="number" min="0" step="any" autoComplete="off" className="h-9 px-2"
+                            value={form.rollQuantities[index] ?? ''}
+                            onChange={(event) => {
+                              const next = Array.from({ length: rollSlots }, (_, slot) => (slot === index ? event.target.value : form.rollQuantities[slot] ?? ''))
+                              setForm({ ...form, rollQuantities: next, quantity: next.some((value) => Number(value) > 0) ? String(sumRollQuantities(next)) : form.quantity })
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <DialogFooter className={rollSlots > 1 ? 'sm:col-span-2' : undefined}>
                   <Button type="button" variant="outline" onClick={() => setFormOpen(false)} disabled={saving}>취소</Button>
                   <Button type="submit" disabled={saving}>{editingId ? (saving ? '저장 중…' : '저장') : (saving ? '등록 중…' : '등록하고 바코드 발급')}</Button>
                 </DialogFooter>

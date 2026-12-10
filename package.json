@@ -4,11 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/gen-feature-map.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",
-    "prod": "next build && next start",
+    "prod": "npm run build && next start",
+    "feature-map": "node scripts/gen-feature-map.mjs",
     "backup:db": "node scripts/backup-db.mjs"
   },
   "dependencies": {

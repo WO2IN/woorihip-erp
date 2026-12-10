@@ -5,7 +5,6 @@ import { judgeValue, rangeLabel, valueText, type LiquidItem, type LiquidJudge, t
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토']
 
-/** 판정별 칸 색. 색만으로 구분하지 않도록 이탈은 굵은 글씨, 보충·희석은 범례로도 알린다. */
 const CELL_TONE: Partial<Record<LiquidJudge, string>> = {
   refill: 'bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200',
   dilute: 'bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200',
@@ -13,20 +12,17 @@ const CELL_TONE: Partial<Record<LiquidJudge, string>> = {
   high: 'bg-red-50 font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300',
 }
 
-/** 'pH (1#)' → ['pH', '1#']. 괄호가 없으면 묶음 이름은 ''. */
 function split(name: string) {
   const match = name.match(/^(.*?)\s*\(([^)]*)\)\s*$/)
   return match ? [match[1], match[2]] : [name, '']
 }
 
-/** 소수 자리 수를 항목마다 맞춘다(271 → 271.0). pH 는 둘째 자리. */
 function formatter(item: LiquidItem, values: number[]) {
   if (/ph/i.test(item.name)) return (value: number) => valueText(value, item.name)
   const digits = Math.min(3, Math.max(0, ...values.map((value) => String(value).split('.')[1]?.length ?? 0)))
   return (value: number) => value.toFixed(digits)
 }
 
-/** 한 라인의 항목 × 날짜 표. 탱크(1#, 2# …)별로 묶고, 처음에는 가장 최근 날짜가 보이게 오른쪽 끝으로 스크롤한다. */
 export function LiquidTrendTable({ title, items, results }: { title: string; items: LiquidItem[]; results: LiquidResult[] }) {
   const scroller = useRef<HTMLDivElement>(null)
   const rows = [...results].sort((a, b) => a.date.localeCompare(b.date))
@@ -98,7 +94,6 @@ export function LiquidTrendTable({ title, items, results }: { title: string; ite
                     return value == null ? [] : [value]
                   })
                   const format = formatter(item, values)
-                  // 관리범위 폭의 3% 넘게 오르면 보충으로 본다.
                   const jump = item.min !== null && item.max !== null ? (item.max - item.min) * 0.03 : null
                   let previous: number | null = null
                   return (

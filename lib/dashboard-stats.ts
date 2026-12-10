@@ -18,7 +18,7 @@ import { getTodayCheckStatuses } from '@/app/actions/today-status'
 import { detectFloor } from './floor'
 import { isDayOffDate, isWeekend } from './date-utils'
 import { recordFloor, recordLineId } from './process-checklist'
-import { BARCODE_STATUSES, BARCODE_STATUS_LABEL, type TraceBarcode } from './trace'
+import { inboundProgress, type TraceBarcode } from './trace'
 import { TRACE_BARCODE_COLLECTION } from './trace-barcode'
 import type { WorkflowStatus } from './non-conformity'
 import type { FloorTask } from './my-tasks'
@@ -295,14 +295,10 @@ export async function getDashboardStats(targetDate?: string) {
     outbound: outboundMonthly[index]?.count ?? 0,
   }))
   const flow = buildLotFlow(movements)
-  // 바코드 상태 분포: 입고 → 작업중 → 작업완료 → 출하대기 → 출하완료
+  // 작업 진행 현황(입고 건수 기준): 입고 → 작업중 → 작업완료 → 출하대기 → 출하완료
   const barcodeStatus = {
-    total: traceBarcodes.length,
-    stages: BARCODE_STATUSES.map((key) => ({
-      key,
-      label: BARCODE_STATUS_LABEL[key],
-      count: traceBarcodes.filter((row) => row.status === key).length,
-    })),
+    ...inboundProgress(traceBarcodes),
+    floors: Object.fromEntries(['1', '2', '3'].map((floor) => [floor, inboundProgress(traceBarcodes.filter((row) => String(row.floor) === floor))])),
   }
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const daysSince = (value: string) => {

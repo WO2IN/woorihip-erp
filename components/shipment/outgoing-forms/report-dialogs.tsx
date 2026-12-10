@@ -1,13 +1,13 @@
 'use client'
 
-import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Info, Plus, Save, Table2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { cn } from '@/lib/utils'
-import { type DimRow, type Form2Item, type Form2Row, type Mark } from '@/components/shipment/outgoing-forms/sheet-parts'
+import { type Form2Item, type Form2Row, type Mark } from '@/components/shipment/outgoing-forms/sheet-parts'
 import { dimJudge } from './report-model'
 
 export function CatalogField({
@@ -51,19 +51,7 @@ export function CatalogField({
   )
 }
 
-export const DIM_SPEC_FIELDS = [
-  ['spec', '규격'],
-  ['lower', '하한'],
-  ['upper', '상한'],
-] as const
-export const DIM_LOT_FIELDS = [
-  ['lotNo', 'LOT No.'],
-  ['qty', '수량'],
-] as const
-
 export const DIM_HEAD_CLASS = '!rounded-lg !border-0 !bg-slate-200 !px-1 !py-2 !text-[13px] !font-semibold !normal-case !tracking-normal !text-slate-900'
-export const DIM_NAMES = ['전폭', '간격', '도금폭']
-export const DIM_CYCLES = ['Reel/Lot']
 export const DIM_FIELD_CLASS = 'h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-center text-sm font-medium text-slate-950 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
 
 export function withCurrent(options: string[], value: string) {
@@ -111,69 +99,28 @@ export function SoftSelect({
 export const FIXED_FORM2_ITEMS = ['전폭', '두께']
 export const CIRCLED_NO = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧']
 
-/** 양식 2 치수 항목 편집: 기본은 전폭·두께, 간격·도금폭·직접 입력 항목을 더하고 뺄 수 있다. */
-export function Form2ItemsEditor({
-  items,
-  disabled,
-  onChange,
-  platingSpec,
-}: {
-  items: Form2Item[]
-  disabled: boolean
-  /** removed: 지운 항목 자리 (그 열의 측정값도 함께 지운다) */
-  onChange: (items: Form2Item[], removed?: number) => void
-  /** 도금 정보의 n번째 간격·도금폭 값 */
-  platingSpec: (kind: 'gap' | 'plateWidth', index: number) => string
-}) {
-  const edit = (index: number, partial: Partial<Form2Item>) => onChange(items.map((item, i) => (i === index ? { ...item, ...partial } : item)))
-  // 간격·도금폭이 두 개 이상이면 간격 ①, 간격 ② 처럼 번호를 붙이고, 하나만 남으면 번호를 뗀다.
-  const renumber = (list: Form2Item[]) => {
-    let next = list
-    for (const base of ['간격', '도금폭']) {
-      const same = (name: string) => new RegExp(`^${base}(?: [①-⑧])?$`).test(name)
-      const count = next.filter((item) => same(item.name)).length
-      let no = 0
-      next = next.map((item) => (same(item.name) ? { ...item, name: count > 1 ? `${base} ${CIRCLED_NO[(no += 1) - 1]}` : base } : item))
-    }
-    return next
+/** 간격·도금폭이 두 개 이상이면 간격 ①, 간격 ② 처럼 번호를 붙이고, 하나만 남으면 번호를 뗀다. */
+function renumberItems(list: Form2Item[]) {
+  let next = list
+  for (const base of ['간격', '도금폭']) {
+    const same = (name: string) => new RegExp(`^${base}(?: [①-⑧])?$`).test(name)
+    const count = next.filter((item) => same(item.name)).length
+    let no = 0
+    next = next.map((item) => (same(item.name) ? { ...item, name: count > 1 ? `${base} ${CIRCLED_NO[(no += 1) - 1]}` : base } : item))
   }
-  const add = (name: string, kind?: 'gap' | 'plateWidth') => {
-    const nth = items.filter((item) => new RegExp(`^${name}(?: [①-⑧])?$`).test(item.name)).length
-    onChange(renumber([...items, { name, spec: kind ? platingSpec(kind, nth) : '' }]))
-  }
-  return (
-    <div className="flex flex-col gap-1.5 text-sm font-medium">
-      치수 항목
-      {items.map((item, index) => {
-        // 전폭·두께는 기본 항목이라 이름을 바꾸거나 지울 수 없다 (규격만 고친다).
-        const fixed = FIXED_FORM2_ITEMS.includes(item.name)
-        return (
-        <div key={index} className="flex items-center gap-1">
-          <Input value={item.name} disabled={disabled || fixed} onChange={(event) => edit(index, { name: event.target.value })} placeholder="항목" className="h-9 w-[4.5rem] px-2" />
-          <Input value={item.spec} disabled={disabled} onChange={(event) => edit(index, { spec: event.target.value })} placeholder="규격" className="h-9 min-w-0 flex-1 px-2" />
-          <Input value={item.tol ?? ''} disabled={disabled} onChange={(event) => edit(index, { tol: event.target.value })} placeholder="범위" className="h-9 w-16 px-2" />
-          <button
-            type="button"
-            disabled={disabled || fixed}
-            onClick={() => onChange(renumber(items.filter((_, i) => i !== index)), index)}
-            aria-label={`${item.name || '항목'} 삭제`}
-            className={cn('shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:pointer-events-none disabled:opacity-30', fixed && 'invisible')}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        )
-      })}
-      <div className="flex gap-1">
-        {([['간격', 'gap'], ['도금폭', 'plateWidth'], ['직접 입력', undefined]] as const).map(([label, kind]) => (
-          <Button key={label} type="button" variant="outline" size="sm" className="h-8 flex-1 px-1 text-xs" disabled={disabled || items.length >= 8} onClick={() => add(kind ? label : '', kind)}>
-            <Plus className="h-3.5 w-3.5" />{label}
-          </Button>
-        ))}
-      </div>
-    </div>
-  )
+  return next
 }
+
+const MAX_FORM2_ITEMS = 8
+
+/** 항목 추가 목록: 이름, 설명, 도금 정보에 있는 규격 값을 보여 준다. */
+const ADD_OPTIONS: { name: string; kind?: 'gap' | 'plateWidth'; hint: string }[] = [
+  { name: '전폭', hint: '제품 전체 폭' },
+  { name: '두께', hint: '소재 두께' },
+  { name: '간격', kind: 'gap', hint: '도금 간격' },
+  { name: '도금폭', kind: 'plateWidth', hint: '도금 부위 폭' },
+  { name: '', hint: '이름을 직접 적기' },
+]
 
 /** 판정 자동: 측정값이 하나라도 있으면 OK (NG로 고른 것은 그대로), 모두 비면 비운다. */
 export function groupJudge(values: string[], current: Mark): Mark {
@@ -182,19 +129,35 @@ export function groupJudge(values: string[], current: Mark): Mark {
 
 /** 양식 2 치수 표 입력 창: NO · (LOT No.) · 우리하이피 항목들 · 수량 · 판정. 고객 칸은 고객이 적으므로 여기서 받지 않는다. */
 export function Form2DataDialog({
-  items,
+  items: savedItems,
   rows,
-  showLot,
+  showLot: savedShowLot,
+  platingSpec,
   onClose,
   onSave,
 }: {
   items: Form2Item[]
   rows: Form2Row[]
   showLot: boolean
+  /** 도금 정보의 n번째 간격·도금폭 값 */
+  platingSpec: (kind: 'gap' | 'plateWidth', index: number) => string
   onClose: () => void
-  onSave: (rows: Form2Row[]) => void
+  onSave: (items: Form2Item[], rows: Form2Row[], showLot: boolean) => void
 }) {
   const [draft, setDraft] = useState(rows)
+  const [showLot, setShowLot] = useState(savedShowLot)
+  const [items, setItems] = useState(savedItems)
+
+  const editItem = (index: number, partial: Partial<Form2Item>) => setItems((current) => current.map((item, i) => (i === index ? { ...item, ...partial } : item)))
+  const addItem = (option: (typeof ADD_OPTIONS)[number]) => {
+    const nth = items.filter((item) => new RegExp(`^${option.name}(?: [①-⑧])?$`).test(item.name)).length
+    setItems(renumberItems([...items, { name: option.name, spec: option.kind ? platingSpec(option.kind, nth) : '' }]))
+  }
+  // 항목을 빼면 그 열의 측정값도 같이 뺀다.
+  const removeItem = (index: number) => {
+    setItems(renumberItems(items.filter((_, i) => i !== index)))
+    setDraft((current) => current.map((row) => ({ ...row, our: row.our.filter((_, i) => i !== index), cust: row.cust.filter((_, i) => i !== index) })))
+  }
 
   function update(index: number, change: (row: Form2Row) => Form2Row) {
     setDraft((current) => current.map((row, rowIndex) => (rowIndex === index ? change(row) : row)))
@@ -231,15 +194,59 @@ export function Form2DataDialog({
     )
   }
 
-  const itemHead = (item: Form2Item) => (
-    <span className="block leading-tight">
-      {item.name}
-      {(item.spec.trim() || item.tol?.trim()) && (
-        <span className="mt-0.5 block text-[11px] font-medium text-slate-600">
-          {[item.spec.trim(), item.tol?.trim() && `(${item.tol.trim()})`].filter(Boolean).join(' ')}
-        </span>
-      )}
-    </span>
+  // 표 머리글 칸에서 바로 항목 이름·규격·범위를 고치고 X 로 뺀다. 전폭·두께는 이름이 고정이고, 전폭은 뺄 수 없다.
+  const itemHead = (item: Form2Item, index: number) => {
+    const fixed = FIXED_FORM2_ITEMS.includes(item.name)
+    const locked = item.name === '전폭'
+    const field = 'h-7 rounded-md border border-slate-300 bg-white px-1.5 text-center text-xs font-medium text-slate-800 outline-none focus:border-blue-400 disabled:bg-transparent disabled:border-transparent'
+    return (
+      <div className="flex flex-col gap-1 py-0.5">
+        <div className="flex items-center gap-1">
+          <input value={item.name} disabled={fixed} onChange={(event) => editItem(index, { name: event.target.value })} placeholder="항목" className={cn(field, 'min-w-0 flex-1 text-sm font-bold')} />
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => removeItem(index)}
+            aria-label={`${item.name || '항목'} 삭제`}
+            className={cn('shrink-0 rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600', locked && 'invisible')}
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+        <div className="flex gap-1">
+          <input value={item.spec} onChange={(event) => editItem(index, { spec: event.target.value })} placeholder="규격" className={cn(field, 'min-w-0 flex-1')} />
+          <input value={item.tol ?? ''} onChange={(event) => editItem(index, { tol: event.target.value })} placeholder="범위" className={cn(field, 'w-14 shrink-0')} />
+        </div>
+      </div>
+    )
+  }
+
+  const canAdd = items.length < MAX_FORM2_ITEMS
+  // 마지막 항목 바로 옆(머리글 칸)에 둔다.
+  const addMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="항목 추가"
+        title="항목 추가"
+        className="absolute inset-0 flex items-center justify-center rounded-lg border border-dashed border-blue-300 bg-white text-blue-700 transition hover:bg-blue-50"
+      >
+        <Plus className="size-5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" positionerClassName="z-[90]" className="w-64 p-1.5">
+        <p className="px-2 pb-1.5 pt-1 text-[11px] font-semibold text-slate-400">추가할 항목을 고르세요 ({items.length}/{MAX_FORM2_ITEMS})</p>
+        {ADD_OPTIONS.map((option) => (
+          <DropdownMenuItem key={option.name || 'custom'} onClick={() => addItem(option)} className="gap-3 rounded-lg px-2.5 py-2">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+              <Plus className="size-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-bold text-slate-900">{option.name || '직접 입력'}</span>
+              <span className="block text-xs text-slate-500">{option.hint}</span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 
   return (
@@ -252,19 +259,30 @@ export function Form2DataDialog({
           <DialogTitle className="text-base font-bold text-slate-900">치수검사</DialogTitle>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-          <table className="w-full border-separate border-spacing-x-1.5 border-spacing-y-1.5 text-center" style={{ minWidth: `${(showLot ? 220 : 100) + items.length * 92 + 180}px` }}>
+          {/* 칸 너비를 고정해 항목이 늘어나도 가로 스크롤 없이 항목 칸들이 남는 폭을 나눠 가진다 (NO · LOT · 수량 · 판정은 고정 폭). */}
+          <table className="w-full table-fixed border-separate border-spacing-x-1.5 border-spacing-y-1.5 text-center">
+            <colgroup>
+              <col className="w-10" />
+              {showLot && <col className="w-[8.5rem]" />}
+              {items.map((_, index) => <col key={index} />)}
+              {canAdd && <col className="w-10" />}
+              <col className="w-24" />
+              <col className="w-[4.75rem]" />
+            </colgroup>
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
                 <th rowSpan={2} className={cn('w-10', DIM_HEAD_CLASS)}>NO</th>
                 {showLot && <th rowSpan={2} className={cn('w-[8.5rem]', DIM_HEAD_CLASS)}>LOT No.</th>}
-                <th colSpan={items.length} className={DIM_HEAD_CLASS}>우리하이피</th>
-                <th rowSpan={2} className={cn('w-20', DIM_HEAD_CLASS)}>수량</th>
+                <th colSpan={items.length + (canAdd ? 1 : 0)} className={DIM_HEAD_CLASS}>우리하이피</th>
+                <th rowSpan={2} className={DIM_HEAD_CLASS}>수량</th>
                 <th rowSpan={2} className={cn('w-[4.5rem]', DIM_HEAD_CLASS)}>판정</th>
               </tr>
               <tr>
                 {items.map((item, index) => (
-                  <th key={index} className={cn('min-w-[5rem]', DIM_HEAD_CLASS)}>{itemHead(item)}</th>
+                  <th key={index} className={DIM_HEAD_CLASS}>{itemHead(item, index)}</th>
                 ))}
+                {/* 높이는 옆 항목 칸이 정한다 (버튼은 칸 안에 겹쳐 둔다). */}
+                {canAdd && <th className="relative p-0">{addMenu}</th>}
               </tr>
             </thead>
             <tbody>
@@ -275,6 +293,7 @@ export function Form2DataDialog({
                   {items.map((_, item) => (
                     <td key={item}>{textInput(index, ourCol(item), row.our[item] ?? '', (value) => setValue(index, item, value))}</td>
                   ))}
+                  {canAdd && <td />}
                   <td>{textInput(index, qtyCol, row.qty, (qty) => update(index, (current) => ({ ...current, qty })))}</td>
                   <td>
                     <SoftSelect
@@ -295,141 +314,22 @@ export function Form2DataDialog({
             <Info className="size-3.5 shrink-0" />
             LOT마다 우리하이피 측정값을 입력합니다. 측정값을 하나라도 넣으면 판정이 OK로 채워집니다. Enter는 다음 행, Shift+Enter는 이전 행입니다.
           </p>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" className="h-9 rounded-lg px-4" onClick={onClose}>취소</Button>
-            <Button type="button" className="h-9 rounded-lg bg-blue-600 px-4 text-white hover:bg-blue-700" onClick={() => onSave(draft)}>
-              <Save className="size-4" />
-              저장
+          <div className="flex items-center gap-2">
+            <label className="mr-6 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800">
+              <input type="checkbox" checked={showLot} onChange={(event) => setShowLot(event.target.checked)} className="size-4 accent-blue-600" />
+              고객 LOT No. 칸 넣기
+            </label>
+            {/* 비우기: 적어 둔 측정값·수량·판정만 비운다 (항목·LOT 는 그대로). 저장을 눌러야 반영된다. */}
+            <Button
+              type="button"
+              variant="outline"
+              className="mr-6 h-9 rounded-lg border-rose-200 px-4 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              onClick={() => setDraft((current) => current.map((row) => ({ ...row, our: row.our.map(() => ''), qty: '', ourJudge: '' as Mark })))}
+            >
+              비우기
             </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function DimensionDialog({
-  rows,
-  onClose,
-  onSave,
-}: {
-  rows: DimRow[]
-  onClose: () => void
-  onSave: (rows: DimRow[]) => void
-}) {
-  const [draft, setDraft] = useState(rows)
-
-  function update(index: number, key: keyof DimRow, value: string) {
-    setDraft((current) => current.map((row, rowIndex) => {
-      if (rowIndex !== index) return row
-      const next = { ...row, [key]: value }
-      if (key === 'name' && value && !next.cycle) next.cycle = 'Reel/Lot'
-      if (key === 'our') next.ourJudge = dimJudge(value, row.ourJudge)
-      if (key === 'cust') next.custJudge = dimJudge(value, row.custJudge)
-      return next
-    }))
-  }
-
-  function onTextKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, row: number, col: number) {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-    event.preventDefault()
-    focusDimCell(event.shiftKey ? row - 1 : row + 1, col)
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent overlayClassName="z-[80]" className="z-[80] flex max-h-[90dvh] w-[min(96vw,76rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
-        <DialogHeader className="flex-row items-center gap-2.5 border-b border-slate-100 px-5 py-4">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-            <Table2 className="size-4" />
-          </span>
-          <DialogTitle className="text-base font-bold text-slate-900">치수검사</DialogTitle>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-          <table className="w-full min-w-[920px] border-separate border-spacing-x-1.5 border-spacing-y-1.5 text-center">
-            <thead className="sticky top-0 z-10">
-              <tr>
-                <th className={cn('w-10', DIM_HEAD_CLASS)}>NO</th>
-                <th className={cn('w-[7.5rem]', DIM_HEAD_CLASS)}>항목</th>
-                {DIM_SPEC_FIELDS.map(([, label]) => (
-                  <th key={label} className={DIM_HEAD_CLASS}>{label}</th>
-                ))}
-                <th className={cn('w-[7.5rem]', DIM_HEAD_CLASS)}>주기</th>
-                {DIM_LOT_FIELDS.map(([, label]) => (
-                  <th key={label} className={DIM_HEAD_CLASS}>{label}</th>
-                ))}
-                <th className={DIM_HEAD_CLASS}>우리하이피 DATA</th>
-                <th className={cn('w-[4.5rem]', DIM_HEAD_CLASS)}>판정</th>
-                <th className={DIM_HEAD_CLASS}>고객 DATA</th>
-                <th className={cn('w-[4.5rem]', DIM_HEAD_CLASS)}>판정</th>
-              </tr>
-            </thead>
-            <tbody>
-              {draft.map((row, index) => {
-                const textCell = (key: 'spec' | 'lower' | 'upper' | 'lotNo' | 'qty' | 'our' | 'cust', col: number) => (
-                  <td key={key}>
-                    <input
-                      data-dim-cell={`${index}-${col}`}
-                      value={row[key]}
-                      onChange={(event) => update(index, key, event.target.value)}
-                      onFocus={(event) => event.currentTarget.select()}
-                      onKeyDown={(event) => onTextKeyDown(event, index, col)}
-                      className={DIM_FIELD_CLASS}
-                    />
-                  </td>
-                )
-                const judgeCell = (key: 'ourJudge' | 'custJudge', col: number) => (
-                  <td>
-                    <SoftSelect
-                      cell={`${index}-${col}`}
-                      value={row[key]}
-                      options={['OK', 'NG']}
-                      placeholder="-"
-                      onChange={(value) => update(index, key, value)}
-                    />
-                  </td>
-                )
-                return (
-                  <tr key={index}>
-                    <td className="text-sm font-semibold text-slate-600">{index + 1}</td>
-                    <td>
-                      <SoftSelect
-                        cell={`${index}-0`}
-                        value={row.name}
-                        options={DIM_NAMES}
-                        placeholder="선택"
-                        onChange={(name) => update(index, 'name', name)}
-                      />
-                    </td>
-                    {DIM_SPEC_FIELDS.map(([key], fieldIndex) => textCell(key, fieldIndex + 1))}
-                    <td>
-                      <SoftSelect
-                        cell={`${index}-4`}
-                        value={row.cycle}
-                        options={DIM_CYCLES}
-                        placeholder="선택"
-                        onChange={(cycle) => update(index, 'cycle', cycle)}
-                      />
-                    </td>
-                    {DIM_LOT_FIELDS.map(([key], fieldIndex) => textCell(key, fieldIndex + 5))}
-                    {textCell('our', 7)}
-                    {judgeCell('ourJudge', 8)}
-                    {textCell('cust', 9)}
-                    {judgeCell('custJudge', 10)}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3">
-          <p className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Info className="size-3.5 shrink-0" />
-            항목을 고르고 측정값을 입력합니다. Enter는 다음 행, Shift+Enter는 이전 행입니다.
-          </p>
-          <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-9 rounded-lg px-4" onClick={onClose}>취소</Button>
-            <Button type="button" className="h-9 rounded-lg bg-blue-600 px-4 text-white hover:bg-blue-700" onClick={() => onSave(draft)}>
+            <Button type="button" className="h-9 rounded-lg bg-blue-600 px-4 text-white hover:bg-blue-700" onClick={() => onSave(items, draft, showLot)}>
               <Save className="size-4" />
               저장
             </Button>

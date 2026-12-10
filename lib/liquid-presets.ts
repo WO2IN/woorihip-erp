@@ -1,10 +1,5 @@
 import type { LiquidFloor } from '@/lib/liquid-analysis'
 
-/**
- * 액보충기준서.xlsx 의 관리범위·보충기준을 라인별 항목으로 옮긴 것.
- * 액용량은 vlook 계산표에서 가져왔고, 파일에서 찾지 못한 액용량은 비움.
- * 불러온 뒤에는 화면(기준정보)에서 고친 값이 기준이며, 이 목록은 빈 라인을 처음 채울 때만 쓴다.
- */
 export type PresetItem = {
   process: string
   name: string
@@ -34,7 +29,6 @@ function item(process: string, name: string, unit: string, spec: Range, refill: 
 
 const pH = (process: string, spec: [number, number] = [3.5, 5.5], name = 'pH') => item(process, name, '', spec, null)
 
-/** 황산니켈 도금조 한 벌. */
 function sulfateBath(suffix: string, volume: number | null): PresetItem[] {
   return [
     pH('Ni', [3.5, 5.5], `pH${suffix}`),
@@ -49,7 +43,6 @@ const strike = (volume: number | null, max240: [number, number], hclSpec: [numbe
   item('Ni S/T', `염산${suffix}`, 'ml/L', hclSpec, [108, 132], volume),
 ]
 
-// ── 1층 ─────────────────────────────────────────────
 const floor1Line12: PresetItem[] = [
   ...sulfateBath(' (1#)', 800),
   ...sulfateBath(' (2#)', 800),
@@ -59,7 +52,6 @@ const floor1Line12: PresetItem[] = [
   pH('Ni S/T', [3.5, 5.5], 'pH (2차)'),
 ]
 
-/** 1층 5-6, 7-8 라인 (기준서 '1층' + 한빛 기록시트 구성) */
 const floor1Sulfamate = (tin: boolean): PresetItem[] => [
   item('', '탈지', 'ml/L', [40, 60], [45, 55], 400),
   pH('Ni'),
@@ -85,7 +77,6 @@ const aluminiumPretreat = (degrease: PresetItem): PresetItem[] => [
   item('', '징게이트 M982', 'g/L', [80, 120], [90, 110], 340),
 ]
 
-/** 1층 9-10, 11-12 라인 (기준서 '1층 1112') */
 const floor1Aluminium: PresetItem[] = [
   ...aluminiumPretreat(item('', '탈지', 'ml/L', [50, 60], [52, 58], 270)),
   pH('Ni'),
@@ -95,7 +86,6 @@ const floor1Aluminium: PresetItem[] = [
   item('', '후처리', 'ml/L', [60, 140], [112, 140]),
 ]
 
-/** 1층 13-14 라인 (기준서 '1층 1314') */
 const floor1Line1314: PresetItem[] = [
   ...aluminiumPretreat(item('', '탈지', 'ml/L', [25, 40], [24, 36], 270)),
   pH('Ni'),
@@ -107,7 +97,6 @@ const floor1Line1314: PresetItem[] = [
   item('', '후처리', 'ml/L', [60, 140], [112, 140], 250),
 ]
 
-// ── 2층 (기준서 '2층') ───────────────────────────────
 const floor2Ni = [
   pH('Ni', [3.8, 4.8]),
   item('Ni', '썰파민산니켈', 'g/L', [300, 500], [360, 440], 600),
@@ -147,7 +136,6 @@ const floor2Line1112: PresetItem[] = [
   floor2Post,
 ]
 
-// ── 3층 ─────────────────────────────────────────────
 const floor3Pretreat = [
   item('', '전해탈지', 'ml/L', [40, 60], [45, 55]),
   item('', '산세 황산', 'ml/L', [80, 100], [81, 99]),
@@ -155,7 +143,6 @@ const floor3Pretreat = [
   item('', '에칭 황산', 'ml/L', [5, 15], [8, 12]),
 ]
 
-/** 바렐 #1 + #2 (기준서 '3층 바렐#1', '3층 바렐#2') */
 const floor3Barrel: PresetItem[] = [
   ...floor3Pretreat,
   ...strike(null, [190, 290], [70, 170]),
@@ -175,7 +162,6 @@ const floor3Barrel: PresetItem[] = [
   item('', '후처리 (#2)', 'ml/L', [50, 100], [60, 90]),
 ]
 
-/** 랙 (기준서 '3층 랙') */
 const floor3Rack: PresetItem[] = [
   ...floor3Pretreat,
   ...strike(null, [190, 290], [70, 170]),
@@ -185,7 +171,6 @@ const floor3Rack: PresetItem[] = [
   item('', '후처리', 'ml/L', [60, 140], [112, 140]),
 ]
 
-/** [층, 라인 번호, 항목들]. 라인 번호는 lib/production-lines 의 no. */
 const BASE_PRESETS: [LiquidFloor, number, PresetItem[]][] = [
   [1, 1, floor1Line12],
   [1, 2, sulfateBath('', 800)],
@@ -204,8 +189,6 @@ const BASE_PRESETS: [LiquidFloor, number, PresetItem[]][] = [
   [3, 2, floor3Rack],
 ]
 
-// ── 임시값과 확인 필요 표시 ─────────────────────────
-/** 3층 랙 액용량: 같은 랙의 예전 기록시트(썰파 정진)에 적힌 값. */
 function rackVolume(preset: PresetItem) {
   if (preset.process === 'Ni S/T') return 210
   if (preset.process === 'Ni') return 800
@@ -213,7 +196,6 @@ function rackVolume(preset: PresetItem) {
   return preset.name.startsWith('후처리') ? 500 : 210
 }
 
-/** 파일에서 확실히 확인하지 못한 값을 임시로 채우고, 무엇을 확인해야 하는지 적는다. */
 function withProvisional(floor: LiquidFloor, lineNo: number, preset: PresetItem): PresetItem {
   const next = { ...preset }
   const notes: string[] = []
@@ -224,7 +206,6 @@ function withProvisional(floor: LiquidFloor, lineNo: number, preset: PresetItem)
     next.volume = rackVolume(next)
     notes.push('액용량은 예전 랙 기록 값')
   }
-  // 바렐 액용량은 근거가 없어 비워 둔다. 짐작한 값으로 보충량이 나오면 약품을 잘못 넣게 된다.
   if (floor === 3 && lineNo === 1 && !isPh) notes.push('액용량 입력 필요')
   if (floor === 2 && next.name === '썰파민산니켈') notes.push('분석시트 기준(500±100)과 다름')
 

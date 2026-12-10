@@ -528,6 +528,18 @@
     max-height: 100% !important;
   }
 
+  /* 성적서 뒤에 붙는 도금두께 성적서: 한 장씩 새 쪽에 */
+  body.outgoing-report-print .thickness-sheet {
+    page: outgoing-report;
+    break-before: page;
+    page-break-before: always;
+    margin: 0 !important;
+    box-shadow: none !important;
+    zoom: 1 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
   body.outgoing-report-print .outgoing-sheet input,
   body.outgoing-report-print .outgoing-sheet textarea {
     color: #0f172a !important;
@@ -3098,5 +3110,32 @@ html.embed-preview .outgoing-sheet-scroll {
   body.liquid-trend-print .liquid-print-chart .recharts-wrapper > svg {
     width: 100% !important;
     height: auto !important;
+  }
+}
+
+
+/* 계측기 사내 검교정 성적서: 인쇄할 때만 종이 양식(.gauge-check-sheet)을 보여 주고 화면의 나머지는 숨긴다 */
+.gauge-check-sheet {
+  display: none;
+}
+
+@page gauge-check {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@media print {
+  body.gauge-check-print {
+    page: gauge-check;
+    margin: 0 !important;
+    background: white !important;
+  }
+
+  body.gauge-check-print > *:not(.gauge-check-sheet) {
+    display: none !important;
+  }
+
+  body.gauge-check-print .gauge-check-sheet {
+    display: block;
   }
 }

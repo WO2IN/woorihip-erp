@@ -16,7 +16,6 @@ import type { ProductionLine } from '@/lib/production-lines'
 const PERIODS = [30, 90, 180, 365]
 const TRIGGER = 'bg-card px-3 font-semibold shadow-sm data-[size=default]:h-10 rounded-xl'
 
-/** 추이 탭: 한 라인의 여러 항목 추이 그래프와 항목 × 날짜 표. */
 export function LiquidTrendTab({ floor, lines, process, items }: { floor: LiquidFloor; lines: ProductionLine[]; process: string; items: LiquidItem[] }) {
   const options = items.filter((item) => !process || item.process === process)
   const [picked, setPicked] = useState<number | null>(null)
@@ -42,7 +41,6 @@ export function LiquidTrendTab({ floor, lines, process, items }: { floor: Liquid
     }
   }, [floor, days])
 
-  // 이 탭이 열려 있을 때 출력(버튼·Ctrl+P)하면 추이 출력용 CSS(globals.css 의 liquid-trend-print)를 켠다.
   useEffect(() => {
     const onBefore = () => document.body.classList.add('liquid-trend-print')
     const onAfter = () => document.body.classList.remove('liquid-trend-print')
@@ -59,14 +57,12 @@ export function LiquidTrendTab({ floor, lines, process, items }: { floor: Liquid
     return <p className="rounded-xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground">등록된 분석 항목이 없습니다.</p>
   }
 
-  // 고른 라인의 항목 × 날짜(엑셀의 '표' 시트)
   const lineItems = items.filter((other) => other.lineNo === line && (!process || other.process === process))
   const lineResults = results.filter((row) => row.lineNo === line)
 
   const to = localIsoDate()
   return (
     <section className="liquid-trend space-y-3">
-      {/* 출력 전용 머리글 */}
       <header className="hidden items-baseline justify-between border-b-2 border-black pb-1 print:flex">
         <h2 className="text-base font-extrabold">
           액분석 추이 · {floor}층 {liquidLineName(floor, lines, line)}
@@ -105,7 +101,6 @@ export function LiquidTrendTab({ floor, lines, process, items }: { floor: Liquid
 
       <LiquidCompareChart key={`${line}-${process}`} items={lineItems} results={lineResults} />
 
-      {/* 출력에는 그래프만 찍는다. */}
       {lineResults.length > 0 && (
         <div className="no-print">
           <LiquidTrendTable title={`${liquidLineName(floor, lines, line)} 분석 표`} items={lineItems} results={lineResults} />

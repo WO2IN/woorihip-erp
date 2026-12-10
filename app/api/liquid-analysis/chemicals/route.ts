@@ -40,7 +40,6 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ chemicals })
 }
 
-/** 추가·수정은 편집자도 할 수 있다. 삭제는 관리자만. */
 export async function POST(request: NextRequest) {
   const auth = await authorize(request, { editDenied: '약품을 추가할 권한이 없습니다.' })
   if ('response' in auth) return auth.response

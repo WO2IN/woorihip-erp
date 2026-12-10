@@ -21,7 +21,6 @@ async function find(floor: number, date: string) {
   return (await listRecords<LiquidSignRecord>(LIQUID_SIGNS_COLLECTION)).find((row) => row.id === `${floor}-${date}`)
 }
 
-/** 서명 칸의 그림. 그 칸에 서명한 사람의 서명만 내보낸다. */
 export async function GET(request: NextRequest) {
   const auth = await authorize(request)
   if ('response' in auth) return auth.response
@@ -35,7 +34,6 @@ export async function GET(request: NextRequest) {
   return new NextResponse(new Uint8Array(prepared ?? image), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } })
 }
 
-/** 서명하거나 지우고, 작성자 이름을 고친다. 작성은 그 층 담당만, 지우기는 서명한 본인이나 관리자만. */
 export async function PUT(request: NextRequest) {
   const auth = await authorize(request, { editDenied: '액분석 기록에 서명할 권한이 없습니다.' })
   if ('response' in auth) return auth.response

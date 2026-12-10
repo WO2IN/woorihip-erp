@@ -41,32 +41,24 @@ const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토']
 export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor }) {
   const { user } = useAuth()
   const [floor, setFloor] = useState<LiquidFloor>(initialFloor)
-  // 측정값은 해당 층 담당이, 항목·관리범위는 관리자만 고친다. (API 도 같은 기준)
-  const canWrite = canOperateFloor(user, floor)
   const canManage = user?.role === 'admin'
   const [date, setDate] = useState(localIsoDate())
-  // 빈 값은 전체. 화면과 출력에 고른 공정의 항목만 보여 준다.
+  const canWrite = canOperateFloor(user, floor)
   const [process, setProcess] = useState('')
   const [items, setItems] = useState<LiquidItem[]>([])
-  // 액분석 라인 목록(라인 관리에서 추가·변경). 불러오기 전에는 생산 라인 목록.
   const [lines, setLines] = useState<ProductionLine[]>(() => linesOf(initialFloor))
   const [managingLines, setManagingLines] = useState(false)
   const [results, setResults] = useState<LiquidResult[]>([])
   const [loading, setLoading] = useState(true)
-  // 불러올 때마다 늘려 라인의 입력칸을 새 자료로 다시 만든다. 자동 저장은 다시 불러오지 않아 커서가 유지된다.
   const [loadCount, setLoadCount] = useState(0)
   const [view, setView] = useState<ViewKey>('sheet')
-  // 약품 관리 안의 작은 탭: 기본 약품 목록 / 라인별로 쓰는 약품
   const [chemicalView, setChemicalView] = useState<'base' | 'supply'>('base')
   const chemicalBase = view === 'chemical' && chemicalView === 'base'
-  // 개발용: woorihip 을 입력하면 임시 데이터를 넣는 자동채우기 버튼이 나온다.
   const [secret] = useSecretToggle()
   const [filling, setFilling] = useState(false)
 
   const [signs, setSigns] = useState<LiquidSigns>({})
-  // 저장한 작성자. 비어 있으면 작성 서명자, 그것도 없으면 로그인한 사람을 보여 준다.
   const [writer, setWriter] = useState('')
-  // 출력 창에서 고른 라인. null 이면 전체를 출력한다.
   const [printLines, setPrintLines] = useState<number[] | null>(null)
   const [picking, setPicking] = useState(false)
   const shown = items.filter((item) => !process || item.process === process)
@@ -127,7 +119,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
     void load()
   }, [load])
 
-  // 머리글(뒤로가기 · 날짜 이동 줄)이 화면 밖으로 나가면 떠 있는 뒤로가기 · 날짜 이동을 보여 준다.
   const headerRef = useRef<HTMLSpanElement>(null)
   const [headerHidden, setHeaderHidden] = useState(false)
   useEffect(() => {
@@ -138,8 +129,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
     return () => observer.disconnect()
   }, [])
 
-  // 인쇄할 때만 본문 외 화면 요소를 숨기는 CSS(globals.css 의 liquid-print)를 켠다. 기록시트 탭일 때만.
-  // (추이 탭은 자체 출력 CSS를 쓴다)
   const viewRef = useRef(view)
   viewRef.current = view
   useEffect(() => {
@@ -169,7 +158,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
         className="no-print"
         actions={view === 'sheet' ? <DateStepper date={date} onChange={setDate} /> : undefined}
       />
-      {/* 머리글이 스크롤로 안 보이면 뒤로가기(왼쪽) · 날짜 이동(오른쪽, 기록시트만)을 화면 위쪽에 띄워 따라다니게 한다. (높이 0, 위 간격 상쇄) */}
       <div className="no-print pointer-events-none sticky top-3 z-30 -mt-5 flex h-0 items-start justify-between" inert={!headerHidden}>
         {[
           <BackButton key="back" href={`/checksheets?floor=${floor}`} label="공정관리로" />,
@@ -179,7 +167,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
             key={node.key}
             className={cn(
               'h-fit rounded-xl transition-all duration-200',
-              // 테두리 상자 없이 버튼에만 그림자를 줘 표 위에서 떠 보이게 한다.
               node.key !== 'none' && '[&_a]:shadow-lg [&_div.border]:shadow-lg',
               headerHidden ? 'pointer-events-auto translate-y-0 opacity-100' : '-translate-y-2 opacity-0',
             )}
@@ -214,7 +201,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
         </div>
       )}
 
-      {/* 기본 약품은 층·공정과 상관없는 한 목록이라 층·공정 선택이 없다. */}
       <div hidden={chemicalBase} className="no-print flex flex-wrap items-center gap-2">
         <div className="flex h-10 items-center gap-0.5 rounded-lg border bg-muted/30 p-1" role="tablist" aria-label="층 선택">
           {FLOORS.map((item) => (
@@ -282,11 +268,9 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
       {view === 'dashboard' && <LiquidDashboardTab floor={floor} lines={lines} process={process} items={items} />}
       {view === 'trend' && <LiquidTrendTab key={floor} floor={floor} lines={lines} process={process} items={items} />}
 
-      {/* 탭을 오가도 입력 중인 값이 남도록 기록시트는 감추기만 한다. */}
       <section
         hidden={view !== 'sheet'}
         className="liquid-sheet space-y-3 overflow-x-auto"
-        // 출력이 A4 2장을 넘지 않는 행 높이.
         style={{ '--liquid-row': `${rowHeight}mm` } as React.CSSProperties}
       >
         <div className="flex items-stretch justify-between gap-4 border-b-4 border-slate-800 pb-3 dark:border-slate-300">
@@ -364,7 +348,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
                       </div>
                     )}
                   </div>
-                  {/* 아래 한 줄은 서명했으면 이름, 아니면 결재 요청. 세 칸의 높이가 같다. */}
                   <div className="flex h-7 items-center justify-center border-t border-slate-500 px-1 text-xs font-semibold print:h-[4.5mm] print:text-[7.5pt]">
                     {signed ? (
                       <span className="truncate">{signed.name}</span>
@@ -396,7 +379,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
               {HEADS.map((head) => (
                 <th key={head} className={cn(CELL, 'py-2')}>
                   {head}
-                  {/* 표 머리는 인쇄하는 모든 장에 반복되므로 둘째 장부터도 구분된다. */}
                   {head === HEADS[0] && hasSample(results) && <span className="hidden text-[6.5pt] font-normal print:block">SAMPLE</span>}
                 </th>
               ))}
@@ -445,7 +427,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
           onPrint={(selected) => {
             setPrintLines(selected)
             setPicking(false)
-            // 창이 닫힌 뒤에 인쇄해야 출력물에 겹치지 않는다.
             setTimeout(() => window.print(), 300)
           }}
         />
@@ -454,7 +435,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
   )
 }
 
-/** 대시보드 머리글의 날짜 이동과 같은 모양: ‹ 날짜(요일) › 와 '오늘'. 미래 날짜로도 갈 수 있다. */
 function DateStepper({ date, onChange }: { date: string; onChange: (date: string) => void }) {
   const pickerRef = useRef<HTMLInputElement>(null)
   const isToday = date === localIsoDate()
@@ -475,7 +455,6 @@ function DateStepper({ date, onChange }: { date: string; onChange: (date: string
             >
               <CalendarDays className="h-4 w-4" />
             </button>
-            {/* 브라우저 달력을 아이콘 아래에 띄우기 위한 숨은 입력칸 */}
             <input
               ref={pickerRef}
               type="date"

@@ -15,6 +15,8 @@ export type SheetDocumentKind = typeof INCOMING_INSPECTION_TYPE | typeof LOT_CAR
 export interface SheetDocumentInput {
   /** 화면에 그려진 서식(<article>) */
   node: HTMLElement
+  /** 같은 PDF 뒤 쪽에 이어 붙일 서식들 (예: 출하성적서의 도금두께 성적서) */
+  extraNodes?: HTMLElement[]
   documentType: SheetDocumentKind
   /** 서식 한 장의 id. 같은 id를 다시 저장하면 문서탐색기의 문서를 교체한다. */
   sourceSheetId: string
@@ -95,6 +97,8 @@ function printStyleText() {
       } else if (rule instanceof CSSStyleRule) {
         if (!inPrint) continue
         const selector = rule.selectorText.replace(/(^|,\s*)body\.[\w-]+/g, '$1&')
+        // 'body.xxx-print > *:not(.sheet) { display: none }' 같은 규칙은 화면의 다른 내용을 숨기는 용도다. 복사본 안에 옮기면 복사본 자신이 숨겨져 그림이 0 높이가 되므로 뺀다.
+        if (/>\s*\*?:not\(/.test(selector)) continue
         const body = rule.cssText.slice(rule.cssText.indexOf('{'))
         rules.push(`${selector}${body}`)
       } else if ('cssRules' in rule) {
@@ -117,7 +121,7 @@ function printStyleText() {
  * 화면의 서식을 A4 용지 크기로 펼친 복사본을 화면 밖에 두고 그림으로 만든다.
  * 미리보기 배율(zoom)이나 창 크기와 상관없이 늘 같은 모양으로 저장된다.
  */
-async function renderSheetCanvasOnce(node: HTMLElement, pageMarginMm: number) {
+async function renderSheetCanvasOnce(node: HTMLElement, pageMarginMm: number, pixelRatio = PIXEL_RATIO) {
   const host = document.createElement('div')
   host.className = HOST_CLASS
   host.setAttribute('aria-hidden', 'true')
@@ -126,6 +130,8 @@ async function renderSheetCanvasOnce(node: HTMLElement, pageMarginMm: number) {
   style.textContent = printStyleText()
   const copy = node.cloneNode(true) as HTMLElement
   copy.removeAttribute('inert')
+  // 화면에서만 쓰는 버튼(예: 치수검사 열기)은 PDF 그림에 넣지 않는다.
+  copy.querySelectorAll('[data-capture-skip]').forEach((element) => element.remove())
   const innerWidth = `${SHEET_WIDTH_MM - pageMarginMm * 2}mm`
   copy.style.width = innerWidth
   copy.style.maxWidth = innerWidth
@@ -143,7 +149,7 @@ async function renderSheetCanvasOnce(node: HTMLElement, pageMarginMm: number) {
     await nextFrame()
     await nextFrame()
     return await toCanvas(host, {
-      pixelRatio: PIXEL_RATIO,
+      pixelRatio,
       backgroundColor: '#ffffff',
       // 복사본이 화면 밖(left:-10000px)에 있어도 그림에는 제자리에 그려지도록
       style: { position: 'static', left: 'auto', top: 'auto' },
@@ -169,11 +175,11 @@ function looksShifted(canvas: HTMLCanvasElement, pageMarginMm: number) {
   return false
 }
 
-async function renderSheetCanvas(node: HTMLElement, pageMarginMm: number) {
-  let canvas = await renderSheetCanvasOnce(node, pageMarginMm)
+async function renderSheetCanvas(node: HTMLElement, pageMarginMm: number, pixelRatio = PIXEL_RATIO) {
+  let canvas = await renderSheetCanvasOnce(node, pageMarginMm, pixelRatio)
   for (let attempt = 0; attempt < 2 && looksShifted(canvas, pageMarginMm); attempt += 1) {
     await new Promise((resolve) => window.setTimeout(resolve, 400))
-    canvas = await renderSheetCanvasOnce(node, pageMarginMm)
+    canvas = await renderSheetCanvasOnce(node, pageMarginMm, pixelRatio)
   }
   return canvas
 }
@@ -182,7 +188,7 @@ function canvasToJpeg(canvas: HTMLCanvasElement) {
   return new Promise<Uint8Array>((resolve, reject) => {
     canvas.toBlob(async (blob) => {
       if (!blob) {
-        reject(new Error('서식을 그림으로 만들지 못했습니다.'))
+        reject(new Error(`서식을 그림으로 만들지 못했습니다. (그림 크기 ${canvas.width}×${canvas.height})`))
         return
       }
       resolve(new Uint8Array(await blob.arrayBuffer()))
@@ -291,6 +297,24 @@ async function uploadSheetPdf(pdf: Uint8Array, input: SheetMeta): Promise<SheetD
   return { ok: true }
 }
 
+/**
+ * 서식 한 장을 그림으로 만든다. 그림이 너무 커서(또는 메모리가 모자라) 만들지 못하면 해상도를 낮춰 다시 시도한다.
+ * 도금두께 성적서까지 여러 쪽을 한꺼번에 만들 때 큰 그림 하나가 실패해도 저장이 끊기지 않게 한다.
+ */
+async function pageWithRetry(node: HTMLElement, pageMarginMm: number): Promise<PdfPage> {
+  let last: unknown
+  for (const ratio of [PIXEL_RATIO, 1.8, 1.2]) {
+    try {
+      return await pageOf(await renderSheetCanvas(node, pageMarginMm, ratio))
+    } catch (error) {
+      last = error
+      console.warn(`서식 그림 만들기 실패 (해상도 ${ratio}배):`, error)
+      await new Promise((resolve) => window.setTimeout(resolve, 150))
+    }
+  }
+  throw last
+}
+
 async function pageOf(canvas: HTMLCanvasElement): Promise<PdfPage> {
   return { jpeg: await canvasToJpeg(canvas), pixelWidth: canvas.width, pixelHeight: canvas.height }
 }
@@ -303,8 +327,10 @@ export async function saveSheetDocument(input: SheetDocumentInput): Promise<Shee
   const label = documentTypeLabel(input.documentType)
   if (!input.company.trim()) return { ok: false, error: `업체명이 없어 ${label}를 문서탐색기에 저장하지 못했습니다.` }
   try {
-    const canvas = await renderSheetCanvas(input.node, input.documentType === LOT_CARD_TYPE ? LOT_CARD_PAGE_MARGIN_MM : 0)
-    return await uploadSheetPdf(jpegsToPdf([await pageOf(canvas)]), input)
+    const margin = input.documentType === LOT_CARD_TYPE ? LOT_CARD_PAGE_MARGIN_MM : 0
+    const pages: PdfPage[] = []
+    for (const node of [input.node, ...(input.extraNodes ?? [])]) pages.push(await pageWithRetry(node, margin))
+    return await uploadSheetPdf(jpegsToPdf(pages), input)
   } catch (error) {
     console.error('서식 PDF 저장 실패:', error)
     return { ok: false, error: `${label}를 문서탐색기에 저장하지 못했습니다.` }

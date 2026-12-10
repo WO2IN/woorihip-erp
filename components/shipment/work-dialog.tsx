@@ -2,13 +2,19 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Barcode, CheckCircle2, ClipboardCheck, FileCheck, Layers, Package } from 'lucide-react'
-import { WorkPanel } from '@/components/dashboard/work-panel'
+import { WorkPanel, type InventoryLots } from '@/components/dashboard/work-panel'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BARCODE_STATUS_LABEL, type BarcodeStatus } from '@/lib/trace'
 import { cn } from '@/lib/utils'
 
 export type WorkDialogTarget = {
+  /** 바코드가 아직 없는 입고는 빈 값 (inventory 로 로트 목록을 보인다) */
   barcode: string
+  inventory?: InventoryLots
+  /** inventory 로 열 때의 입고 전체 상태 (없으면 입고) */
+  status?: BarcodeStatus
+  /** inventory 의 모든 로트에 바코드가 이미 있으면 true */
+  barcodesIssued?: boolean
   company: string
   product: string
   floor: number
@@ -36,11 +42,12 @@ const STEP_ICON = [ClipboardCheck, Barcode, FileCheck]
  * 바코드 스캔 → 제품 이력에서 하던 작업 시작·완료를 여기서 바로 한다.
  */
 export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogTarget | null; onClose: () => void; onChanged?: () => void }) {
-  const [status, setStatus] = useState<BarcodeStatus | null>(null)
+  const [loaded, setStatus] = useState<BarcodeStatus | null>(null)
   const code = target?.barcode ?? ''
+  const status = !code && loaded ? target?.status ?? loaded : loaded
 
   const loadStatus = useCallback(async () => {
-    if (!code) return
+    if (!code) { setStatus('received'); return }
     const response = await fetch(`/api/trace?code=${encodeURIComponent(code)}`, { cache: 'no-store' })
     const body = await response.json().catch(() => null)
     setStatus((body?.data?.status as BarcodeStatus | undefined) ?? 'received')
@@ -53,30 +60,34 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
 
   return (
     <Dialog open={!!target} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent className="max-h-[92vh] gap-0 overflow-hidden p-0 sm:max-w-5xl">
+      <DialogContent className="max-h-[92vh] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-5xl [&>[data-slot=dialog-close]]:right-4 [&>[data-slot=dialog-close]]:top-4 [&>[data-slot=dialog-close]]:text-white [&>[data-slot=dialog-close]:hover]:bg-white/15">
         {target && (
           <div className="flex max-h-[92vh] flex-col">
             {/* 머리: 층 · 제품 · 상태 · 정보 · 서류 진행 */}
-            <DialogHeader className="space-y-3 border-b bg-slate-50 px-6 pb-4 pt-5 text-left dark:bg-white/[0.03]">
+            <DialogHeader className="space-y-3 bg-gradient-to-br from-slate-800 to-blue-900 px-6 pb-4 pt-5 text-left text-white">
               <div className="flex items-start gap-3 pr-8">
-                <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+                <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-white text-slate-900 shadow-sm">
                   <span className="text-lg font-extrabold leading-none">{target.floor}</span>
                   <span className="mt-0.5 text-[10px] font-semibold leading-none opacity-70">층</span>
                 </span>
                 <div className="min-w-0 flex-1">
-                  <DialogTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-extrabold">
+                  <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-2xl font-extrabold">
                     <span className="truncate">{target.company}</span>
-                    <span className="truncate text-base font-semibold text-muted-foreground">{target.product}</span>
+                    <span className="truncate text-xl font-bold text-sky-300">{target.product}</span>
                     {status && (
                       <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', STATUS_TONE[status])}>{BARCODE_STATUS_LABEL[status]}</span>
                     )}
                   </DialogTitle>
-                  <DialogDescription className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                    <span className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-mono font-bold tracking-wider text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-slate-100">
-                      <Barcode className="h-3 w-3" />{target.barcode}
-                    </span>
-                    {target.lotStart && <span className="inline-flex items-center gap-1"><Layers className="h-3.5 w-3.5" />LOT <b className="font-semibold text-foreground">{target.lotStart}</b></span>}
-                    {target.inboundQuantity && <span className="inline-flex items-center gap-1"><Package className="h-3.5 w-3.5" />입고 <b className="font-semibold text-foreground">{target.inboundQuantity}</b></span>}
+                  <DialogDescription className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/80">
+                    {target.barcode ? (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-mono font-bold tracking-wider text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-slate-100">
+                        <Barcode className="h-3 w-3" />{target.barcode}
+                      </span>
+                    ) : !target.barcodesIssued && (
+                      <span className="inline-flex items-center gap-1 font-semibold text-white/80"><Barcode className="h-3 w-3" />로트마다 바코드를 만듭니다</span>
+                    )}
+                    {target.lotStart && <span className="inline-flex items-center gap-1"><Layers className="h-3.5 w-3.5" />LOT <b className="font-semibold text-white">{target.lotStart}</b></span>}
+                    {target.inboundQuantity && <span className="inline-flex items-center gap-1"><Package className="h-3.5 w-3.5" />입고 <b className="font-semibold text-white">{target.inboundQuantity}</b></span>}
                   </DialogDescription>
                 </div>
               </div>
@@ -116,11 +127,12 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
             </DialogHeader>
 
             {/* 몸통: 진행률 + 롤 목록 (길면 여기만 스크롤) */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-slate-100 px-4 py-4 dark:bg-background sm:px-6">
               {status ? (
                 <WorkPanel
                   embedded
                   barcode={target.barcode}
+                  inventory={target.inventory}
                   status={status}
                   inboundQuantity={target.inboundQuantity}
                   onChanged={() => {

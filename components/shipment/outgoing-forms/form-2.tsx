@@ -1,4 +1,5 @@
 import type React from 'react'
+import { Table2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { type ApprovalRequest } from '@/lib/approval'
 import {
@@ -12,6 +13,7 @@ import {
   VISUAL_ITEMS,
   type Form2Item,
   type Form2Row,
+  type Mark,
   type PlatingLink,
   type Report,
 } from './sheet-parts'
@@ -55,6 +57,82 @@ export function form2RowsOf(report: Report): Form2Row[] {
     const old = report.dimensions[index]
     return { lotNo: old?.lotNo ?? '', qty: old?.qty ?? '', our: [], cust: [], ourJudge: old?.ourJudge ?? '', custJudge: old?.custJudge ?? '' }
   })
+}
+
+/** 치수검사 표에 채울 이력카드(롤) 하나의 도금 후 값 */
+export type PlatedCard = {
+  lotNo?: string
+  platedQuantity?: string
+  rollWeight?: string
+  platedItems?: { name: string; value: string }[]
+  platedFullWidth?: string
+  platedGap?: string
+  platedPlateWidth?: string
+  platedJudge?: string
+}
+
+/** 항목 이름 맞추기: 띄어쓰기를 빼고, 하나뿐일 때의 '①'은 없는 것으로 본다. 예) '간격 ①' = '간격' */
+const dimKey = (name: string) => name.replace(/\s+/g, '').replace(/①$/, '')
+
+/**
+ * 이력카드(롤)마다 도금 후 측정값을 치수검사 표 한 줄씩 채운다. 항목은 이름(전폭·간격·도금폭)으로 맞춘다.
+ * 같은 LOT No. 줄이 있으면 그 줄에, 없으면 빈 줄에 넣는다.
+ * 빈 칸은 채우고, 전에 자동으로 넣은 값 그대로인 칸은 이력카드 값을 따라 바꾼다. 사람이 고친 칸은 건드리지 않는다.
+ * 바뀐 게 없으면 null.
+ */
+export function form2RowsFromCards(report: Report, items: Form2Item[], cards: PlatedCard[], excluded: PlatedCard[] = []): { form2Rows: Form2Row[]; form2Linked: Record<string, string> } | null {
+  const rows = form2RowsOf(report)
+  const linked = { ...(report.form2Linked ?? {}) }
+  let changed = false
+  const blank = (row: Form2Row) => !row.lotNo.trim() && !row.qty.trim() && !row.ourJudge && row.our.every((value) => !value?.trim())
+  const sync = (key: string, current: string, next: string, apply: (value: string) => void) => {
+    if (current === next) return
+    const auto = linked[key]
+    // 비어 있거나 전에 자동으로 넣은 값 그대로일 때만 바꾼다.
+    if (current.trim() && auto !== current) return
+    apply(next)
+    linked[key] = next
+    changed = true
+  }
+  // 로트 범위에서 빠진 롤: 전에 자동으로 넣은 줄이면 비운다 (직접 고친 값이 있으면 그대로 둔다).
+  for (const card of excluded) {
+    const lot = (card.lotNo ?? '').trim()
+    const row = lot ? rows.find((item) => item.lotNo.trim() === lot) : undefined
+    if (!row) continue
+    const keys = Object.keys(linked).filter((key) => key.startsWith(`${lot}|`))
+    const auto = (key: string, value: string) => !value.trim() || linked[key] === value
+    const untouched = auto(`${lot}|#qty`, row.qty) && auto(`${lot}|#judge`, row.ourJudge)
+      && items.every((item, index) => auto(`${lot}|${dimKey(item.name)}`, row.our[index] ?? ''))
+    if (!untouched || keys.length === 0) continue
+    row.lotNo = ''; row.qty = ''; row.ourJudge = ''; row.our = row.our.map(() => '')
+    keys.forEach((key) => { delete linked[key] })
+    changed = true
+  }
+  cards.forEach((card, cardIndex) => {
+    const lot = (card.lotNo ?? '').trim()
+    const measured = card.platedItems ?? [
+      { name: '전폭', value: card.platedFullWidth ?? '' },
+      { name: '간격', value: card.platedGap ?? '' },
+      { name: '도금폭', value: card.platedPlateWidth ?? '' },
+    ]
+    const values = items.map((item) => measured.find((part) => dimKey(part.name) === dimKey(item.name))?.value?.trim() ?? '')
+    const qty = (card.platedQuantity || card.rollWeight || '').trim()
+    const judge: Mark = card.platedJudge === '합격' ? 'OK' : card.platedJudge === '불합격' ? 'NG' : ''
+    const own = lot ? rows.find((item) => item.lotNo.trim() === lot) : undefined
+    // 수량(해당 롤 무게)도 측정값도 판정도 없는 롤은 새 줄을 차지하지 않는다 (이미 줄이 있으면 지운 값을 따라 비운다).
+    if (!own && !qty && !values.some(Boolean) && !judge) return
+    const row = own ?? rows.find(blank)
+    if (!row) return
+    const key = lot || `#${cardIndex}`
+    if (lot && !row.lotNo.trim()) { row.lotNo = lot; changed = true }
+    sync(`${key}|#qty`, row.qty, qty, (value) => { row.qty = value })
+    sync(`${key}|#judge`, row.ourJudge, judge, (value) => { row.ourJudge = value as Mark })
+    values.forEach((value, index) => {
+      while (row.our.length <= index) row.our.push('')
+      sync(`${key}|${dimKey(items[index].name)}`, row.our[index] ?? '', value, (next) => { row.our[index] = next })
+    })
+  })
+  return changed ? { form2Rows: rows, form2Linked: linked } : null
 }
 
 /** 글자 하나의 대략 폭 (글씨 크기 1 기준). 한글·동그라미 숫자는 1, 숫자·기호는 그보다 좁다. */
@@ -128,9 +206,12 @@ export function OutgoingForm2({
   approval,
   writerName,
   links,
+  onEditDimensions,
 }: {
   report: Report
   approval: ApprovalRequest | null
+  /** 있으면 치수 표 위에 마우스를 올릴 때 '치수검사' 입력 창을 여는 버튼이 나타난다 (인쇄·PDF 에는 안 나온다) */
+  onEditDimensions?: () => void
   /** 작성란에 넣을 이름 (지금 로그인한 사람) */
   writerName: string
   links: PlatingLink[]
@@ -211,6 +292,7 @@ export function OutgoingForm2({
         </tbody>
       </table>
 
+      <div className="group relative">
       <div className="mt-1 border border-black bg-slate-200 px-1 py-0.5 text-left font-bold text-black">
         II. DIMENSION INSPECTION (Sampling Plan : n=100mm/Reel, 5Reel/Shipping or n=50ea/Shipping, c=0)
       </div>
@@ -270,6 +352,17 @@ export function OutgoingForm2({
           })}
         </tbody>
       </table>
+      {onEditDimensions && (
+        <button
+          type="button"
+          onClick={onEditDimensions}
+          data-capture-skip
+          className="no-print absolute left-1/2 top-[58%] z-10 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-xl border-2 border-blue-400 bg-white/95 px-6 py-2.5 text-base font-extrabold text-blue-700 opacity-30 shadow-lg transition-opacity hover:bg-blue-50 group-hover:opacity-100 print:hidden"
+        >
+          <Table2 className="size-5" />치수검사
+        </button>
+      )}
+      </div>
 
       <div className="mt-1 border border-black bg-slate-200 px-1 py-0.5 text-left font-bold text-black">
         III. PLATING THICKNESS(도금두께) (Sampling Plan : y)

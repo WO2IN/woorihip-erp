@@ -8,6 +8,7 @@ import { appendAuditLog, updateInventory } from '@/lib/storage'
 import { findTraceBarcode, stageForStatus, TRACE_BARCODE_COLLECTION } from '@/lib/trace-barcode'
 import { type BarcodeStatus, type TraceBarcode } from '@/lib/trace'
 import { apiError, authorize } from '@/lib/api-helpers'
+import { cleanWorkDefectType } from '@/lib/work-defect'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,8 +31,20 @@ type WorkCard = {
   workLine?: number
   /** 현장에서 체크한 불량 표시 */
   workDefect?: boolean
+  /** 불량 종류 (lib/work-defect) */
+  workDefectType?: string
   /** 현장 비고 */
   workNote?: string
+  /** 도금 후 수량 ('26 EA' 처럼 숫자 + 단위). 작업 완료 때 작업자가 적는다. */
+  platedQuantity?: string
+}
+
+/** 작업 완료 때 받은 도금 후 수량을 '26 EA' 꼴로 정리한다. 형식이 틀리면 빈 값. */
+function cleanPlatedQuantity(value: unknown) {
+  const match = str(value).replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*(Kg|EA|R)$/i)
+  if (!match || !(Number(match[1]) > 0)) return ''
+  const unit = match[2].toUpperCase() === 'KG' ? 'Kg' : match[2].toUpperCase()
+  return `${match[1]} ${unit}`
 }
 
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
@@ -72,20 +85,23 @@ export async function POST(request: NextRequest) {
   // 불량 체크 · 비고: 작업 상태는 그대로 두고 이 두 칸만 바꾼다.
   if (body.action === 'memo') {
     const memo: Partial<WorkCard> = {}
-    if (typeof body.defect === 'boolean') memo.workDefect = body.defect
+    if (typeof body.defect === 'boolean') {
+      memo.workDefect = body.defect
+      memo.workDefectType = body.defect ? cleanWorkDefectType(body.defectType) : ''
+    }
     if (typeof body.note === 'string') memo.workNote = body.note.trim().slice(0, 500)
     const saved = await patchRecord<WorkCard>('lot-cards', id, memo)
     if (!saved) return apiError('이력카드를 찾을 수 없습니다.', 404)
     const what = [[str(card.partner), str(card.product) || str(card.spec)].filter(Boolean).join(' · '), `${card.floor ?? '1'}층 · LOT ${str(card.lotNo) || '-'}`].join('\n')
     if (memo.workDefect === true && !card.workDefect) {
       await pushNotification({
-        title: `불량 체크 · ${user.displayName}`,
+        title: `불량${str(saved.workDefectType) ? ` · ${str(saved.workDefectType)}` : ''} · ${user.displayName}`,
         body: [what, str(saved.workNote)].filter(Boolean).join('\n'),
         recipients: workRecipients(Number(card.floor ?? 1)),
       }).catch(() => undefined)
     }
     const changes = [
-      ...(memo.workDefect !== undefined && memo.workDefect !== !!card.workDefect ? [memo.workDefect ? '불량 체크' : '불량 해제'] : []),
+      ...(memo.workDefect !== undefined && memo.workDefect !== !!card.workDefect ? [memo.workDefect ? `불량 체크${memo.workDefectType ? ` (${memo.workDefectType})` : ''}` : '불량 해제'] : []),
       ...(memo.workNote !== undefined && memo.workNote !== str(card.workNote) ? [`비고: ${memo.workNote || '(지움)'}`] : []),
     ]
     if (changes.length) {
@@ -117,7 +133,12 @@ export async function POST(request: NextRequest) {
       ? { workStatus: 'working', workStartedAt: now, workStartedBy: user.displayName, workDoneAt: '', workDoneBy: '' }
       : action === 'done'
         ? { workStatus: 'done', workStartedAt: card.workStartedAt || now, workStartedBy: card.workStartedBy || user.displayName, workDoneAt: now, workDoneBy: user.displayName }
-        : { workStatus: '', workStartedAt: '', workStartedBy: '', workDoneAt: '', workDoneBy: '' }
+        // 되돌리기 · 작업 취소는 작업 완료 때 적은 도금 후 수량도 지운다.
+        : { workStatus: '', workStartedAt: '', workStartedBy: '', workDoneAt: '', workDoneBy: '', platedQuantity: '' }
+  // 작업 완료 때 적은 도금 후 수량은 이력카드의 '도금 후' 칸에 넣는다 (출하성적서가 이 값을 쓴다).
+  const plated = action === 'done' ? cleanPlatedQuantity(body.platedQuantity) : ''
+  if (action === 'done' && body.platedQuantity !== undefined && !plated) return apiError('도금 후 수량이 올바르지 않습니다.', 400)
+  if (plated) patch.platedQuantity = plated
   const updated = await patchRecord<WorkCard>('lot-cards', id, patch)
   if (!updated) return apiError('이력카드를 찾을 수 없습니다.', 404)
 
@@ -159,7 +180,7 @@ export async function POST(request: NextRequest) {
   await appendAuditLog({
     action: 'UPDATE',
     target: 'lot-card',
-    detail: [[str(card.partner), str(card.product) || str(card.spec)].filter(Boolean).join(' · '), `LOT ${str(card.lotNo) || '-'} ${ACTION_LABEL[action]}`].join('\n'),
+    detail: [[str(card.partner), str(card.product) || str(card.spec)].filter(Boolean).join(' · '), `LOT ${str(card.lotNo) || '-'} ${ACTION_LABEL[action]}${plated ? ` · 도금 후 ${plated}` : ''}`].join('\n'),
     userId: user.id,
     userName: user.displayName,
   })

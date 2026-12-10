@@ -23,8 +23,6 @@ const FORM_TONE: Record<LiquidChemical['form'], string> = {
 type Form = Omit<LiquidChemical, 'id' | 'updatedAt'>
 const EMPTY: Form = { name: '', maker: '', spec: '', form: '액상', pack: '', note: '' }
 
-/** 약품 관리 탭: 보충에 쓰는 약품 목록. 분석 항목과 잇지 않고 약품 정보만 둔다. */
-/** canEdit: 약품 추가·수정(편집자 이상). canManage: 삭제(관리자). */
 export function LiquidChemicalTab({ canEdit, canManage }: { canEdit: boolean; canManage: boolean }) {
   const [chemicals, setChemicals] = useState<LiquidChemical[] | null>(null)
   const [query, setQuery] = useState('')
@@ -141,7 +139,6 @@ const SPEC_UNITS = ['%', '% 이상', 'g/L', 'mL/L', 'ppm']
 const PACK_UNITS = ['kg', 'g', 'L', 'mL']
 const PACK_CONTAINERS = ['포', '말', '통', '드럼', '병', '캔']
 
-/** '98%' → { amount: '98', unit: '%' }. 목록에 없는 단위로 적힌 예전 값은 값 칸에 그대로 두고 단위는 비운다. */
 function splitSpec(text: string) {
   const match = text.trim().match(/^(.*?)\s*(% 이상|%|g\/L|mL\/L|ppm)$/)
   return match ? { amount: match[1], unit: match[2] } : { amount: text.trim(), unit: text.trim() ? '' : '%' }
@@ -152,7 +149,6 @@ function joinSpec({ amount, unit }: { amount: string; unit: string }) {
   return unit.startsWith('%') ? `${value}${unit}` : `${value} ${unit}`
 }
 
-/** '25 kg/포' → { amount: '25', unit: 'kg', container: '포' } */
 function splitPack(text: string) {
   const match = text.trim().match(/^(.*?)\s*(kg|g|L|mL)\s*\/\s*(포|말|통|드럼|병|캔)$/)
   return match ? { amount: match[1], unit: match[2], container: match[3] } : { amount: text.trim(), unit: text.trim() ? '' : 'kg', container: text.trim() ? '' : '포' }
@@ -165,7 +161,6 @@ function joinPack({ amount, unit, container }: { amount: string; unit: string; c
 
 const EMPTY_CELL = <span className="text-muted-foreground/50">-</span>
 
-/** 목록의 농도·순도: 값은 굵게, 단위는 작고 흐리게. 단위로 나뉘지 않는 예전 값은 그대로. */
 function SpecText({ text }: { text: string }) {
   if (!text) return EMPTY_CELL
   const { amount, unit } = splitSpec(text)
@@ -178,7 +173,6 @@ function SpecText({ text }: { text: string }) {
   )
 }
 
-/** 목록의 포장 단위: '25 kg' 뒤에 용기(포·말…)를 작은 칩으로. */
 function PackText({ text }: { text: string }) {
   if (!text) return EMPTY_CELL
   const { amount, unit, container } = splitPack(text)
@@ -194,7 +188,6 @@ function PackText({ text }: { text: string }) {
   )
 }
 
-/** 단위 고르기. 'none' 은 단위 없음. */
 function UnitSelect({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (value: string) => void }) {
   return (
     <Select value={value || 'none'} onValueChange={(next) => onChange(!next || next === 'none' ? '' : String(next))}>
@@ -217,17 +210,14 @@ function UnitSelect({ label, value, options, onChange }: { label: string; value:
   )
 }
 
-/** 약품 추가·수정 */
 function ChemicalDialog({ chemical, canDelete, onClose, onChanged }: {
   chemical?: LiquidChemical
-  /** 삭제는 관리자만 */
   canDelete: boolean
   onClose: () => void
   onChanged: () => void
 }) {
   const [form, setForm] = useState<Form>(() => (chemical ? { ...chemical } : EMPTY))
   const [busy, setBusy] = useState(false)
-  // 농도·순도와 포장은 값과 단위를 나눠 받고, 저장할 때 '98%', '25 kg/포' 처럼 한 글자로 합친다.
   const [spec, setSpec] = useState(() => splitSpec(form.spec))
   const [pack, setPack] = useState(() => splitPack(form.pack))
   const saved = () => ({ ...form, spec: joinSpec(spec), pack: joinPack(pack) })

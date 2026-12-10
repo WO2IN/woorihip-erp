@@ -12,10 +12,8 @@ import type { LiquidAutoFill } from '@/lib/liquid-sample'
 
 const API = '/api/liquid-analysis/sample'
 const INPUT = 'h-10 w-full rounded-lg border border-input bg-background px-3 text-sm'
-/** 한 번에 채우는 날 수. 기간을 이만큼씩 나눠 보내며 진행 막대를 채운다. */
 const CHUNK_DAYS = 7
 
-/** 시연용 임시 데이터 채우기: 기간, 빈 칸만, 매일 자동, 일괄 삭제. */
 export function LiquidFillDialog({ floor, process, onClose, onChanged }: {
   floor: LiquidFloor
   process: string
@@ -59,7 +57,6 @@ export function LiquidFillDialog({ floor, process, onClose, onChanged }: {
     }
   }
 
-  /** 기간을 CHUNK_DAYS 씩 차례로 채운다. 앞 구간이 저장된 뒤라 다음 구간이 그 값에서 이어진다. */
   const fill = async () => {
     const start = from || to
     const end = to || from
@@ -89,7 +86,7 @@ export function LiquidFillDialog({ floor, process, onClose, onChanged }: {
         <DialogHeader>
           <DialogTitle>자동채우기</DialogTitle>
           <DialogDescription>
-            {floor}층 {process || '전체'} 공정. 만든 값은 임시 데이터로 표시되며 서명할 수 없습니다.
+            {floor}층 {process || '전체'} 공정
           </DialogDescription>
         </DialogHeader>
 
@@ -115,7 +112,7 @@ export function LiquidFillDialog({ floor, process, onClose, onChanged }: {
           <input type="checkbox" checked={emptyOnly} onChange={(event) => setEmptyOnly(event.target.checked)} className="mt-1" />
           <span>
             비어 있는 칸만 채우기
-            <span className="block text-xs text-muted-foreground">끄면 직접 입력한 값도 임시 값으로 덮어씁니다. 덮어쓴 값은 되돌릴 수 없습니다.</span>
+            <span className="block text-xs text-muted-foreground">직접 입력한 값도 새로운 값으로 덮어씁니다. 덮어쓴 값은 되돌릴 수 없습니다.</span>
           </span>
         </label>
         <div className="flex items-start justify-between gap-3 text-sm">
@@ -160,7 +157,7 @@ export function LiquidFillDialog({ floor, process, onClose, onChanged }: {
                 destructive: true,
               })
               if (!ok) return
-              void run(async () => `임시 값 ${(await send<{ count: number }>('DELETE', {})).count}개를 지웠습니다.`)
+              void run(async () => `${(await send<{ count: number }>('DELETE', {})).count}개를 지웠습니다.`)
             }}
           >
             데이터 삭제
@@ -175,7 +172,7 @@ export function LiquidFillDialog({ floor, process, onClose, onChanged }: {
               onClick={() => void run(async () => {
                 const { count, skipped } = await fill()
                 await saveAuto()
-                return `임시 값 ${count}개를 채웠습니다.${skipped ? ` 서명한 ${skipped}일은 건너뛰었습니다.` : ''}`
+                return `${count}개를 채웠습니다.${skipped ? ` 서명한 ${skipped}일은 건너뛰었습니다.` : ''}`
               })}
             >
               채우기

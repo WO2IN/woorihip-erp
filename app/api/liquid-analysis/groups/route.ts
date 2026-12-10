@@ -8,16 +8,13 @@ export const dynamic = 'force-dynamic'
 
 const DENIED = '액분석 항목은 관리자만 고칠 수 있습니다.'
 
-/** 약품명 끝의 도금조 표시 '(1#)' 를 떼어 낸다. */
 function splitName(name: string) {
   const match = name.match(/^(.*?)\s*\(([^)]*)\)\s*$/)
   return match ? { base: match[1], tank: match[2] } : { base: name, tank: '' }
 }
 
-/** 묶음 키: 공정|도금조(저장된 그대로, 예 '1#'). 화면의 묶음과 같은 기준. */
 const groupKeyOf = (item: Pick<LiquidItem, 'process' | 'name'>) => `${item.process}|${splitName(item.name).tank}`
 
-/** '1', '#1', '1#' → '1#'. 숫자가 아니면 적은 그대로. */
 function normalizeTank(value: unknown) {
   const text = typeof value === 'string' ? value.trim().slice(0, 10) : ''
   const digits = text.match(/^#?\s*(\d+)\s*#?$/)
@@ -41,11 +38,6 @@ async function authorizeLine(request: NextRequest) {
   return { body, floor, lineNo }
 }
 
-/**
- * 라인의 묶음(공정 · 도금조 · 액용량)과 묶음 순서를 한 번에 고친다.
- * groups: 새 순서대로 [{ key, process, tank, volume? }]. volume 을 빼면 그 묶음 항목의 액용량은 그대로 둔다.
- * 묶음 안 항목 순서는 유지하고, 묶음 순서대로 order 를 다시 매긴다. 목록에 없는 묶음은 뒤에 그대로 붙는다.
- */
 export async function PUT(request: NextRequest) {
   const checked = await authorizeLine(request)
   if ('response' in checked) return checked.response
@@ -92,7 +84,6 @@ export async function PUT(request: NextRequest) {
   return NextResponse.json({ updated })
 }
 
-/** 묶음 하나의 항목을 모두 지운다. (그 항목의 지난 측정값은 기록에 남지만 화면에는 더 나오지 않는다) */
 export async function DELETE(request: NextRequest) {
   const checked = await authorizeLine(request)
   if ('response' in checked) return checked.response

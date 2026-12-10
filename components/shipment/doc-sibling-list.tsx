@@ -12,6 +12,10 @@ export type SiblingItem = {
   title: string
   /** 제목 아래 이름표 칩. 값이 빈 칩은 빠진다. */
   chips: [label: string, value: string][]
+  /** 제목 아래 한 줄 (예: 로트 범위 '01 ~ 05'). 제목이 길어 잘리지 않게 따로 보인다. */
+  subtitle?: string
+  /** 현장 작업 상태 (이력카드): 검사원이 목록에서 바로 본다 */
+  work?: { label: string; tone: 'idle' | 'working' | 'done' | 'defect' }
 }
 
 /**
@@ -29,6 +33,7 @@ export function DocSiblingList({
   onReorder,
   checked = [],
   onCheckedChange,
+  reorderable = true,
 }: {
   /** '이력카드', '출하성적서' 처럼 서류 이름 */
   noun: string
@@ -42,6 +47,8 @@ export function DocSiblingList({
   /** 체크한 서류 id. 위쪽 상태 메뉴·저장 버튼이 이 서류들에 한꺼번에 적용된다. onCheckedChange 가 없으면 체크 칸이 나오지 않는다. */
   checked?: string[]
   onCheckedChange?: (ids: string[]) => void
+  /** false 면 끌어서 순서 바꾸는 손잡이를 감춘다 */
+  reorderable?: boolean
 }) {
   const [dragId, setDragId] = useState<string | null>(null)
   const [dragY, setDragY] = useState<number | null>(null)
@@ -94,7 +101,11 @@ export function DocSiblingList({
       setDragY(null)
       setDragOrder(null)
       if (event.type !== 'pointerup' || !drag) return
-      if (drag.order.every((key, i) => key === items[i]?.id)) return
+      if (drag.order.every((key, i) => key === items[i]?.id)) {
+        // 끌지 않고 손잡이만 눌렀다 떼면 그 카드를 고른 것으로 본다.
+        onSelect(drag.id)
+        return
+      }
       onReorder(drag.order)
     }
     window.addEventListener('pointermove', move)
@@ -123,7 +134,7 @@ export function DocSiblingList({
             onChange={() => onCheckedChange?.(allChecked ? [] : items.map((item) => item.id))}
             aria-label={`${noun} 전체 선택`}
             title="전체 선택"
-            className="size-4 shrink-0 cursor-pointer accent-teal-600"
+            className="size-5 shrink-0 cursor-pointer accent-teal-600"
           />
         )}
         <p className="min-w-0 truncate text-xs font-semibold text-muted-foreground">
@@ -142,8 +153,10 @@ export function DocSiblingList({
             key={item.id}
             ref={(node) => { if (node) rowRefs.current.set(item.id, node); else rowRefs.current.delete(item.id) }}
             style={dragging ? { transform: `translateY(${dragOffset(item.id)}px)` } : undefined}
+            // 카드의 여백·이름표를 눌러도 선택된다 (버튼·체크 칸은 제 동작을 따른다).
+            onClick={(event) => { if (!(event.target as HTMLElement).closest('button, input')) onSelect(item.id) }}
             className={cn(
-              'relative flex items-start gap-1.5 rounded-xl border px-3 py-2.5 transition-colors',
+              'relative flex cursor-pointer items-start gap-1.5 rounded-xl border px-3 py-2.5 transition-colors',
               active ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/40' : checked.includes(item.id) ? 'border-teal-300 bg-teal-50/50 dark:bg-teal-950/20' : 'bg-white hover:bg-accent/60 dark:bg-card',
               dragging && 'z-20 scale-[1.02] cursor-grabbing shadow-xl transition-none',
             )}
@@ -154,7 +167,7 @@ export function DocSiblingList({
                 checked={checked.includes(item.id)}
                 onChange={() => toggle(item.id)}
                 aria-label={`${title || `${index + 1}번 ${noun}`} 선택`}
-                className="mt-1 size-4 shrink-0 cursor-pointer accent-teal-600"
+                className="mt-0.5 size-5 shrink-0 cursor-pointer accent-teal-600"
               />
             )}
             <button type="button" onClick={() => onSelect(item.id)} aria-current={active} className="min-w-0 flex-1 text-left">
@@ -170,12 +183,29 @@ export function DocSiblingList({
                   {item.defect ? '불량' : item.done ? '완료' : '작성중'}
                 </span>
               </span>
+              {item.subtitle && (
+                <span className="mt-1 flex items-center gap-1.5 text-[13px]">
+                  <span className="rounded bg-teal-100 px-1.5 py-px text-[11px] font-bold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">로트</span>
+                  <span className="font-mono text-sm font-extrabold tracking-wide text-slate-800 dark:text-slate-100">{item.subtitle}</span>
+                </span>
+              )}
+              {item.work && (
+                <span className={cn(
+                  'mt-1.5 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold',
+                  item.work.tone === 'defect' ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
+                    : item.work.tone === 'done' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                      : item.work.tone === 'working' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                        : 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-300',
+                )}>
+                  {item.work.label}
+                </span>
+              )}
               {chips.length > 0 && (
-                <span className="mt-1.5 flex flex-wrap gap-1">
+                <span className="mt-2 flex flex-wrap gap-1.5">
                   {chips.map(([label, value]) => (
-                    <span key={label} className="inline-flex max-w-full items-center gap-1 rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] leading-4">
-                      <span className="shrink-0 text-muted-foreground">{label}</span>
-                      <span className="truncate font-mono font-semibold text-foreground" title={value}>{value}</span>
+                    <span key={label} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 px-2 py-1 shadow-xs dark:border-white/10 dark:bg-white/5">
+                      <span className="shrink-0 text-[11px] font-semibold text-slate-400 dark:text-slate-400">{label}</span>
+                      <span className="truncate font-mono text-[13px] font-bold tracking-tight text-slate-800 dark:text-slate-100" title={value}>{value}</span>
                     </span>
                   ))}
                 </span>
@@ -192,7 +222,7 @@ export function DocSiblingList({
                 <Trash2 className="h-4 w-4" />
               </button>
             )}
-            {canWrite && many && (
+            {canWrite && many && reorderable && (
               <button
                 type="button"
                 onPointerDown={(event) => startDrag(event, item.id)}

@@ -13,7 +13,8 @@ import { BackButton } from '@/components/shared/back-button'
 import { BulkSaveDialog } from '@/components/shipment/bulk-save-dialog'
 import { ShipmentDocFlowNav } from '@/components/shipment/shipment-doc-flow-nav'
 import { ShipmentTabNav } from '@/components/shipment/shipment-tab-nav'
-import { DocSiblingList } from '@/components/shipment/doc-sibling-list'
+import { dashedDate } from '@/lib/lot-range'
+import { DocSiblingList, type SiblingItem } from '@/components/shipment/doc-sibling-list'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { withShipmentBundle } from '@/lib/shipment-bundle'
 import { lotRangeText, saveSheetDocument } from '@/lib/sheet-document'
@@ -22,7 +23,24 @@ import { useEmbedPreview } from '@/hooks/use-embed-preview'
 import { cn } from '@/lib/utils'
 import { defaultLotNo } from '@/lib/lot'
 import { explorerQuantity, Card, normalizeCard, readLocalCards, clearLocalCards, metalChunk, platingToSpec, JudgeKey, JUDGED_FIELDS, dimensionDefaults, canWriteLotCards, nextSeqNo, nextLotNo, cardName } from '@/components/shipment/lot-card/model'
-import { JudgeMark, Slot, ListSlot, ApprovalBox, SpecField, OkNgSlot, PlatedCells, Section, MiniField, PlatingColumn, WorkDate } from '@/components/shipment/lot-card/fields'
+import { JudgeMark, Slot, ListSlot, WeightSlot, splitWeight, ApprovalBox, SpecField, OkNgSlot, PlatedCells, Section, MiniField, PlatingColumn, WorkDate } from '@/components/shipment/lot-card/fields'
+
+/** '20261209-01' → 제목 '2026-12-09', 아래 줄 '01'. 이 모양이 아니면 로트번호를 제목으로 그대로 쓴다. */
+function lotCardTitles(lotNo: string): { title: string; subtitle?: string } {
+  const match = lotNo.trim().match(/^(.*)-(\d+)$/)
+  if (!match) return { title: dashedDate(lotNo) }
+  return { title: dashedDate(match[1]), subtitle: match[2] }
+}
+
+type WorkInfo = { workStatus?: string; workDefect?: boolean; workDefectType?: string }
+
+/** 현장 작업 표시: 불량이 먼저, 그다음 작업중·작업 완료, 아직이면 작업 전 */
+function workOf(info?: WorkInfo): SiblingItem['work'] {
+  if (info?.workDefect) return { label: `불량${info.workDefectType ? ` · ${info.workDefectType}` : ''}`, tone: 'defect' }
+  if (info?.workStatus === 'done') return { label: '작업 완료', tone: 'done' }
+  if (info?.workStatus === 'working') return { label: '작업중', tone: 'working' }
+  return { label: '작업 전', tone: 'idle' }
+}
 
 export function LotCardView() {
   const router = useRouter()
@@ -113,12 +131,29 @@ export function LotCardView() {
     return () => { stop = true }
   }, [])
 
+  // 현장에서 누른 작업 상태(작업중·완료·불량)는 서버에서 따로 받아 보여 준다. 카드 저장과는 상관없다.
+  const [workMap, setWorkMap] = useState<Record<string, WorkInfo>>({})
+  useEffect(() => {
+    let stop = false
+    async function loadWork() {
+      const response = await fetch('/api/lot-cards', { cache: 'no-store' }).catch(() => null)
+      const body = await response?.json().catch(() => null)
+      if (stop || !Array.isArray(body?.data)) return
+      setWorkMap(Object.fromEntries((body.data as (WorkInfo & { id: string })[]).map((row) => [row.id, { workStatus: row.workStatus, workDefect: row.workDefect, workDefectType: row.workDefectType }])))
+    }
+    void loadWork()
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadWork() }, 10000)
+    return () => { stop = true; window.clearInterval(timer) }
+  }, [])
+
   const card = cards.find((item) => item.id === activeId)
   // 같은 입고 바코드(없으면 같은 수입검사)로 만든 이력카드들. 롤마다 한 장씩 여러 장일 수 있다.
   const siblings = card
     ? cards
       .filter((item) => item.id === card.id
         || (card.barcode && item.barcode.toUpperCase() === card.barcode.toUpperCase())
+        // 로트마다 바코드를 따로 만든 입고: 같은 입고의 로트(롤)들이 한 묶음이다.
+        || (card.inventoryId && item.inventoryId === card.inventoryId)
         || (!card.barcode && card.sourceIncomingId && item.sourceIncomingId === card.sourceIncomingId))
       .sort((a, b) => (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity) || a.createdAt.localeCompare(b.createdAt))
     : []
@@ -461,16 +496,6 @@ export function LotCardView() {
           actions={(
             <>
               {canWrite && (
-                <DocStatusMenu
-                  className={BAND_BUTTON}
-                  disabled={!card}
-                  status={docStatusOf(card)}
-                  count={picked.length}
-                  onChange={setStatus}
-                  source={{ kind: 'process', company: card?.partner ?? '', product: card?.product ?? '', floor: card?.floor ?? '1' }}
-                />
-              )}
-              {canWrite && (
                 <Button variant="outline" className={BAND_BUTTON} disabled={!card || finishing || bulkQueue.length > 0} onClick={() => (picked.length ? bulkSave(picked) : void saveToExplorer())}>
                   <Save className="h-4 w-4" /> {finishing || bulkQueue.length > 0 ? '저장 중…' : picked.length ? `저장 (${picked.length}장)` : '저장'}
                 </Button>
@@ -490,6 +515,17 @@ export function LotCardView() {
         <ShipmentDocFlowNav
           step="lot-card"
           currentId={card?.id}
+          from={card ? { sourceIncomingId: card.sourceIncomingId, inventoryId: card.inventoryId, barcode: card.barcode } : undefined}
+          actions={canWrite && (
+            <DocStatusMenu
+              className={BAND_BUTTON}
+              disabled={!card}
+              status={docStatusOf(card)}
+              count={picked.length}
+              onChange={setStatus}
+              source={{ kind: 'process', company: card?.partner ?? '', product: card?.product ?? '', floor: card?.floor ?? '1' }}
+            />
+          )}
           canWrite={canWrite}
           onNext={() => { void goToOutgoing() }}
           nextDisabled={!card}
@@ -507,8 +543,10 @@ export function LotCardView() {
                 id: item.id,
                 done: item.done,
                 defect: item.defect,
-                title: item.lotNo,
+                // 출하성적서 목록과 같은 모양: 제목은 날짜(2026-12-09), 로트 끝자리는 그 아래 한 줄.
+                ...lotCardTitles(item.lotNo),
                 chips: [['고객 LOT', item.customerLot], ['롤 무게', item.rollWeight]],
+                work: workOf(workMap[item.id]),
               }))}
               activeId={card.id}
               canWrite={canWrite}
@@ -572,9 +610,9 @@ export function LotCardView() {
                   setCards((current) => current.map((item) => (item.id === card.id || (source && item.sourceIncomingId === source) ? { ...item, rollCount, updatedAt: new Date().toISOString() } : item)))
                 }} /></div>
                 <div className="min-w-0 !border-b-0"><Slot compact label="분리 NO" value={card.splitNo ?? ''} onChange={(splitNo) => patch({ splitNo })} /></div>
-                <div className="min-w-0 !border-b-0"><Slot compact label="전체 무게" value={card.quantity} onChange={(quantity) => patch({ quantity })} /></div>
-                <div className="min-w-0 !border-b-0"><Slot compact label="해당 롤 무게" value={card.rollWeight} onChange={(rollWeight) => patch({ rollWeight })} /></div>
-                <div className="min-w-0 !border-b-0 !border-r-0"><Slot compact label="도금 후" value={card.platedQuantity} onChange={(platedQuantity) => patch({ platedQuantity })} /></div>
+                <div className="min-w-0 !border-b-0"><WeightSlot label="전체 무게" value={card.quantity} onChange={(quantity) => patch({ quantity })} /></div>
+                <div className="min-w-0 !border-b-0"><WeightSlot label="해당 롤 무게" value={card.rollWeight} defaultUnit={splitWeight(card.quantity).unit || 'Kg'} onChange={(rollWeight) => patch({ rollWeight })} /></div>
+                <div className="min-w-0 !border-b-0 !border-r-0"><WeightSlot label="도금 후" value={card.platedQuantity} defaultUnit={splitWeight(card.rollWeight).unit || splitWeight(card.quantity).unit || 'Kg'} onChange={(platedQuantity) => patch({ platedQuantity })} /></div>
               </div>
             </div>
           </div>

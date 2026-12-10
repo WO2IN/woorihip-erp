@@ -17,11 +17,6 @@ export const dynamic = 'force-dynamic'
 
 const DENIED = '액분석 라인은 관리자만 고칠 수 있습니다.'
 
-/**
- * 액분석 라인 추가 · 이름 변경 · 삭제 · 순서 변경. 결과로 그 층의 라인 목록을 돌려준다.
- * add: { label, copyFrom? } copyFrom 라인의 분석 항목을 그대로 복사해 시작한다.
- * rename: { no, label } / delete: { no } 그 라인의 분석 항목도 지운다(지난 측정값은 남는다). / move: { no, dir: -1 | 1 }
- */
 export async function PUT(request: NextRequest) {
   const auth = await authorize(request, { editDenied: DENIED })
   if ('response' in auth) return auth.response
@@ -33,7 +28,6 @@ export async function PUT(request: NextRequest) {
   const book = await getSetting<LiquidLineBook>(LIQUID_LINES_KEY, {})
   const lines = [...(book[floor]?.lines ?? linesOf(floor))]
   const items = (await listRecords<LiquidItem>(LIQUID_ITEMS_COLLECTION)).filter((item) => item.floor === floor)
-  // 예전 라인 번호를 새 라인이 물려받지 않도록, 지금까지 쓴 가장 큰 번호 다음부터 쓴다.
   let lastNo = Math.max(book[floor]?.lastNo ?? 0, ...linesOf(floor).map((line) => line.no), ...lines.map((line) => line.no), ...items.map((item) => item.lineNo))
   const label = typeof body?.label === 'string' ? body.label.trim().slice(0, 20) : ''
   const no = Number(body?.no)
