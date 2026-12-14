@@ -7,6 +7,7 @@ import { readMetadata } from '@/lib/storage'
 import { findTraceBarcode } from '@/lib/trace-barcode'
 import type { TraceDoc, TraceFile, TraceInbound, TraceResult, TraceStep, TraceWorkLog } from '@/lib/trace'
 import { apiError, authorize } from '@/lib/api-helpers'
+import { seoulIsoDate } from '@/lib/date-nav'
 
 export const dynamic = 'force-dynamic'
 
@@ -161,10 +162,13 @@ export async function GET(request: NextRequest) {
     }
     if (card.done !== true) continue
     const lot = str(card.lotNo)
-    push('이력카드', card.maskDate, '마스킹', { judge: card.maskJudge, detail: widths(card.maskFullWidth, card.maskGap, card.maskPlateWidth), lot })
-    push('이력카드', card.niDate, 'Ni 도금', { judge: card.niJudge, detail: thickness(card.niFirst, card.niLast, card.niThickness), lot })
-    push('이력카드', card.auDate, 'Au 도금', { judge: card.auJudge, detail: thickness(card.auFirst, card.auLast, card.auThickness), lot })
-    push('이력카드', card.snDate, 'Sn 도금', { judge: card.snJudge, detail: thickness(card.snFirst, card.snLast, card.snThickness), lot })
+    // 이력카드에는 작업일 칸이 없다. 예전에 적은 날짜가 없으면 판정이 있는 공정만 현장 '작업 완료'(없으면 마지막 저장) 날짜로 올린다.
+    const doneAt = new Date(str(card.workDoneAt) || str(card.updatedAt))
+    const doneOn = Number.isNaN(doneAt.getTime()) ? '' : seoulIsoDate(doneAt)
+    push('이력카드', card.maskDate || (card.maskJudge ? doneOn : ''), '마스킹', { judge: card.maskJudge, detail: widths(card.maskFullWidth, card.maskGap, card.maskPlateWidth), lot })
+    push('이력카드', card.niDate || (card.niJudge ? card.platedDate || doneOn : ''), 'Ni 도금', { judge: card.niJudge, detail: thickness(card.niFirst, card.niLast, card.niThickness), lot })
+    push('이력카드', card.auDate || (card.auJudge ? card.platedDate || doneOn : ''), 'Au 도금', { judge: card.auJudge, detail: thickness(card.auFirst, card.auLast, card.auThickness), lot })
+    push('이력카드', card.snDate || (card.snJudge ? card.platedDate || doneOn : ''), 'Sn 도금', { judge: card.snJudge, detail: thickness(card.snFirst, card.snLast, card.snThickness), lot })
   }
   for (const log of workLogs) {
     push('작업일보', log.date, '작업', { detail: `작업 ${log.work.toLocaleString('ko-KR')}${log.unit}${log.defect > 0 ? ` · 불량 ${log.defect.toLocaleString('ko-KR')}` : ''}` })

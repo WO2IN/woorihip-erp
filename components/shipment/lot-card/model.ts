@@ -257,7 +257,8 @@ export const JUDGED_FIELDS: Record<JudgeKey, (keyof Card)[]> = {
   shipJudge: ['niThickness', 'auThickness', 'snThickness', 'adhesion', 'solder', 'salt'],
 }
 
-export const PLATED_CELLS = 6
+/** 치수 칸 수 (마스킹·도금 후 각각). 예: 전폭·두께·간격 ①·도금폭 ①·간격 ②·도금폭 ②·간격 ③ */
+export const PLATED_CELLS = 7
 /** 치수 칸의 '항목' 이름 목록. 빈 칸에서 이 중에서 고른다. */
 export const DIMENSION_NAMES = ['전폭', '간격', '도금폭', '두께'] as const
 
@@ -295,11 +296,6 @@ export function dimensionDefaults(old: { full: string; gaps: string[]; plates: s
   }
   return renumberPlated(items).slice(0, PLATED_CELLS)
 }
-
-/**
- * 도금 후 6칸 (3칸 × 2줄). 칸 이름도 값처럼 바로 지우고 고쳐 쓸 수 있다.
- * 이름이 빈 칸은 화면에서 흐린 안내 글씨만 보이고, 인쇄에는 빈칸으로 나온다.
- */
 
 export function canWriteLotCards() {
   const role = getSession()?.role

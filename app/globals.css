@@ -275,15 +275,6 @@
   margin: 0;
 }
 
-.work-date-empty::-webkit-datetime-edit,
-.work-date-empty::-webkit-datetime-edit-fields-wrapper,
-.work-date-empty::-webkit-datetime-edit-text,
-.work-date-empty::-webkit-datetime-edit-year-field,
-.work-date-empty::-webkit-datetime-edit-month-field,
-.work-date-empty::-webkit-datetime-edit-day-field {
-  color: transparent;
-}
-
 @media print {
   body.lot-card-print {
     page: lot-card;
@@ -334,13 +325,9 @@
     background: transparent !important;
   }
 
-  body.lot-card-print .lot-card-sheet .work-date-field,
-  body.lot-card-print .lot-card-sheet .work-date-label {
-    display: none !important;
-  }
-
-  body.lot-card-print .lot-card-sheet .work-date-print {
-    display: inline !important;
+  /* 해당 롤 무게는 검은 바탕 흰 글씨 그대로 찍는다 */
+  body.lot-card-print .lot-card-sheet .lot-card-roll input {
+    color: #fff !important;
   }
 
   /* 날짜 칸의 달력 아이콘은 인쇄하지 않는다 */

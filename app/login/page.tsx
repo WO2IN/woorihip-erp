@@ -455,7 +455,7 @@ export default function LoginPage() {
         </div>
 
         <p className="mt-5 text-center text-xs tracking-wide text-muted-foreground/90">
-          WOORI-HIP ERP v0.1
+          WOORI-HIP ERP v0.2
         </p>
         </div>
       </div>

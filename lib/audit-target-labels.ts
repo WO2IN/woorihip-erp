@@ -14,6 +14,7 @@ const AUDIT_TARGET_LABELS: Record<string, string> = {
   'incoming-nonconformity': '입고 부적합',
   'outgoing-nonconformity': '출고 부적합',
   'development-change-requests': '4M 변경요청',
+  drawing: '도면',
   'qualification-ledger': '자격인증 대장',
   'suitability-sheet': '적격성평가서',
   'customer-audits': '고객 심사',

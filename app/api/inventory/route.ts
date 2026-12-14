@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { apiError, authorize, largeJson } from '@/lib/api-helpers'
 import { appendAuditLog, appendInventory, deleteInventory, readFloor3WorkLogs, readInventory, recomputeFloor3WorkLogTotals, saveFloor3WorkLog, type Floor3WorkLog, updateInventory, type InventoryRecord } from '@/lib/storage'
-import { canEdit, isWorkerUser } from '@/lib/auth'
+import { canEdit, isWorkerUser, listUsers } from '@/lib/auth'
 import { canOperateFloor } from '@/lib/access'
 import { normalizeIssueDate } from '@/lib/lot'
 import { localIsoDate } from '@/lib/date-nav'
@@ -82,7 +82,11 @@ function parseIssueDate(value: unknown) {
 }
 
 export async function GET(request: NextRequest) {
-  return largeJson(request, { data: await readInventory() })
+  const records = await readInventory()
+  // 테스트 단계: 입고 등록 목록(?list=inbound)에는 바코드를 만들 수 있는 계정이 등록한 입고만 보인다. 정식 운영 때 걷어낸다.
+  if (request.nextUrl.searchParams.get('list') !== 'inbound') return largeJson(request, { data: records })
+  const testerIds = new Set((await listUsers()).filter(canIssueTraceBarcode).map((user) => user.id))
+  return largeJson(request, { data: records.filter((record) => testerIds.has((record as { createdById?: string }).createdById ?? '')) })
 }
 
 export async function DELETE(req: NextRequest) {

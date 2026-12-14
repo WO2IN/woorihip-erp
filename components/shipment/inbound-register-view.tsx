@@ -21,8 +21,9 @@ import { JSON_HEADERS } from '@/lib/auth-client'
 import { barcodeSvg } from '@/lib/barcode-label'
 import { lineName, linesOf } from '@/lib/production-lines'
 import { SHIPMENT_BUNDLE_QUERY, withShipmentBundle } from '@/lib/shipment-bundle'
+import { loadOptions, loadProductsByCompany, normName, productsOf } from '@/lib/company-products'
 import { cn } from '@/lib/utils'
-import { SELECTED_INBOUND_KEY, ADMIN_VIEW_KEY, type Doc, type Inbound, type Row, type Form, FLOORS, dot, UNITS, defaultUnit, emptyForm, stateOf, sheetStateOf, loadList, loadOptions, loadProductsByCompany, normName, productsOf, buildRows } from './inbound-register/model'
+import { SELECTED_INBOUND_KEY, ADMIN_VIEW_KEY, type Doc, type Inbound, type Row, type Form, FLOORS, dot, UNITS, defaultUnit, emptyForm, stateOf, sheetStateOf, loadList, buildRows } from './inbound-register/model'
 import { Field, DocStepper, WorkGauge } from './inbound-register/parts'
 
 /** 입고 목록 행의 수정·삭제·바코드 출력 버튼 */
@@ -98,7 +99,7 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
     if (manual) setRefreshing(true)
     try {
       const [inventory, sheets, cards, reports] = await Promise.all([
-        loadList('/api/inventory') as unknown as Promise<Inbound[]>,
+        loadList('/api/inventory?list=inbound') as unknown as Promise<Inbound[]>,
         loadList('/api/incoming-inspections'),
         loadList('/api/lot-cards'),
         loadList('/api/outgoing-reports'),

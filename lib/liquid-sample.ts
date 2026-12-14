@@ -1,5 +1,5 @@
 import { getSetting, deleteRecord, listRecords, putRecord, setSetting } from '@/lib/records'
-import { shiftIsoDate } from '@/lib/date-nav'
+import { shiftIsoDate, seoulIsoDate } from '@/lib/date-nav'
 import {
   LIQUID_ITEMS_COLLECTION,
   LIQUID_RESULTS_COLLECTION,
@@ -22,7 +22,7 @@ export type LiquidAutoFill = { enabled: boolean; process: string; emptyOnly: boo
 const AUTHOR = '자동채우기'
 const settingKey = (floor: LiquidFloor) => `liquidAutoFill:${floor}`
 
-export const koreaToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+export const koreaToday = () => seoulIsoDate()
 
 export const getAutoFill = (floor: LiquidFloor) =>
   getSetting<LiquidAutoFill>(settingKey(floor), { enabled: false, process: '', emptyOnly: true, lastDate: '' })

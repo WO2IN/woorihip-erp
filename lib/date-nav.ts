@@ -15,6 +15,11 @@ export function localIsoDate(date = new Date()) {
   return `${y}-${m}-${d}`
 }
 
+/** 한국 시간 기준 날짜 (yyyy-mm-dd). 서버나 브라우저의 시간대와 상관없다. */
+export function seoulIsoDate(date = new Date()) {
+  return date.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+}
+
 export function shiftIsoDate(iso: string, days: number) {
   const d = new Date(`${iso}T00:00:00`)
   d.setDate(d.getDate() + days)

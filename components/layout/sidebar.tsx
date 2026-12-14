@@ -184,7 +184,7 @@ export function Sidebar({ open, onClose, collapsed, setCollapsed }: SidebarProps
         </ScrollArea>
 
         <div className={cn('border-t border-slate-200 dark:border-white/10 py-3 text-[11px] text-slate-400 dark:text-white/40', collapsed ? 'text-center' : 'px-5')}>
-          {collapsed ? 'v0.1' : 'WOORI-HIP v0.1'}
+          {collapsed ? 'v0.2' : 'WOORI-HIP v0.2'}
         </div>
       </aside>
     </>

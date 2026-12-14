@@ -23,13 +23,13 @@ import { useEmbedPreview } from '@/hooks/use-embed-preview'
 import { cn } from '@/lib/utils'
 import { defaultLotNo } from '@/lib/lot'
 import { explorerQuantity, Card, normalizeCard, readLocalCards, clearLocalCards, metalChunk, platingToSpec, JudgeKey, JUDGED_FIELDS, dimensionDefaults, canWriteLotCards, nextSeqNo, nextLotNo, cardName } from '@/components/shipment/lot-card/model'
-import { JudgeMark, Slot, ListSlot, WeightSlot, splitWeight, ApprovalBox, SpecField, OkNgSlot, PlatedCells, Section, MiniField, PlatingColumn, WorkDate } from '@/components/shipment/lot-card/fields'
+import { ApprovalBox, Block, Cell, CheckItem, CheckRow, Choice, DimCells, JUDGES, ListInput, LotBox, OK_NG, SpecInput, TextInput, WeightInput, splitWeight } from '@/components/shipment/lot-card/fields'
 
-/** '20261209-01' → 제목 '2026-12-09', 아래 줄 '01'. 이 모양이 아니면 로트번호를 제목으로 그대로 쓴다. */
+/** '20261209-01' → 제목 '2026-12-09', 아래 줄은 전체 로트번호. 이 모양이 아니면 로트번호를 제목으로 그대로 쓴다. */
 function lotCardTitles(lotNo: string): { title: string; subtitle?: string } {
   const match = lotNo.trim().match(/^(.*)-(\d+)$/)
   if (!match) return { title: dashedDate(lotNo) }
-  return { title: dashedDate(match[1]), subtitle: match[2] }
+  return { title: dashedDate(match[1]), subtitle: match[0] }
 }
 
 type WorkInfo = { workStatus?: string; workDefect?: boolean; workDefectType?: string }
@@ -563,127 +563,129 @@ export function LotCardView() {
         )}
         {card ? (
       <div className="flex min-w-0 flex-1 flex-col items-center overflow-x-auto">
-        <article ref={articleRef} inert={embed} className={cn('lot-card-sheet flex h-[297mm] w-[210mm] max-w-full shrink-0 flex-col gap-2 bg-white px-[5mm] py-[5mm] text-black shadow-md ring-1 ring-black/10 print:shadow-none print:ring-0', !canWrite && '[&_input]:pointer-events-none [&_select]:pointer-events-none [&_textarea]:pointer-events-none [&_button]:pointer-events-none [&_[role=button]]:pointer-events-none')}>
-          <header className="flex items-stretch overflow-hidden  border border-black">
-            <div className="relative flex flex-1 items-center justify-center px-3 py-3">
-              <img src="/logo.png" alt="WOORI" className="absolute left-3 top-1/2 h-11 w-auto -translate-y-1/2 object-contain" />
-              <h2 className="text-center text-[22px] font-extrabold tracking-[0.16em] text-black">LOT 이력카드</h2>
+        <article ref={articleRef} inert={embed} className={cn('lot-card-sheet flex h-[297mm] w-[210mm] max-w-full shrink-0 flex-col gap-[3.5mm] bg-white px-[5mm] py-[5mm] text-black shadow-md ring-1 ring-black/10 print:shadow-none print:ring-0', !canWrite && '[&_input]:pointer-events-none [&_select]:pointer-events-none [&_textarea]:pointer-events-none [&_button]:pointer-events-none [&_[role=button]]:pointer-events-none')}>
+          {/* 머리글: 로고·제목 | LOT 번호·바코드 | 결재 */}
+          <header className="flex items-stretch gap-3 border-b-[3px] border-black pb-2.5">
+            <div className="flex min-w-0 flex-1 flex-col justify-between">
+              <img src="/logo.png" alt="WOORI" className="h-10 w-auto self-start object-contain" />
+              <h2 className="whitespace-nowrap text-[25px] font-black tracking-[0.06em] text-black">LOT 이력카드</h2>
             </div>
+            <LotBox lotNo={card.lotNo} barcode={card.barcode} onLotNo={(lotNo) => patch({ lotNo })} />
             <ApprovalBox name={user?.displayName || user?.username || ''} jobTitle={user?.jobTitle} />
           </header>
 
-          {/* 기본 정보: 고객 → 품명(규격) → LOT No. / 고객 LOT No. → 원자재(업체·순번·롤·무게) */}
-          <div className="overflow-hidden  border border-black">
-            <div className="grid grid-cols-5 [&>*]:border-b [&>*]:border-r [&>*]:border-black">
-              <div className="col-span-3 min-w-0">
-                <ListSlot label="고객" configName="companies" options={partnerOptions} value={card.partner} onChange={(partner) => {
-                  const names = [...new Set(platingRows.filter((row) => row.company === partner).map((row) => row.product).filter(Boolean))]
-                  const spec = names.includes(card.spec) ? card.spec : names.length === 1 ? names[0] : ''
-                  patch({ partner, spec, product: spec || card.product })
-                }} onOptionsChange={setCompanies} creatable={!card.spec} />
-              </div>
-              <div className="col-span-2 min-w-0 !border-r-0">
-                <Slot label="입고일자" type="date" value={card.receivedAt} onChange={(receivedAt) => patch({ receivedAt })} />
-              </div>
-              <div className="col-span-5 min-w-0 !border-r-0">
-                <ListSlot label="품명(규격)" configName="products" options={productOptions} value={card.spec} onChange={(spec) => {
-                  const names = [...new Set(platingRows.filter((row) => row.product === spec).map((row) => row.company).filter(Boolean))]
-                  const partner = names.includes(card.partner) ? card.partner : names.length === 1 ? names[0] : ''
-                  patch({ spec, product: spec, partner })
-                }} onOptionsChange={() => undefined} creatable={false} />
-              </div>
-              <div className="col-span-3 min-w-0">
-                <Slot label="LOT No." value={card.lotNo} onChange={(lotNo) => patch({ lotNo })} />
-              </div>
-              <div className="col-span-2 min-w-0 !border-r-0">
-                <Slot label="고객 LOT No." value={card.customerLot} onChange={(customerLot) => patch({ customerLot })} />
-              </div>
-            </div>
-            <div className="flex">
-              <div className="flex w-[18mm] shrink-0 items-center justify-center border-r border-black bg-white text-[12px] font-bold text-black">원자재</div>
-              <div className="grid min-w-0 flex-1 grid-cols-4 [&>*]:border-b [&>*]:border-r [&>*]:border-black">
-                <div className="col-span-2 min-w-0"><Slot label="원자재 업체명" value={card.materialVendor} onChange={(materialVendor) => patch({ materialVendor })} labelClass="w-[96px] px-1.5" /></div>
-                <div className="min-w-0"><Slot compact label="순번" value={card.seqNo} onChange={(seqNo) => patch({ seqNo })} /></div>
-                <div className="min-w-0 !border-r-0"><Slot compact label="롤수" value={card.rollCount} onChange={(rollCount) => {
-                  // 같은 수입검사에서 나온 다른 이력카드도 롤수를 같이 바꾼다 (성적서는 서버가 바꾼다).
-                  const source = card.sourceIncomingId
-                  setCards((current) => current.map((item) => (item.id === card.id || (source && item.sourceIncomingId === source) ? { ...item, rollCount, updatedAt: new Date().toISOString() } : item)))
-                }} /></div>
-                <div className="min-w-0 !border-b-0"><Slot compact label="분리 NO" value={card.splitNo ?? ''} onChange={(splitNo) => patch({ splitNo })} /></div>
-                <div className="min-w-0 !border-b-0"><WeightSlot label="전체 무게" value={card.quantity} onChange={(quantity) => patch({ quantity })} /></div>
-                <div className="min-w-0 !border-b-0"><WeightSlot label="해당 롤 무게" value={card.rollWeight} defaultUnit={splitWeight(card.quantity).unit || 'Kg'} onChange={(rollWeight) => patch({ rollWeight })} /></div>
-                <div className="min-w-0 !border-b-0 !border-r-0"><WeightSlot label="도금 후" value={card.platedQuantity} defaultUnit={splitWeight(card.rollWeight).unit || splitWeight(card.quantity).unit || 'Kg'} onChange={(platedQuantity) => patch({ platedQuantity })} /></div>
-              </div>
-            </div>
+          {/* 기본 정보 2줄: 고객·품명·입고일자·고객 LOT / 원자재 업체·순번·롤수·무게·도금 후 수량 */}
+          <div className="grid grid-cols-4 border-l border-t border-black">
+            <Cell label="고객">
+              <ListInput configName="companies" options={partnerOptions} value={card.partner} onChange={(partner) => {
+                const names = [...new Set(platingRows.filter((row) => row.company === partner).map((row) => row.product).filter(Boolean))]
+                const spec = names.includes(card.spec) ? card.spec : names.length === 1 ? names[0] : ''
+                patch({ partner, spec, product: spec || card.product })
+              }} onOptionsChange={setCompanies} creatable={!card.spec} />
+            </Cell>
+            <Cell label="품명(규격)">
+              <ListInput configName="products" options={productOptions} value={card.spec} onChange={(spec) => {
+                const names = [...new Set(platingRows.filter((row) => row.product === spec).map((row) => row.company).filter(Boolean))]
+                const partner = names.includes(card.partner) ? card.partner : names.length === 1 ? names[0] : ''
+                patch({ spec, product: spec, partner })
+              }} onOptionsChange={() => undefined} creatable={false} />
+            </Cell>
+            <Cell label="입고일자"><TextInput type="date" value={card.receivedAt} onChange={(receivedAt) => patch({ receivedAt })} /></Cell>
+            <Cell label="고객 LOT No."><TextInput value={card.customerLot} onChange={(customerLot) => patch({ customerLot })} /></Cell>
+            <Cell label="원자재 업체"><TextInput value={card.materialVendor} onChange={(materialVendor) => patch({ materialVendor })} /></Cell>
+            <Cell label="순번 · 롤수">
+              <input aria-label="순번" value={card.seqNo} autoComplete="off" onChange={(event) => patch({ seqNo: event.target.value })} className="h-8 min-w-[1ch] bg-transparent text-[18px] font-bold text-black outline-none [field-sizing:content]" />
+              <span className="px-1.5 text-[18px] font-bold">·</span>
+              <input aria-label="롤수" value={card.rollCount} autoComplete="off" onChange={(event) => {
+                const rollCount = event.target.value
+                // 같은 수입검사에서 나온 다른 이력카드도 롤수를 같이 바꾼다 (성적서는 서버가 바꾼다).
+                const source = card.sourceIncomingId
+                setCards((current) => current.map((item) => (item.id === card.id || (source && item.sourceIncomingId === source) ? { ...item, rollCount, updatedAt: new Date().toISOString() } : item)))
+              }} className="h-8 min-w-0 flex-1 bg-transparent text-[18px] font-bold text-black outline-none" />
+              <span className="shrink-0 pl-1 text-[13px] font-semibold text-slate-500">R</span>
+            </Cell>
+            <Cell label={<>전체 / <b className="font-black text-black">해당 롤</b></>}>
+              <WeightInput label="전체 무게" value={card.quantity} onChange={(quantity) => patch({ quantity })} className="w-[42%] shrink-0 text-slate-600" inputClassName="text-[14px] font-semibold text-slate-600" />
+              <span className="pr-1.5 text-[12px] text-slate-500">/</span>
+              {/* 해당 롤 무게는 검은 바탕으로 크게 (흑백 인쇄에서도 눈에 띄게) */}
+              <WeightInput label="해당 롤 무게" value={card.rollWeight} defaultUnit={splitWeight(card.quantity).unit || 'Kg'} onChange={(rollWeight) => patch({ rollWeight })} className="lot-card-roll min-w-0 flex-1 rounded bg-black pl-1.5 text-white print:[print-color-adjust:exact]" inputClassName="text-[19px] font-black text-white" />
+            </Cell>
+            <Cell label="도금 후 수량"><WeightInput label="도금 후 수량" value={card.platedQuantity} defaultUnit={splitWeight(card.rollWeight).unit || splitWeight(card.quantity).unit || 'Kg'} onChange={(platedQuantity) => patch({ platedQuantity })} className="flex-1" /></Cell>
           </div>
-          <Section
+
+          <Block
             title="마스킹"
             note="이음매 n=30cm (1Reel) · Ac=0"
-            judge={<JudgeMark value={card.maskJudge} onChange={(maskJudge) => patch({ maskJudge })} />}
-            extra={<WorkDate value={card.maskDate} onChange={(maskDate) => patch({ maskDate })} />}
           >
-            <PlatedCells items={maskItems} onChange={(next) => judged('maskJudge')({ maskItems: next })} />
-            <div className="grid grid-cols-3 divide-x divide-black border-t border-black">
-              <Slot label="히팅온도" unit="℃" value={card.maskHeat ?? ''} onChange={(maskHeat) => judged('maskJudge')({ maskHeat })} />
-              <Slot label="작업속도" value={card.maskSpeed ?? ''} onChange={(maskSpeed) => judged('maskJudge')({ maskSpeed })} />
-              <Slot label="압착압력" value={card.maskPressure ?? ''} onChange={(maskPressure) => judged('maskJudge')({ maskPressure })} labelClass="w-[80px] px-2" />
+            <DimCells items={maskItems} onChange={(next) => judged('maskJudge')({ maskItems: next })} />
+            <div className="grid grid-cols-3 [&>*:last-child]:border-r-0">
+              <Cell label="히팅온도"><TextInput unit="℃" value={card.maskHeat ?? ''} onChange={(maskHeat) => judged('maskJudge')({ maskHeat })} /></Cell>
+              <Cell label="작업속도"><TextInput value={card.maskSpeed ?? ''} onChange={(maskSpeed) => judged('maskJudge')({ maskSpeed })} /></Cell>
+              <Cell label="압착압력"><TextInput value={card.maskPressure ?? ''} onChange={(maskPressure) => judged('maskJudge')({ maskPressure })} /></Cell>
             </div>
-            <div className="grid grid-cols-2 divide-x divide-black border-t border-black">
-              <OkNgSlot label="TAPE 절단부 잔여물 확인" labelClass="w-auto" value={card.maskTape ?? ''} onChange={(maskTape) => judged('maskJudge')({ maskTape })} />
-              <OkNgSlot label="칼날 마모 상태" labelClass="w-auto" value={card.maskWear ?? ''} onChange={(maskWear) => judged('maskJudge')({ maskWear })} />
-            </div>
-          </Section>
+            <CheckRow judge={<Choice options={JUDGES} value={card.maskJudge} onChange={(maskJudge) => patch({ maskJudge })} />}>
+              <CheckItem label="TAPE 절단부 잔여물" value={card.maskTape ?? ''} onChange={(maskTape) => judged('maskJudge')({ maskTape })} />
+              <CheckItem label="칼날 마모 상태" value={card.maskWear ?? ''} onChange={(maskWear) => judged('maskJudge')({ maskWear })} />
+            </CheckRow>
+          </Block>
 
-          <Section
-            title="도금 후"
+          <Block title="도금" note="초/종물 · 이음매 50cm 제외 · Ac=0">
+            <table className="w-full table-fixed border-collapse text-center text-black">
+              <colgroup>
+                <col className="w-[10mm]" /><col className="w-[36mm]" /><col className="w-[20mm]" /><col className="w-[20mm]" /><col className="w-[30mm]" /><col className="w-[30mm]" /><col />
+              </colgroup>
+              <thead>
+                <tr className="text-[12px] font-bold text-slate-600 [&>th]:h-7 [&>th]:border-b [&>th]:border-r [&>th]:border-black [&>th:last-child]:border-r-0">
+                  <th /><th>규격 (μm)</th><th>초물 (μm)</th><th>종물 (μm)</th><th>TAPE 잔여물</th><th>밀착검사</th><th>판정</th>
+                </tr>
+              </thead>
+              <tbody>
+                {([
+                  ['Ni', 'ni', 'niJudge'],
+                  ['Au', 'au', 'auJudge'],
+                  ['Sn', 'sn', 'snJudge'],
+                ] as const).map(([metal, key, judgeKey]) => {
+                  const field = <K extends 'Spec' | 'First' | 'Last' | 'Tape' | 'Strip'>(name: K) => `${key}${name}` as `${typeof key}${K}`
+                  const set = (name: Parameters<typeof field>[0], measured: boolean) => (value: string) => (measured ? judged(judgeKey) : patch)({ [field(name)]: value } as Partial<Card>)
+                  return (
+                    <tr key={metal} className="[&>*]:h-[13.5mm] [&>*]:border-b [&>*]:border-r [&>*]:border-black [&>*:last-child]:border-r-0 [&:last-child>*]:border-b-0">
+                      <th className="text-[19px] font-black">{metal}</th>
+                      <td className="px-0.5"><SpecInput value={card[field('Spec')]} onChange={set('Spec', false)} /></td>
+                      <td><input aria-label={`${metal} 초물`} value={card[field('First')]} autoComplete="off" onChange={(event) => set('First', true)(event.target.value)} className="h-8 w-full bg-transparent text-center text-[18px] font-bold text-black outline-none" /></td>
+                      <td><input aria-label={`${metal} 종물`} value={card[field('Last')]} autoComplete="off" onChange={(event) => set('Last', true)(event.target.value)} className="h-8 w-full bg-transparent text-center text-[18px] font-bold text-black outline-none" /></td>
+                      <td><Choice options={OK_NG} value={card[field('Tape')] ?? ''} onChange={set('Tape', true)} /></td>
+                      <td><Choice options={OK_NG} value={card[field('Strip')] ?? ''} onChange={set('Strip', true)} /></td>
+                      <td><Choice options={JUDGES} value={card[judgeKey]} onChange={(value) => patch({ [judgeKey]: value } as Partial<Card>)} /></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </Block>
+
+          <Block
+            title="도금 후 치수"
             note="이음매 n=30cm (1Reel) · Ac=0"
-            judge={<JudgeMark value={card.platedJudge} onChange={(platedJudge) => patch({ platedJudge })} />}
-            extra={<WorkDate value={card.platedDate} onChange={(platedDate) => patch({ platedDate })} />}
           >
-            <PlatedCells items={platedItems} onChange={(next) => judged('platedJudge')({ platedItems: next })} />
-          </Section>
+            <DimCells items={platedItems} onChange={(next) => judged('platedJudge')({ platedItems: next })} />
+            <CheckRow judge={<Choice options={JUDGES} value={card.platedJudge} onChange={(platedJudge) => patch({ platedJudge })} />} />
+          </Block>
 
-          <div className="grid grid-cols-3 divide-x divide-black overflow-hidden  border border-black">
-            <PlatingColumn title="Ni 공정" note="초/종물 · 이음매 50cm 제외 · Ac=0" judge={<JudgeMark value={card.niJudge} onChange={(niJudge) => patch({ niJudge })} />} extra={<WorkDate value={card.niDate} onChange={(niDate) => patch({ niDate })} />}>
-              <SpecField value={card.niSpec} onChange={(niSpec) => patch({ niSpec })} />
-              <MiniField label="초물" unit="μm" value={card.niFirst} onChange={(niFirst) => judged('niJudge')({ niFirst })} />
-              <MiniField label="종물" unit="μm" value={card.niLast} onChange={(niLast) => judged('niJudge')({ niLast })} />
-              <div className="border-t border-black"><OkNgSlot label="TAPE 잔여물" value={card.niTape ?? ''} onChange={(niTape) => judged('niJudge')({ niTape })} /></div>
-              <div className="border-t border-black"><OkNgSlot label="밀착검사" value={card.niStrip ?? ''} onChange={(niStrip) => judged('niJudge')({ niStrip })} /></div>
-            </PlatingColumn>
-            <PlatingColumn title="Au 공정" note="초/종물 · 이음매 50cm 제외 · Ac=0" judge={<JudgeMark value={card.auJudge} onChange={(auJudge) => patch({ auJudge })} />} extra={<WorkDate value={card.auDate} onChange={(auDate) => patch({ auDate })} />}>
-              <SpecField value={card.auSpec} onChange={(auSpec) => patch({ auSpec })} />
-              <MiniField label="초물" unit="μm" value={card.auFirst} onChange={(auFirst) => judged('auJudge')({ auFirst })} />
-              <MiniField label="종물" unit="μm" value={card.auLast} onChange={(auLast) => judged('auJudge')({ auLast })} />
-              <div className="border-t border-black"><OkNgSlot label="TAPE 잔여물" value={card.auTape ?? ''} onChange={(auTape) => judged('auJudge')({ auTape })} /></div>
-              <div className="border-t border-black"><OkNgSlot label="밀착검사" value={card.auStrip ?? ''} onChange={(auStrip) => judged('auJudge')({ auStrip })} /></div>
-            </PlatingColumn>
-            <PlatingColumn title="Sn 공정" note="초/종물 · 이음매 50cm 제외 · Ac=0" judge={<JudgeMark value={card.snJudge} onChange={(snJudge) => patch({ snJudge })} />} extra={<WorkDate value={card.snDate} onChange={(snDate) => patch({ snDate })} />}>
-              <SpecField value={card.snSpec} onChange={(snSpec) => patch({ snSpec })} />
-              <MiniField label="초물" unit="μm" value={card.snFirst} onChange={(snFirst) => judged('snJudge')({ snFirst })} />
-              <MiniField label="종물" unit="μm" value={card.snLast} onChange={(snLast) => judged('snJudge')({ snLast })} />
-              <div className="border-t border-black"><OkNgSlot label="TAPE 잔여물" value={card.snTape ?? ''} onChange={(snTape) => judged('snJudge')({ snTape })} /></div>
-              <div className="border-t border-black"><OkNgSlot label="밀착검사" value={card.snStrip ?? ''} onChange={(snStrip) => judged('snJudge')({ snStrip })} /></div>
-            </PlatingColumn>
-          </div>
-
-          <Section
+          <Block
             title="출하검사"
             note="이음매 50cm 제외 · Ac=0"
-            judge={<JudgeMark value={card.shipJudge} onChange={(shipJudge) => patch({ shipJudge })} />}
-            extra={<WorkDate value={card.shipDate} onChange={(shipDate) => patch({ shipDate })} />}
           >
-            <div className="grid grid-cols-3 divide-x divide-black border-b border-black">
-              <Slot label="Ni두께" unit="μm" value={card.niThickness} onChange={(niThickness) => judged('shipJudge')({ niThickness })} />
-              <Slot label="Au두께" unit="μm" value={card.auThickness} onChange={(auThickness) => judged('shipJudge')({ auThickness })} />
-              <Slot label="Sn두께" unit="μm" value={card.snThickness} onChange={(snThickness) => judged('shipJudge')({ snThickness })} />
+            <div className="grid grid-cols-3 [&>*:last-child]:border-r-0">
+              <Cell label="Ni 두께"><TextInput unit="μm" value={card.niThickness} onChange={(niThickness) => judged('shipJudge')({ niThickness })} /></Cell>
+              <Cell label="Au 두께"><TextInput unit="μm" value={card.auThickness} onChange={(auThickness) => judged('shipJudge')({ auThickness })} /></Cell>
+              <Cell label="Sn 두께"><TextInput unit="μm" value={card.snThickness} onChange={(snThickness) => judged('shipJudge')({ snThickness })} /></Cell>
             </div>
-            <div className="grid grid-cols-3 divide-x divide-black">
-              <OkNgSlot label="밀착" value={card.adhesion} onChange={(adhesion) => judged('shipJudge')({ adhesion })} />
-              <OkNgSlot label="납땜성" value={card.solder} onChange={(solder) => judged('shipJudge')({ solder })} />
-              <OkNgSlot label="염수" value={card.salt} onChange={(salt) => judged('shipJudge')({ salt })} />
-            </div>
-          </Section>
+            <CheckRow judge={<Choice options={JUDGES} value={card.shipJudge} onChange={(shipJudge) => patch({ shipJudge })} />}>
+              <CheckItem label="밀착" value={card.adhesion} onChange={(adhesion) => judged('shipJudge')({ adhesion })} />
+              <CheckItem label="납땜성" value={card.solder} onChange={(solder) => judged('shipJudge')({ solder })} />
+              <CheckItem label="염수" value={card.salt} onChange={(salt) => judged('shipJudge')({ salt })} />
+            </CheckRow>
+          </Block>
 
           <footer className="mt-auto flex items-center justify-between px-0.5 text-[12px] text-black">
             <span>QEP-400-01 (Rev.0)</span>

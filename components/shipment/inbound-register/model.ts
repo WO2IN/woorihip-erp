@@ -1,4 +1,5 @@
 import { isPendingInboundCard } from '@/lib/inbound'
+import { seoulIsoDate } from '@/lib/date-nav'
 
 export const SELECTED_INBOUND_KEY = 'inbound-register:selected'
 export const ADMIN_VIEW_KEY = 'inbound-register:admin-view'
@@ -44,7 +45,7 @@ export type Row = { inbound: Inbound; sheets: Doc[]; cards: Doc[]; reports: Doc[
 export type Form = { issueDate: string; company: string; product: string; floor: string; line: string; lotStart: string; quantity: string; quantityUnit: string; rollCount: string; rollQuantities: string[] }
 
 export const FLOORS = ['all', '1', '2', '3'] as const
-const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+const today = () => seoulIsoDate()
 export const dot = (value: string) => value.replace(/-/g, '.')
 const key = (value: unknown) => (typeof value === 'string' ? value.trim().toUpperCase() : '')
 
@@ -77,37 +78,6 @@ export async function loadList(path: string): Promise<Doc[]> {
   const body = await response.json().catch(() => null)
   if (!response.ok || !Array.isArray(body?.data)) throw new Error(path)
   return body.data as Doc[]
-}
-
-export async function loadOptions(name: 'companies' | 'products') {
-  try {
-    const response = await fetch(`/api/config?name=${name}`, { cache: 'no-store' })
-    const body = await response.json().catch(() => null)
-    return Array.isArray(body?.data) ? (body.data as unknown[]).filter((item): item is string => typeof item === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-/** 업체별 품명 목록. 도금정보·등록 문서·입고 기록에서 업체와 품명 쌍을 모은 것이다. */
-export async function loadProductsByCompany(): Promise<Record<string, string[]>> {
-  try {
-    const response = await fetch('/api/quality/kpi?catalog=1', { cache: 'no-store' })
-    const body = await response.json().catch(() => null)
-    const map = body?.catalog?.productsByCompany
-    return map && typeof map === 'object' && !Array.isArray(map) ? (map as Record<string, string[]>) : {}
-  } catch {
-    return {}
-  }
-}
-
-export const normName = (value: string) => value.trim().replace(/\s+/g, ' ')
-
-export function productsOf(map: Record<string, string[]>, company: string): string[] {
-  const name = normName(company)
-  if (!name) return []
-  const found = Object.keys(map).find((item) => normName(item) === name)
-  return found ? map[found] : []
 }
 
 /** 바코드 하나에 묶인 수입검사·이력카드·출하성적서를 찾는다. 출하성적서는 이력카드를 거쳐서도 연결된다. */

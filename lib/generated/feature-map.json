@@ -358,12 +358,26 @@
    ]
   },
   {
-   "id": "/development",
-   "label": "개발관리",
+   "id": "/development/drawings",
+   "label": "도면 이력관리",
    "group": "development",
-   "status": "soon",
-   "reads": [],
-   "writes": []
+   "status": "testing",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "drawings",
+    "floor3WorkLogs",
+    "incomingNonconformities",
+    "inventory",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ],
+   "writes": [
+    "auditLogs",
+    "drawings"
+   ]
   },
   {
    "id": "/risk-assessment",
@@ -1041,6 +1055,13 @@
   },
   {
    "from": "/explorer",
+   "to": "/development/drawings",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
    "to": "/m",
    "data": [
     "metadata"
@@ -1143,6 +1164,13 @@
    "data": [
     "inventory",
     "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/m",
+   "to": "/development/drawings",
+   "data": [
+    "inventory"
    ]
   },
   {
@@ -1394,6 +1422,16 @@
   },
   {
    "from": "/quality/nonconformity",
+   "to": "/development/drawings",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
    "to": "/quality/kpi",
    "data": [
     "customerNonconformities",
@@ -1505,6 +1543,13 @@
   },
   {
    "from": "/settings",
+   "to": "/development/drawings",
+   "data": [
+    "platingInfoCsv"
+   ]
+  },
+  {
+   "from": "/settings",
    "to": "/quality/kpi",
    "data": [
     "platingInfoCsv"
@@ -1581,6 +1626,15 @@
     "inventory",
     "metadata",
     "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/development/drawings",
+   "data": [
+    "floor3WorkLogs",
+    "inventory",
+    "metadata"
    ]
   },
   {
@@ -1801,6 +1855,17 @@
   },
   {
    "from": "/shipment/incoming-inspection",
+   "to": "/development/drawings",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
    "to": "/explorer",
    "data": [
     "metadata"
@@ -1962,6 +2027,17 @@
   },
   {
    "from": "/shipment/lot-card",
+   "to": "/development/drawings",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
    "to": "/explorer",
    "data": [
     "metadata"
@@ -2129,6 +2205,18 @@
   },
   {
    "from": "/shipment/outgoing-report",
+   "to": "/development/drawings",
+   "data": [
+    "customerNonconformities",
+    "incomingNonconformities",
+    "metadata",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
    "to": "/explorer",
    "data": [
     "metadata"
@@ -2285,6 +2373,13 @@
   {
    "from": "/upload",
    "to": "/",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/development/drawings",
    "data": [
     "metadata"
    ]
@@ -2400,6 +2495,13 @@
    "data": [
     "inventory",
     "trace-barcodes"
+   ]
+  },
+  {
+   "from": "scan",
+   "to": "/development/drawings",
+   "data": [
+    "inventory"
    ]
   },
   {

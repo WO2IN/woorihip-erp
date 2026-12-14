@@ -13,6 +13,7 @@ import { homeFloor } from '@/lib/access'
 import { lineName, linesOf } from '@/lib/production-lines'
 import { cleanBarcode } from '@/lib/inbound'
 import { cn } from '@/lib/utils'
+import { seoulIsoDate } from '@/lib/date-nav'
 
 /** 폰 화면의 4단계. 바코드 상태를 이렇게 묶는다. */
 const GROUPS = [
@@ -219,7 +220,7 @@ export function MobileStatusBoard() {
 
   // 보기별 목록 (층·라인을 고른 뒤). 완료 = 모든 롤 작업이 끝난 것(작업완료·출고).
   const byView = useMemo(() => {
-    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/-/g, '')
+    const today = seoulIsoDate().replace(/-/g, '')
     const result: Record<ViewKey, typeof allBundles> = { today: [], old: [], history: [] }
     for (const bundle of allBundles) {
       if (floor !== 'all' && String(bundle.all[0].floor) !== floor) continue

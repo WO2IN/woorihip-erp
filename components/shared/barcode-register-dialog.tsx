@@ -9,8 +9,9 @@ import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { BarcodePrintButton } from '@/components/shared/barcode-print-button'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import type { TraceBarcode } from '@/lib/trace'
+import { seoulIsoDate } from '@/lib/date-nav'
 
-const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+const today = () => seoulIsoDate()
 
 async function loadOptions(name: 'companies' | 'products') {
   try {

@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Package, TrendingDown } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { Area, Bar, CartesianGrid, ComposedChart, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, Bar, CartesianGrid, ComposedChart, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts'
 import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
 import { LedgerEntry, displayDate, formatQuantity } from '@/lib/stock'
 
@@ -387,6 +387,7 @@ function YearTrend({
           <YAxis yAxisId="stock" domain={[scale.min, scale.max]} ticks={scale.ticks} tickLine={false} axisLine={false} width={52} tick={{ fontSize: 11 }} tickFormatter={axisNumber} />
           <YAxis yAxisId="qty" orientation="right" domain={[scale.min, scale.max]} ticks={scale.ticks} tickLine={false} axisLine={false} width={52} tick={{ fontSize: 11 }} tickFormatter={axisNumber} />
           <Tooltip content={<StockTooltip />} cursor={{ stroke: '#cbd5e1' }} />
+          <ReferenceLine yAxisId="stock" y={0} stroke="#64748b" strokeWidth={1} />
           <Bar yAxisId="qty" dataKey="inbound" fill="#3b82f6" radius={[2, 2, 0, 0]} maxBarSize={10} isAnimationActive={false} />
           <Bar yAxisId="qty" dataKey="outbound" fill="#fb923c" radius={[2, 2, 0, 0]} maxBarSize={10} isAnimationActive={false} />
           <Area yAxisId="stock" dataKey="runningBelow" type="monotone" baseValue={0} stroke="none" fill={`url(#${gradientId}-neg)`} dot={false} activeDot={false} isAnimationActive={false} />

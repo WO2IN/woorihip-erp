@@ -47,7 +47,11 @@ export const NAV: NavSection[] = [
       { label: '교육관리', href: '/quality/education', testing: true },
     ],
   },
-  { id: 'development', label: '개발관리', icon: FlaskConical, href: '/development', minRole: 'admin' },
+  {
+    id: 'development', label: '개발관리', icon: FlaskConical, minRole: 'admin', children: [
+      { label: '도면 이력관리', href: '/development/drawings', testing: true },
+    ],
+  },
   { id: 'risk', label: '위험성평가', icon: ShieldAlert, href: '/risk-assessment', minRole: 'admin' },
   {
     id: 'kpi', label: 'KPI 관리', icon: BarChart3, minRole: 'admin', children: [
