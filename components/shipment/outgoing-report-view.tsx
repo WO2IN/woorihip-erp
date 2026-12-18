@@ -208,8 +208,10 @@ export function OutgoingReportView() {
             body: JSON.stringify(item),
           })),
         ])
-        if (!results.every((response) => response.ok)) {
-          toast.error('출하성적서를 저장하지 못했습니다.')
+        const failed = results.find((response) => !response.ok)
+        if (failed) {
+          const reason = await failed.json().catch(() => null)
+          toast.error(reason?.error || '출하성적서를 저장하지 못했습니다.')
           return
         }
         for (const id of removed) savedSnapshot.current.delete(id)
@@ -389,7 +391,7 @@ export function OutgoingReportView() {
   async function saveToExplorer(quiet = false) {
     if (!report || finishing) return false
     if (!articleRef.current) {
-      if (!quiet) toast.error('출하성적서 화면을 찾지 못해 문서탐색기에 저장하지 못했습니다.')
+      if (!quiet) toast.error('출하성적서 화면을 찾지 못해 문서관리에 저장하지 못했습니다.')
       return false
     }
     setFinishing(true)
@@ -412,7 +414,7 @@ export function OutgoingReportView() {
         ...(await explorerQuantity(report)),
       })
       if (!quiet) {
-        if (saved.ok) toast.success('문서탐색기에 출하성적서로 저장했습니다.')
+        if (saved.ok) toast.success('문서관리에 출하성적서로 저장했습니다.')
         else toast.error(saved.error)
       }
       return saved.ok
@@ -457,8 +459,8 @@ export function OutgoingReportView() {
       if (rest.length) { setActiveId(rest[0]); return }
       if (run.back) setActiveId(run.back)
       setBulkTotal(0)
-      if (run.fail) toast.error(`문서탐색기에 ${run.ok}장 저장, ${run.fail}장은 저장하지 못했습니다.`)
-      else toast.success(`출하성적서 ${run.ok}장을 문서탐색기에 저장했습니다.`)
+      if (run.fail) toast.error(`문서관리에 ${run.ok}장 저장, ${run.fail}장은 저장하지 못했습니다.`)
+      else toast.success(`출하성적서 ${run.ok}장을 문서관리에 저장했습니다.`)
     })()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bulkQueue, report?.id])

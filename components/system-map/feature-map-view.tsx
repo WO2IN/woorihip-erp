@@ -161,7 +161,7 @@ export function FeatureMapView() {
                   onClick={() => open(g.id)}
                   className={cn(
                     'flex min-h-9 shrink-0 items-center justify-between gap-2 rounded-lg border px-3 text-left text-sm font-medium transition-colors lg:border-transparent',
-                    group === g.id ? 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-400/30 dark:bg-blue-400/10 dark:text-blue-300' : 'bg-card hover:bg-muted lg:bg-transparent',
+                    group === g.id ? 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-400/30 dark:bg-blue-400/10 dark:text-blue-300' : 'bg-card hover:bg-muted',
                   )}
                 >
                   {g.label}

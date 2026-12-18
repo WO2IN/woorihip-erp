@@ -3,6 +3,7 @@
 import { AlertTriangle, CalendarDays, CheckCircle2, ListChecks, Plus, Star, type LucideIcon } from 'lucide-react'
 import { aTitle, fStat, gradeOf, isCar, newAudit, paScored, paSum, sortAudits, stats, today, typesTxt, yearsOf, type Audit } from '@/lib/iatf/model'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { useIatf } from './store'
 import { BTN, BTN_DANGER, BTN_PRIMARY, BTN_SM, Card, Chip, Empty, Progress, TABLE, TD, TH, Tag } from './ui'
 
@@ -65,9 +66,15 @@ export function IatfDashboard() {
           <p className="mt-1 text-[13px] text-muted-foreground">IATF 16949 9.2.2 내부심사 현황 · {S.settings.company}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select value={year} onChange={(event) => go({ year: +event.target.value })} className={BTN}>
-            {years.map((item) => <option key={item} value={item}>{item}년</option>)}
-          </select>
+          <FilterSelect
+            compact
+            label="연도"
+            className="min-w-24 rounded-lg bg-background"
+            value={String(year)}
+            options={years.map(String)}
+            format={(item) => `${item}년`}
+            onChange={(item) => go({ year: +item })}
+          />
           <button type="button" className={BTN} onClick={() => go({ view: 'db' })}>절차서 등록</button>
           <button type="button" className={BTN} onClick={() => go({ view: 'report' })}>대표이사 보고서</button>
           <button type="button" className={cn(BTN, BTN_PRIMARY)} onClick={createAudit}><Plus className="size-4" />새 내부심사</button>

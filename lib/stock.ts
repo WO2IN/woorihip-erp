@@ -55,6 +55,7 @@ export interface StockGroup {
   incoming: number
   outgoing: number
   defect: number
+  /** 검사시료. 불량은 아니지만 재고에서는 빠진다. */
   sample: number
   workQuantity: number
   /** 첫 입고 전에 쌓인 마이너스를 이후 재고 계산에서 빼지 않기 위한 보정 */
@@ -282,6 +283,8 @@ export interface Floor3WorkLogInput {
   workQuantity?: number
   defectQuantity?: number
   sampleQuantity?: number
+  shipSampleQuantity?: number
+  testQuantity?: number
   returnedInventoryId?: string
 }
 
@@ -323,8 +326,9 @@ export function applyFloor3WorkLogs(
       lastDate: '',
       mixedUnits: false,
     }
+    // 검사시료(예전 출하용 포함)는 불량과 따로 센다. TEST시료는 양품이라 빼지 않는다.
     const defect = nonNegative(log.defectQuantity)
-    const sample = nonNegative(log.sampleQuantity)
+    const sample = nonNegative(log.sampleQuantity) + nonNegative(log.shipSampleQuantity)
     const beforeRange = Boolean(start && date && date < start)
     if (beforeRange) {
       current.opening -= defect + sample

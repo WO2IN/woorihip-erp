@@ -1,17 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CalendarX2, Check, Flame, ImagePlus, Link2, Link2Off, Loader2, Plus, Scale, ShieldCheck, Trash2, Users, type LucideIcon } from 'lucide-react'
+import { CalendarX2, Check, Flame, ImagePlus, Loader2, Plus, Scale, ShieldCheck, Trash2, Users, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { SH_KINDS, conductorsOf, edTitle, kindEtcOf, kindsOf, sheetTitle } from '@/components/quality/education/journal-sheet'
 import { apiRequest, JSON_HEADERS } from '@/lib/auth-client'
 import { EDU_CATEGORIES, type EduCategory, type EduJournal, type EduJournalImage, type EduPlanItem } from '@/lib/education'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 type ShConductor = { name: string; title: string; date: string; place: string }
 
@@ -487,9 +487,7 @@ export function JournalEditor({ initial, onClose, onSaved }: {
             )}
 
             <Field label="강사 구분">
-              <select value={draft.instType} onChange={(event) => set({ instType: event.target.value })} className="h-9 rounded-md border bg-background px-2 text-sm">
-                <option>사내</option><option>사외</option>
-              </select>
+              <FilterSelect compact label="강사 구분" className="rounded-md" value={draft.instType} options={['사내', '사외']} onChange={(instType) => set({ instType })} />
             </Field>
             <Field label="강사"><Input value={draft.inst} onChange={(event) => set({ inst: event.target.value })} /></Field>
             <Field label="교육일자(시작)"><Input type="date" value={draft.date} onChange={(event) => set({ date: event.target.value })} /></Field>
@@ -514,33 +512,19 @@ export function JournalEditor({ initial, onClose, onSaved }: {
                   </div>
                 </div>
               ) : (
-                <Select value={planId || 'none'} onValueChange={(value) => set({ planId: !value || value === 'none' ? '' : String(value) })}>
-                  <SelectTrigger aria-label="연결 계획" className="h-11 w-full rounded-xl bg-background px-3">
-                    {(() => {
-                      const picked = planOptions.find((plan) => plan.id === planId)
-                      return picked ? (
-                        <span className="flex min-w-0 items-center gap-2">
-                          <Link2 className="size-4 shrink-0 text-primary" />
-                          <span className="truncate font-semibold">{picked.subject}</span>
-                          {picked.target && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{picked.target}</span>}
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-2 text-muted-foreground"><Link2Off className="size-4" />연결 안 함</span>
-                      )
-                    })()}
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="none" className="py-2 text-muted-foreground">연결 안 함</SelectItem>
-                      {planOptions.map((plan) => (
-                        <SelectItem key={plan.id} value={plan.id} className="py-2">
-                          <span className="font-medium">{plan.subject}</span>
-                          {plan.target && <span className="ml-2 text-xs text-muted-foreground">{plan.target}</span>}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
+                <FilterSelect
+                  compact
+                  search
+                  label="연결 계획"
+                  className="h-11 w-full rounded-xl bg-background px-3"
+                  value={planId}
+                  options={['', ...planOptions.map((plan) => plan.id)]}
+                  format={(id) => {
+                    const plan = planOptions.find((item) => item.id === id)
+                    return plan ? [plan.subject, plan.target].filter(Boolean).join(' · ') : '연결 안 함'
+                  }}
+                  onChange={(value) => set({ planId: value })}
+                />
               )}
             </Box>
 
@@ -582,9 +566,15 @@ export function JournalEditor({ initial, onClose, onSaved }: {
                     <div className="flex items-center gap-1.5 p-2">
                       <input value={image.caption} onChange={(event) => setImage(index, { caption: event.target.value })} placeholder="사진 설명" className={cn(CELL_INPUT, 'h-8')} />
                       {draft.pages.length > 1 && (
-                        <select value={Math.min(image.page, draft.pages.length - 1)} onChange={(event) => setImage(index, { page: Number(event.target.value) })} className="h-8 shrink-0 rounded-lg border bg-background px-1 text-xs" aria-label="붙일 쪽">
-                          {draft.pages.map((_, pageIndex) => <option key={pageIndex} value={pageIndex}>{pageIndex + 1}쪽</option>)}
-                        </select>
+                        <FilterSelect
+                          compact
+                          label="붙일 쪽"
+                          className="h-8 min-w-16 rounded-lg px-1.5 text-xs"
+                          value={String(Math.min(image.page, draft.pages.length - 1))}
+                          options={draft.pages.map((_, pageIndex) => String(pageIndex))}
+                          format={(pageIndex) => `${Number(pageIndex) + 1}쪽`}
+                          onChange={(pageIndex) => setImage(index, { page: Number(pageIndex) })}
+                        />
                       )}
                     </div>
                   </div>

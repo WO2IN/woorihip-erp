@@ -1,20 +1,21 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Barcode, Check, Play, RotateCcw } from 'lucide-react'
+import { useCallback, useEffect, useState, useRef } from 'react'
+import { AlertTriangle, Barcode, Check, Play, RotateCcw, FileText } from 'lucide-react'
+import Link from 'next/link'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { confirmModal } from '@/components/shared/confirm-modal'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { lineName, linesOf } from '@/lib/production-lines'
-import { type BarcodeStatus } from '@/lib/trace'
+import { type BarcodeStatus, type TracePendingRoll } from '@/lib/trace'
 import { BarcodePrintButton } from '@/components/shared/barcode-print-button'
 import { WORK_DEFECT_TYPES } from '@/lib/work-defect'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 type WorkCard = {
   id: string
@@ -92,8 +93,12 @@ export type InventoryLots = {
   floor: number
 }
 
-export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChanged, embedded = false }: {
+export function WorkPanel({ barcode, inventory, status, inboundQuantity, pendingRolls, onOpenCard, onChanged, embedded = false }: {
   barcode: string
+  /** 바코드로 열었을 때, 같은 입고에서 아직 카드가 없는 롤 */
+  pendingRolls?: TracePendingRoll[]
+  /** 이력카드 화면으로 넘어가기 전에 창을 닫는다 */
+  onOpenCard?: () => void
   /** 바코드 없이 입고만 있는 건: 로트마다 '바코드 생성'을 누른다 */
   inventory?: InventoryLots
   status: BarcodeStatus
@@ -106,6 +111,16 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
 }) {
   const { user } = useAuth()
   const canWrite = user?.role === 'editor' || user?.role === 'admin'
+  // 바코드를 찍어 연 창에서 작업자가 아닌 사람(검사원·관리자)은 작업 시작 대신 이력카드를 작성한다.
+  const writesCard = !embedded && user?.duty !== 'worker'
+  const [openedAt] = useState(() => Date.now())
+  // 찍은 롤이 아래쪽에 있어도 바로 보이게 한 번 화면을 옮긴다.
+  const scrolledRef = useRef(false)
+  const showScanned = useCallback((element: HTMLDivElement | null) => {
+    if (!element || scrolledRef.current) return
+    scrolledRef.current = true
+    element.scrollIntoView({ block: 'center' })
+  }, [])
   const [cards, setCards] = useState<WorkCard[] | null>(null)
   const [busyId, setBusyId] = useState('')
   // 관리자 번호 입력창: 열려 있으면 번호를 받을 함수가 들어 있다.
@@ -126,15 +141,27 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
     const rows = Array.isArray(body?.data) ? (body.data as WorkCard[]) : []
     const key = barcode.toUpperCase()
     const mine = inventoryId ? rows : rows.filter((card) => (card.barcode ?? '').trim().toUpperCase() === key)
-    const sorted = mine.sort((a, b) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
-    if (!inventoryId) { setCards(sorted); return }
+    const byOrder = (a: WorkCard, b: WorkCard) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || (a.createdAt ?? '').localeCompare(b.createdAt ?? '')
+    const sorted = mine.sort(byOrder)
+    if (!inventoryId) {
+      // 로트마다 바코드가 따로인 입고는, 찍은 롤 하나가 아니라 그 입고의 롤 전체를 보여 주고 찍은 롤을 강조한다.
+      const inbound = sorted.find((card) => card.inventoryId)?.inventoryId
+      if (!inbound) { setCards(sorted); return }
+      const all = await fetch(`/api/lot-cards?inventoryId=${encodeURIComponent(inbound)}`, { cache: 'no-store' }).then((res) => res.json()).catch(() => null)
+      const rolls = Array.isArray(all?.data) ? (all.data as WorkCard[]) : sorted
+      const waiting: WorkCard[] = (pendingRolls ?? []).map((roll) => ({
+        id: `pending:${roll.index}`, lotNo: roll.lot, sortOrder: roll.index + 1, pendingLot: true, rollWeight: roll.weight ? `${roll.weight} Kg` : '',
+      }))
+      setCards([...rolls, ...waiting].sort(byOrder))
+      return
+    }
     // 바코드를 아직 안 만든 로트는 자리 표시로 채워 순서대로 보인다.
     setCards(lotKey.split('|').map((lotNo, index) => sorted.find((card) => card.rollIndex === index) ?? {
       id: `pending:${index}`, lotNo, rollIndex: index, pendingLot: true, inventoryId, floor: String(inventory?.floor ?? 1),
       rollWeight: inventory?.weights[index] ? `${inventory.weights[index]} Kg` : '',
     }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [barcode, inventoryId, lotKey])
+  }, [barcode, inventoryId, lotKey, pendingRolls])
 
   async function makeBarcode(card: WorkCard) {
     setBusyId(card.id)
@@ -236,6 +263,9 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
   }
 
   const list = cards ?? []
+  // 여러 롤이 보일 때, 찍은 바코드의 롤이 몇 번인지
+  const scanned = (card: WorkCard) => !inventory && !!barcode && (card.barcode ?? '').trim().toUpperCase() === barcode.toUpperCase()
+  const scannedNos = list.length > 1 ? list.flatMap((card, index) => (scanned(card) ? [index + 1] : [])) : []
   const rollTotal = list.reduce((sum, card) => sum + kgOf(card.rollWeight), 0)
   // 입고등록 중량을 100% 로 잡는다. 입고 중량을 읽을 수 없을 때만 롤 무게 합을 쓴다.
   const total = kgOf(inboundQuantity) || rollTotal
@@ -267,7 +297,7 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white">현장 작업</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">작업할 롤의 이력카드에서 작업 시작 → 작업 완료를 누릅니다.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{writesCard ? '작성할 롤의 ‘작성하기’를 누르면 이력카드로 넘어갑니다.' : '작업할 롤의 이력카드에서 작업 시작 → 작업 완료를 누릅니다.'}</p>
           </div>
         </div>
       )}
@@ -290,9 +320,9 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
             </p>
             {allDone && <span className="mt-1 inline-block rounded-full bg-violet-600 px-2.5 py-0.5 text-xs font-bold text-white">모든 롤 작업 완료 · {status === 'shipped' ? '출하완료' : '출하대기'}</span>}
           </div>
-          <div className="ml-auto flex gap-2">
+          <div className="grid w-full grid-cols-3 gap-2 sm:ml-auto sm:flex sm:w-auto">
             {stats.map((item) => (
-              <div key={item.label} className={cn('min-w-[5.5rem] rounded-2xl px-3 py-2.5 text-center', item.tile)}>
+              <div key={item.label} className={cn('rounded-2xl px-2 py-2 text-center sm:min-w-[5.5rem] sm:px-3 sm:py-2.5', item.tile)}>
                 <p className="flex items-center justify-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-300">
                   <span className={cn('h-2 w-2 rounded-full', item.dot)} />{item.label}
                 </p>
@@ -310,6 +340,9 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
 
       {/* 롤 목록 */}
       <div className="mt-4 space-y-3">
+        {scannedNos.length > 0 && (
+          <p className="text-sm font-extrabold text-blue-700 dark:text-blue-300">롤 {list.length}개 중 지금 찍은 것: {scannedNos.join(', ')}번</p>
+        )}
         {cards === null ? (
           <p className="rounded-xl border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">이력카드를 불러오는 중…</p>
         ) : list.length === 0 ? (
@@ -327,7 +360,12 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
             const lines = linesOf(floor)
             const current = card.workLine ?? 0
             return (
-              <div key={card.id} className={cn('relative flex flex-col gap-3 overflow-hidden rounded-2xl border py-3 pl-4 pr-3 md:flex-row md:flex-wrap md:items-center', tone.row, card.workDefect && 'border-red-300 dark:border-red-500/40')}>
+              <div key={card.id} ref={scannedNos.includes(index + 1) ? showScanned : undefined} aria-current={scannedNos.includes(index + 1) || undefined} className={cn('relative flex flex-col gap-3 overflow-hidden rounded-2xl border py-3 pl-4 pr-3 md:flex-row md:flex-wrap md:items-center', tone.row, card.workDefect && 'border-red-300 dark:border-red-500/40', scannedNos.includes(index + 1) && 'my-4 border-[3px] border-blue-600 bg-blue-100 shadow-xl shadow-blue-600/30 ring-4 ring-blue-300 dark:border-blue-400 dark:bg-blue-950/60 dark:ring-blue-800', scannedNos.length > 0 && !scannedNos.includes(index + 1) && 'opacity-55 hover:opacity-100')}>
+                {scannedNos.includes(index + 1) && (
+                  <p className="-ml-4 -mr-3 -mt-3 flex items-center gap-2 bg-blue-600 px-4 py-2 text-base font-black text-white md:basis-[calc(100%+1.75rem)]">
+                    <Barcode className="h-5 w-5" />지금 찍은 롤 · {index + 1}번
+                  </p>
+                )}
                 <span className={cn('absolute inset-y-0 left-0 w-1', card.workDefect ? 'bg-red-500' : tone.bar)} />
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold shadow-sm', tone.num)}>
@@ -371,25 +409,21 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
                     </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center justify-end gap-2 pl-[3.25rem] md:pl-0">
+                <div className="flex w-full flex-wrap items-center justify-end gap-2 md:w-auto md:shrink-0 md:flex-nowrap">
                   {!card.pendingLot && lines.length > 0 && (canWrite ? (
-                    <Select value={current ? String(current) : 'none'} onValueChange={(value) => void chooseLine(card, !value || value === 'none' ? 0 : Number(value))}>
-                      <SelectTrigger aria-label="라인" className={cn('h-10 w-32 shrink-0 bg-white px-3 data-[size=default]:h-10 dark:bg-background', !current && 'border-dashed')}>
-                        <span className={cn('truncate font-semibold', !current && 'font-normal text-muted-foreground')}>{current ? lineName(floor, current) : '라인 선택'}</span>
-                      </SelectTrigger>
-                      <SelectContent className="max-h-72">
-                        <SelectGroup>
-                          <SelectItem value="none" className="py-2 text-muted-foreground">선택 안 함</SelectItem>
-                          {lines.map((item) => (
-                            <SelectItem key={item.no} value={String(item.no)} className="py-2">
-                              <span className="font-medium">{lineName(floor, item.no)}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                    <div className="w-32 shrink-0">
+                      <FilterSelect
+                        compact
+                        label="라인"
+                        className={cn('h-10 w-full bg-white px-3 dark:bg-background', !current && 'border-dashed')}
+                        value={current ? String(current) : ''}
+                        options={['', ...lines.map((item) => String(item.no))]}
+                        format={(no) => (no ? lineName(floor, Number(no)) : '라인 선택')}
+                        onChange={(value) => void chooseLine(card, value ? Number(value) : 0)}
+                      />
+                    </div>
                   ) : current ? <span className="shrink-0 text-sm font-semibold text-slate-600 dark:text-slate-300">{lineName(floor, current)}</span> : null)}
-                  {card.pendingLot && canWrite && (
+                  {card.pendingLot && canWrite && inventory && (
                     <Button type="button" disabled={busy} onClick={() => void makeBarcode(card)} className="h-10 shrink-0 bg-slate-900 font-bold text-white shadow-sm hover:bg-slate-700 dark:bg-white dark:text-slate-900">
                       <Barcode className="h-4 w-4" />{busy ? '만드는 중…' : '바코드 생성'}
                     </Button>
@@ -400,7 +434,16 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
                       label={{ barcode: card.barcode, partner: inventory.company, product: inventory.product, lotNo: card.lotNo ?? '', date: inventory.issueDate }}
                     />
                   )}
-                  {canWrite && (
+                  {writesCard && !card.pendingLot && (
+                    <Link
+                      href={`/shipment/lot-card?open=${encodeURIComponent(card.id)}&at=${openedAt}`}
+                      onClick={onOpenCard}
+                      className="inline-flex h-10 w-[8.5rem] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-600 text-sm font-bold text-white shadow-sm hover:bg-blue-700"
+                    >
+                      <FileText className="h-4 w-4" />{canWrite ? '작성하기' : '이력카드 보기'}
+                    </Link>
+                  )}
+                  {canWrite && !writesCard && (
                     <div className="flex w-[8.5rem] shrink-0 items-center justify-end gap-1">
                       {!state && (
 
@@ -482,7 +525,7 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, onChang
 
       {/* 완료 합계: 목록을 내려도 창 아래에 붙어 따라다닌다. */}
       {list.length > 0 && (
-        <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-slate-900 px-5 py-3 text-white shadow-lg ring-1 ring-black/10 dark:bg-slate-800">
+        <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-white shadow-lg ring-1 ring-black/10 dark:bg-slate-800 sm:gap-x-6 sm:px-5 sm:py-3">
           <div>
             <p className="text-[11px] font-semibold text-slate-400">완료한 롤</p>
             <p className="text-xl font-extrabold tabular-nums">{doneCount}<span className="ml-1 text-sm font-bold text-slate-400">/ {list.length} 롤</span></p>

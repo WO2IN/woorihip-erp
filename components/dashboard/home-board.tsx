@@ -27,7 +27,7 @@ export function HomeBoard({ data, myTasks, today }: { data: DashboardStats; myTa
   const scope = isAdmin
     ? '관리자 · 전체 현황'
     : user?.role === 'editor'
-      ? (homeFloor ? `${homeFloor}층 편집자 · 내 층 중심` : '편집자')
+      ? (homeFloor ? `${homeFloor}층 담당자 · 내 층 중심` : '담당자')
       : '조회 전용'
   const viewportRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef({ x: 0, y: 0, id: -1, active: false, moved: false })

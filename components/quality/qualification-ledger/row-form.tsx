@@ -5,11 +5,11 @@ import { toast } from 'sonner'
 import { QUALIFICATION_ID_PHOTO_PLACEHOLDER_URL } from '@/lib/qualification-id-photo-placeholder'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { QUALIFICATION_LEDGER_NAMES } from '@/lib/qualification-ledger'
 import { JOB_TITLES_MENU } from '@/lib/user-job-titles'
 import { cn } from '@/lib/utils'
-import { LedgerRegisterForm, LedgerEditForm, compressIdPhoto, LEDGER_REGISTER_SELECT_EMPTY } from './model'
+import { LedgerRegisterForm, LedgerEditForm, compressIdPhoto } from './model'
 
 export function QualificationLedgerRowFormFields({
   form,
@@ -79,78 +79,40 @@ export function QualificationLedgerRowFormFields({
               />
             </ResumeField>
             <ResumeField label="자격명">
-              <Select
-                value={form.qualification || LEDGER_REGISTER_SELECT_EMPTY}
-                onValueChange={(value) =>
-                  onPatch({
-                    qualification: !value || value === LEDGER_REGISTER_SELECT_EMPTY ? '' : value,
-                  })
-                }
-              >
-                <SelectTrigger aria-label="자격명" className="h-10 w-full bg-white">
-                  {form.qualification || '자격 선택'}
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={LEDGER_REGISTER_SELECT_EMPTY}>자격 선택</SelectItem>
-                    {QUALIFICATION_LEDGER_NAMES.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              <FilterSelect
+                compact
+                search
+                label="자격명"
+                className="h-10 w-full bg-white"
+                value={form.qualification}
+                options={['', ...QUALIFICATION_LEDGER_NAMES]}
+                format={(name) => name || '자격 선택'}
+                onChange={(name) => onPatch({ qualification: name })}
+              />
             </ResumeField>
           </div>
           <div className={cn('grid gap-3', cancelForm ? 'grid-cols-3' : 'grid-cols-2')}>
             <ResumeField label="소속">
-              <Select
-                value={form.department || LEDGER_REGISTER_SELECT_EMPTY}
-                onValueChange={(value) =>
-                  onPatch({
-                    department: !value || value === LEDGER_REGISTER_SELECT_EMPTY ? '' : value,
-                  })
-                }
-              >
-                <SelectTrigger aria-label="소속" className="h-10 w-full bg-white">
-                  {form.department || '부서 선택'}
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={LEDGER_REGISTER_SELECT_EMPTY}>부서 선택</SelectItem>
-                    {ledgerDepartmentOptions.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              <FilterSelect
+                compact
+                label="소속"
+                className="h-10 w-full bg-white"
+                value={form.department}
+                options={['', ...ledgerDepartmentOptions]}
+                format={(name) => name || '부서 선택'}
+                onChange={(name) => onPatch({ department: name })}
+              />
             </ResumeField>
             <ResumeField label="직위">
-              <Select
-                value={form.rank || LEDGER_REGISTER_SELECT_EMPTY}
-                onValueChange={(value) =>
-                  onPatch({
-                    rank: !value || value === LEDGER_REGISTER_SELECT_EMPTY ? '' : value,
-                  })
-                }
-              >
-                <SelectTrigger aria-label="직위" className="h-10 w-full bg-white">
-                  {form.rank || '직위 선택'}
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={LEDGER_REGISTER_SELECT_EMPTY}>직위 선택</SelectItem>
-                    {JOB_TITLES_MENU.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              <FilterSelect
+                compact
+                label="직위"
+                className="h-10 w-full bg-white"
+                value={form.rank}
+                options={['', ...JOB_TITLES_MENU]}
+                format={(name) => name || '직위 선택'}
+                onChange={(name) => onPatch({ rank: name })}
+              />
             </ResumeField>
             {cancelForm ? (
               <ResumeField label="인증번호">

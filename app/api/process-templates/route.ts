@@ -258,6 +258,7 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const auth = await authorize(req, { editDenied: '점검 삭제 권한이 없습니다.' })
   if ('response' in auth) return auth.response
+  if (auth.user.role !== 'admin') return apiError('삭제는 관리자만 할 수 있습니다.', 403)
   const { user: requestUser } = auth
   const body = await req.json().catch(() => ({}))
   const id = String(body.id || '')

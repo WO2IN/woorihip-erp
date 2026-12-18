@@ -5,41 +5,22 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowDown,
   ArrowUp,
-  Calendar,
-  Check,
-  ChevronDown,
   Download,
   Package,
   Plus,
   RefreshCw,
-  Search,
-  SlidersHorizontal,
-  X,
   ArrowDownUp,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { canOperateFloor, homeFloor } from '@/lib/access'
-import { buildShipmentWorkbook } from '@/lib/shipment-excel'
 import { Floor3WorkLogPanel } from '@/components/shipment/floor3-work-log-panel'
 import { LotDetailPanel } from '@/components/shipment/lot-detail-panel'
-import { StockDashboard } from '@/components/shipment/stock-status-board'
 import { Button } from '@/components/ui/button'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { InboundRegisterView } from '@/components/shipment/inbound-register-view'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { FilterChip, FilterSelect } from '@/components/shared/list-filters'
 import { useAuth } from '@/components/auth/auth-context'
 import { JSON_HEADERS, apiRequest } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
-import { formatDefectRate } from '@/lib/format'
 import { PdfViewerModal } from '@/components/explorer/pdf-viewer-modal'
 import { DocumentMetadata } from '@/lib/types'
 import {
@@ -59,18 +40,14 @@ import {
 import { cn } from '@/lib/utils'
 import { confirmModal } from '@/components/shared/confirm-modal'
 import {
-  FLOW_STAGE_LABEL,
   InventoryForm,
   MoveKind,
   STOCK_TAB_ACCENT,
   TabKey,
-  depletionMark,
   emptyForm,
   inDateRange,
-  ledgerSheetClass,
-  lotLabel,
-  scrollLedgerRow,
   tabFromParam,
+  ledgerKey,
   uniqueSorted,
   unitRank,
 } from './ledger/model'
@@ -81,6 +58,10 @@ import { InventoryFormDialog } from './ledger/inventory-form-dialog'
 import { AssignPreviewDialog } from './ledger/assign-preview-dialog'
 import { QuantityEditDialog, OutgoingWarningDialog } from './ledger/quantity-edit-dialogs'
 import { localIsoDate } from '@/lib/date-nav'
+import { downloadShipmentExcel } from './ledger/download-excel'
+import { ShipmentFilterBar } from './ledger/filter-bar'
+import { WorkReport } from './work-report'
+import { StockDetailDialog } from './ledger/stock-detail-dialog'
 
 export function ShipmentView() {
   const { user } = useAuth()
@@ -90,6 +71,8 @@ export function ShipmentView() {
   const editFloor = homeFloor(user)
   const canEditMovement = (floor: string) => canOperateFloor(user, floor)
   const [downloading, setDownloading] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const closeReport = useCallback(() => setReportOpen(false), [])
   const tabParam = searchParams.get('tab')
   const [tab, setTabState] = useState<TabKey>(tabFromParam(tabParam)?.tab ?? 'flow')
   const [moveKind, setMoveKind] = useState<MoveKind>(tabFromParam(tabParam)?.kind ?? 'all')
@@ -131,8 +114,6 @@ export function ShipmentView() {
   const [isOutgoingWarningOpen, setIsOutgoingWarningOpen] = useState(false)
   const [quantityEdit, setQuantityEdit] = useState<StockMovement | null>(null)
   const [quantityEditValue, setQuantityEditValue] = useState('')
-  const ledgerScrollRef = useRef<HTMLDivElement>(null)
-  const [markedLedgerKey, setMarkedLedgerKey] = useState('')
   const [previewDoc, setPreviewDoc] = useState<DocumentMetadata | null>(null)
   const [selectedLot, setSelectedLot] = useState<StockMovement | null>(null)
   const [assigningKey, setAssigningKey] = useState('')
@@ -491,7 +472,7 @@ export function ShipmentView() {
   const deleteOutbound = async (row: StockMovement) => {
     const ok = await confirmModal({
       title: '이 출고를 삭제할까요?',
-      description: `${row.company} · ${row.product} · ${formatQuantity(row.quantity, row.unit)}\n\n출고는 성적서로 잡혀 있어서, 삭제하면 연결된 성적서 문서도 함께 삭제됩니다. 문서탐색기에서도 사라지고 되돌릴 수 없습니다.`,
+      description: `${row.company} · ${row.product} · ${formatQuantity(row.quantity, row.unit)}\n\n출고는 성적서로 잡혀 있어서, 삭제하면 연결된 성적서 문서도 함께 삭제됩니다. 문서관리에서도 사라지고 되돌릴 수 없습니다.`,
       confirmLabel: '성적서까지 삭제',
       destructive: true,
     })
@@ -520,7 +501,6 @@ export function ShipmentView() {
     }
   }
 
-  const ledgerKey = (row: Pick<StockMovement, 'source' | 'id'>) => `${row.source}-${row.id}`
 
   const patchMovementQuantity = async (row: StockMovement, quantity: number) => {
     if (!Number.isFinite(quantity) || quantity < 0) {
@@ -624,83 +604,10 @@ export function ShipmentView() {
     }
   }
 
-  const ledgerRow = (row: StockMovement) => ({
-    issueDate: displayDate(row.issueDate),
-    kind: row.returned ? '입고(반품)' : row.returnedQuantity ? `입고(반품 ${row.returnedQuantity})` : row.kind,
-    company: row.company,
-    product: row.product,
-    floor: row.floor ? `${row.floor}층` : '-',
-    lot: row.lot || '-',
-    quantity: row.quantity,
-    unit: row.unit,
-  })
-
   const downloadExcel = async () => {
     setDownloading(true)
     try {
-      const buffer = await buildShipmentWorkbook({
-        floor3,
-        includeOpening: Boolean(startDate),
-        stock: groups.map((row) => ({
-          company: row.company,
-          product: row.product,
-          floor: row.floor ? `${row.floor}층` : '-',
-          unit: row.unit,
-          opening: row.opening,
-          incoming: row.incoming,
-          outgoing: row.outgoing,
-          stock: row.stock,
-          defect: row.defect,
-          sample: row.sample,
-          workQuantity: row.workQuantity,
-          finalStock: row.finalStock,
-          defectRate: formatDefectRate(row.defect, row.incoming) || '-',
-          lastDate: displayDate(row.lastDate),
-        })),
-        // 화면의 각 탭과 같은 목록 (지금 걸어 둔 업체·품목·층·기간 필터가 그대로 적용된다)
-        flow: lotFlow.lots
-          .filter((lot) => lot.stage !== 'done')
-          .map((lot) => ({
-            issueDate: displayDate(lot.inbound.issueDate),
-            company: lot.inbound.company,
-            product: lot.inbound.product,
-            floor: lot.inbound.floor ? `${lot.inbound.floor}층` : '-',
-            lot: lot.inbound.lot || '-',
-            quantity: lot.inbound.quantity,
-            shipped: lot.shipped,
-            remaining: lot.remaining,
-            unit: lot.inbound.unit,
-            stage: FLOW_STAGE_LABEL[lot.stage],
-            lastShipDate: lot.lastShipDate ? displayDate(lot.lastShipDate) : '-',
-          })),
-        inbound: inbound.map(ledgerRow),
-        outbound: outbound.map(ledgerRow),
-        work: workRows.map((log) => ({
-          workDate: displayDate(log.workDate),
-          company: log.company,
-          product: log.product,
-          floor: `${log.floor ?? 3}층`,
-          workQuantity: log.workQuantity,
-          defectQuantity: log.defectQuantity,
-          sampleQuantity: log.sampleQuantity,
-          totalQuantity: log.totalQuantity,
-          unit: log.unit,
-          createdBy: log.createdBy ?? '',
-          note: log.note ?? '',
-        })),
-        ledger: [...inbound, ...outbound]
-          .sort((a, b) => a.issueDate.localeCompare(b.issueDate))
-          .map(ledgerRow),
-      })
-      const blob = new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `입출고관리_${localIsoDate().replace(/-/g, '')}.xlsx`
-      link.click()
-      URL.revokeObjectURL(url)
+      await downloadShipmentExcel({ floor3, startDate, groups, lots: lotFlow.lots, inbound, outbound, workRows })
       toast.success('엑셀 파일을 다운로드했습니다.')
     } catch {
       toast.error('엑셀 파일 생성에 실패했습니다.')
@@ -785,7 +692,7 @@ export function ShipmentView() {
 
       {(user?.role === 'viewer' || editFloor != null) && (
         <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/25 dark:text-amber-100">
-          {user?.role === 'viewer' && <p>뷰어 계정은 입출고를 조회만 할 수 있습니다.</p>}
+          {user?.role === 'viewer' && <p>일반 계정은 입출고를 조회만 할 수 있습니다.</p>}
           {editFloor != null && user?.role !== 'viewer' && (
             <p>등록·수정은 {editFloor}층만 가능합니다. 다른 층 데이터는 조회만 됩니다.</p>
           )}
@@ -796,129 +703,35 @@ export function ShipmentView() {
       )}
 
       {tab !== 'flow' && (
-      <section className="rounded-2xl border bg-card p-4 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-10 items-center gap-0.5 rounded-lg border bg-muted/30 p-1" role="tablist" aria-label="층 선택">
-            {(['all', '1', '2', '3'] as const).map((floor) => (
-              <button
-                key={floor}
-                type="button"
-                role="tab"
-                aria-selected={floorFilter === floor}
-                onClick={() => setFloorFilter(floor)}
-                className={cn(
-                  'h-full rounded-md px-3.5 text-sm font-semibold transition-colors',
-                  floorFilter === floor ? STOCK_TAB_ACCENT : 'text-muted-foreground hover:bg-card hover:text-foreground',
-                )}
-              >
-                {floor === 'all' ? '전체' : `${floor}층`}
-              </button>
-            ))}
-          </div>
-          <label className="relative min-w-56 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="업체명, 품목, 로트번호 검색..."
-              className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                aria-label="검색어 지우기"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </label>
-          {unitOrder.length > 1 && (
-            <div className="flex h-10 items-center gap-1 rounded-lg border bg-muted/30 p-1">
-              {unitOrder.map((unit) => (
-                <button
-                  key={unit}
-                  type="button"
-                  aria-pressed={activeUnit === unit}
-                  onClick={() => setUnitView(unit)}
-                  className={cn(
-                    'h-8 rounded-md px-2.5 text-xs font-semibold transition-colors',
-                    activeUnit === unit ? STOCK_TAB_ACCENT : 'text-muted-foreground hover:bg-card hover:text-foreground',
-                  )}
-                >
-                  {unit}
-                </button>
-              ))}
-            </div>
-          )}
-          <Button
-            variant="outline"
-            className={cn('h-10', filtersOpen || activeFilterCount ? 'border-foreground/30 bg-muted' : 'bg-background')}
-            onClick={() => setFiltersOpen((value) => !value)}
-            aria-expanded={filtersOpen}
-          >
-            <SlidersHorizontal className="mr-2 h-4 w-4" />
-            필터
-            {activeFilterCount > 0 && (
-              <span className="ml-1.5 rounded-full bg-foreground px-1.5 text-[11px] font-bold text-background tabular-nums">{activeFilterCount}</span>
-            )}
-            <ChevronDown className={cn('ml-1.5 h-4 w-4 transition-transform', filtersOpen && 'rotate-180')} />
-          </Button>
-          {tab === 'stock' && (
-            <span className="hidden text-sm text-muted-foreground tabular-nums lg:inline">
-              {groups.length.toLocaleString('ko-KR')}종
-            </span>
-          )}
-          {tab === 'moves' && (
-            <span className="hidden text-sm text-muted-foreground tabular-nums lg:inline">{movesRows.length.toLocaleString('ko-KR')}건</span>
-          )}
-        </div>
-
-        {filtersOpen && (
-          <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2 lg:grid-cols-4">
-            <FilterSelect label="업체명" value={activeCompany} onChange={setCompanyFilter} allLabel="전체 업체" options={availableCompanies} counts={companyCounts} />
-            <FilterSelect label="품목" value={activeProduct} onChange={setProductFilter} allLabel="전체 품목" options={availableProducts} counts={productCounts} />
-            <label className="space-y-1.5 text-sm font-medium lg:col-span-2">
-              <span>날짜 범위</span>
-              <div className="flex items-center gap-2">
-                <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm" />
-                <span className="text-muted-foreground">~</span>
-                <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm" />
-              </div>
-            </label>
-          </div>
-        )}
-
-        {activeFilterCount > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
-            {companyFilter !== 'all' && <FilterChip label={companyFilter} onClear={() => setCompanyFilter('all')} />}
-            {productFilter !== 'all' && <FilterChip label={productFilter} onClear={() => setProductFilter('all')} />}
-            {(startDate || endDate) && (
-              <FilterChip
-                label={`${formatDotDate(startDate, '처음')} ~ ${formatDotDate(endDate, '오늘')}`}
-                onClear={() => {
-                  setStartDate('')
-                  setEndDate('')
-                }}
-              />
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setCompanyFilter('all')
-                setProductFilter('all')
-                setStartDate('')
-                setEndDate('')
-              }}
-              className="px-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              모두 지우기
-            </button>
-          </div>
-        )}
-      </section>
+        <ShipmentFilterBar
+          tab={tab}
+          groupCount={groups.length}
+          moveCount={movesRows.length}
+          floorFilter={floorFilter}
+          setFloorFilter={setFloorFilter}
+          query={query}
+          setQuery={setQuery}
+          unitOrder={unitOrder}
+          activeUnit={activeUnit}
+          setUnitView={setUnitView}
+          filtersOpen={filtersOpen}
+          setFiltersOpen={setFiltersOpen}
+          activeFilterCount={activeFilterCount}
+          activeCompany={activeCompany}
+          activeProduct={activeProduct}
+          companyFilter={companyFilter}
+          productFilter={productFilter}
+          setCompanyFilter={setCompanyFilter}
+          setProductFilter={setProductFilter}
+          availableCompanies={availableCompanies}
+          availableProducts={availableProducts}
+          companyCounts={companyCounts}
+          productCounts={productCounts}
+          startDate={startDate}
+          endDate={endDate}
+          setStartDate={setStartDate}
+          setEndDate={setEndDate}
+        />
       )}
 
       {/* 입고 등록 창이 어느 탭에서든 열리도록 진행현황은 늘 띄워 두고, 다른 탭에서는 숨긴다. */}
@@ -996,6 +809,20 @@ export function ShipmentView() {
           floor={activeFloor === '1' || activeFloor === '2' || activeFloor === '3' ? activeFloor : 'all'}
           lockedFloor={editFloor}
           onSaved={() => load(true)}
+          onReport={() => setReportOpen(true)}
+        />
+      )}
+      {reportOpen && (
+        <WorkReport
+          workLogs={workLogs}
+          initial={{
+            company: activeCompany === 'all' ? '' : activeCompany,
+            product: activeProduct === 'all' ? '' : activeProduct,
+            floor: activeFloor === 'all' ? '' : activeFloor,
+            start: startDate,
+            end: endDate,
+          }}
+          onClose={closeReport}
         />
       )}
 
@@ -1012,214 +839,30 @@ export function ShipmentView() {
         workLogs={workLogs}
       />
 
-      <Dialog
-        open={Boolean(selectedGroup)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedGroup(null)
-            setIsEditMode(false)
-            setEditedQuantities({})
-            setIsOutgoingWarningOpen(false)
-            setMarkedLedgerKey('')
-          }
+      <StockDetailDialog
+        group={selectedGroup}
+        onClose={() => {
+          setSelectedGroup(null)
+          setIsEditMode(false)
+          setEditedQuantities({})
+          setIsOutgoingWarningOpen(false)
         }}
-      >
-        <DialogContent overlayClassName="!z-[70]" className="stock-status-shell !z-[80] !flex !h-[92vh] !max-h-[92vh] !min-h-0 !w-[min(98vw,1480px)] !max-w-[1480px] !flex-col !gap-4 !overflow-hidden !rounded-2xl !p-5 !ring-0 shadow-[0_8px_40px_oklch(0_0_0/0.18)]">
-          <DialogHeader className="shrink-0 gap-3 pr-8 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
-            <div className="min-w-0">
-              <DialogTitle className="text-xl font-bold tracking-tight">재고 현황</DialogTitle>
-              <p className="mt-1 text-sm font-semibold">
-                {selectedGroup?.company} · {selectedGroup?.product}
-                {selectedGroup?.floor ? ` · ${selectedGroup.floor}층` : ''}
-              </p>
-              <DialogDescription className="mt-1">
-                입고·출고 내역과 재고 추이를 한눈에 확인할 수 있습니다.
-              </DialogDescription>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-sm">
-                <Calendar className="h-4 w-4 text-muted-foreground" />
-                <span className="tabular-nums">{ledgerRangeLabel}</span>
-              </div>
-            {selectedGroup && canEditMovement(selectedGroup.floor) && (
-              <div className="flex items-center gap-2">
-                {isEditMode ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={isSavingEdits}
-                      onClick={() => {
-                        setIsEditMode(false)
-                        setEditedQuantities({})
-                      }}
-                    >
-                      취소
-                    </Button>
-                    <Button type="button" disabled={isSavingEdits} onClick={() => void saveEditedRows()}>
-                      {isSavingEdits ? '저장 중...' : '저장'}
-                    </Button>
-                  </>
-                ) : (
-                  <Button type="button" variant="outline" onClick={() => setIsEditMode(true)}>
-                    편집
-                  </Button>
-                )}
-              </div>
-            )}
-            </div>
-          </DialogHeader>
-          {selectedGroup && (
-            <StockDashboard
-              rows={selectedLedgerView.rows}
-              rangeLabel={ledgerRangeLabel}
-              floor3={selectedGroup.floor === '3'}
-              defect={selectedGroup.defect}
-              sample={selectedGroup.sample}
-              finalStock={selectedGroup.finalStock}
-              onSelect={(key) => {
-                setMarkedLedgerKey(key)
-                requestAnimationFrame(() => scrollLedgerRow(ledgerScrollRef.current, key))
-              }}
-              list={
-                <div ref={ledgerScrollRef} className={`${ledgerSheetClass} h-full min-h-0 overflow-y-auto`}>
-                  <div data-ledger-sticky className="sticky top-0 z-10 flex items-center justify-between bg-card px-4 py-3">
-                    <p className="text-sm font-semibold">최근 거래 내역</p>
-                    <span className="text-xs text-muted-foreground">{selectedLedger.length}건</span>
-                  </div>
-                  <div className="divide-y divide-border">
-                    {[...selectedLedgerView.rows].reverse().map((row) => {
-                      const index = selectedLedgerView.rows.indexOf(row)
-                      const earlier = selectedLedgerView.rows.slice(0, index)
-                      const firstInboundAfterEarlyOut = row.kind === '입고' && earlier.some((item) => item.beforeInbound) && earlier.every((item) => item.beforeInbound)
-                      const key = ledgerKey(row)
-                      const marked = key === markedLedgerKey
-                      const inbound = row.kind === '입고'
-                      const assigning = assigningKey === key
-                      return (
-                        <div
-                          key={ledgerKey(row)}
-                          id={`ledger-row-${ledgerKey(row)}`}
-                          role="button"
-                          tabIndex={0}
-                          className={`flex w-full cursor-pointer gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30 ${marked ? 'bg-[oklch(0.52_0.19_258/0.14)] shadow-[inset_4px_0_0_0_oklch(0.52_0.19_258)]' : ''} ${firstInboundAfterEarlyOut ? 'shadow-[inset_0_2px_0_0_oklch(0.62_0.14_55)]' : ''}`}
-                          onClick={() => setSelectedLot(row)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') setSelectedLot(row)
-                          }}
-                        >
-                          <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${inbound ? 'bg-blue-50 text-blue-600' : 'bg-orange-50 text-orange-500'}`}>
-                            {inbound ? <ArrowDown className="h-4 w-4" /> : <ArrowUp className="h-4 w-4" />}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
-                              <span>{displayDate(row.issueDate)}</span>
-                              <span>{row.kind}</span>
-                            </span>
-                            {isEditMode ? (
-                              <Input
-                                type="number"
-                                min="0"
-                                step="any"
-                                className="mt-1 h-8 w-28 text-right"
-                                value={editedQuantities[ledgerKey(row)] ?? row.quantity}
-                                onClick={(event) => event.stopPropagation()}
-                                onChange={(event) =>
-                                  setEditedQuantities((current) => ({
-                                    ...current,
-                                    [ledgerKey(row)]: Number(event.target.value),
-                                  }))
-                                }
-                              />
-                            ) : (
-                              <span className={`mt-0.5 block text-base font-bold tabular-nums ${inbound ? 'text-blue-600' : 'text-orange-500'}`}>
-                                {inbound ? '+' : '-'} {formatQuantity(row.quantity, row.unit)}
-                              </span>
-                            )}
-                            <span className={`mt-0.5 block text-xs ${row.running < 0 ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
-                              거래 후 재고 {formatQuantity(row.running, row.unit)}
-                              {lotLabel(row.kind, row.lot) ? ` · ${lotLabel(row.kind, row.lot)}` : ''}
-                            </span>
-                            {row.closedLots.map((lot) => (
-                              <span key={lot.id} className="mt-1 block text-[11px] font-medium text-[oklch(0.45_0.17_162)] dark:text-[oklch(0.68_0.17_162)]">
-                                {depletionMark(lot)}
-                              </span>
-                            ))}
-                            {selectedGroup.floor === '1' && row.kind === '출고' && row.consumedFrom && (
-                              <span className="mt-1 block text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                                {displayDate(row.consumedFrom.issueDate)} 입고 {formatQuantity(row.consumedFrom.quantity, row.consumedFrom.unit)}에서 차감
-                              </span>
-                            )}
-                            {selectedGroup.floor === '1' && row.kind === '출고' && row.source === 'document' && canEditMovement(row.floor) && (
-                              <span className="mt-1.5 block" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-                                <Popover
-                                  open={assigning}
-                                  onOpenChange={(open) => {
-                                    if (savingAssign) return
-                                    setAssigningKey(open ? key : '')
-                                  }}
-                                >
-                                  <PopoverTrigger className="inline-flex h-7 items-center rounded-md border border-border bg-background px-2.5 text-[11px] font-semibold text-foreground hover:bg-muted">
-                                    다른 입고로 옮기기
-                                  </PopoverTrigger>
-                                  <PopoverContent align="start" className="w-[22rem] gap-0 overflow-hidden p-0">
-                                    <div className="grid grid-cols-[5.5rem_1fr_6.5rem] border-b border-border px-3 py-2 text-[11px] font-semibold text-muted-foreground">
-                                      <span>입고일</span>
-                                      <span>입고</span>
-                                      <span className="text-right">잔량</span>
-                                    </div>
-                                    <div className="max-h-64 overflow-y-auto py-1">
-                                      {inboundChoices.map((choice) => {
-                                        const selected = row.consumedFrom?.id === `inventory-${choice.id}` || row.consumedFrom?.id === `document-${choice.id}`
-                                        return (
-                                          <button
-                                            key={choice.id}
-                                            type="button"
-                                            disabled={savingAssign}
-                                            onClick={() => {
-                                              if (selected) {
-                                                setAssigningKey('')
-                                                return
-                                              }
-                                              setAssignPreview({ row, inboundId: choice.id })
-                                              setAssigningKey('')
-                                            }}
-                                            className={cn(
-                                              'grid w-full grid-cols-[5.5rem_1fr_6.5rem] items-center px-3 py-2 text-left text-xs hover:bg-muted disabled:opacity-60',
-                                              selected && 'bg-sky-50 dark:bg-sky-500/15',
-                                            )}
-                                          >
-                                            <span className="font-medium">{displayDate(choice.issueDate)}</span>
-                                            <span className="tabular-nums text-muted-foreground">{formatQuantity(choice.quantity, choice.unit)}</span>
-                                            <span className={cn(
-                                              'flex items-center justify-end gap-1 tabular-nums',
-                                              choice.remaining < 0 ? 'font-semibold text-destructive' : 'text-foreground',
-                                            )}>
-                                              {selected && <Check className="h-3.5 w-3.5 text-sky-700 dark:text-sky-300" />}
-                                              {formatQuantity(choice.remaining, choice.unit)}
-                                            </span>
-                                          </button>
-                                        )
-                                      })}
-                                    </div>
-                                  </PopoverContent>
-                                </Popover>
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      )
-                    })}
-                    {selectedLedger.length === 0 && (
-                      <p className="px-4 py-10 text-center text-sm text-muted-foreground">기간 내 이동이 없습니다.</p>
-                    )}
-                  </div>
-                </div>
-              }
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+        ledger={selectedLedgerView}
+        rangeLabel={ledgerRangeLabel}
+        canEdit={canEditMovement}
+        isEditMode={isEditMode}
+        setIsEditMode={setIsEditMode}
+        editedQuantities={editedQuantities}
+        setEditedQuantities={setEditedQuantities}
+        saving={isSavingEdits}
+        onSave={() => void saveEditedRows()}
+        inboundChoices={inboundChoices}
+        savingAssign={savingAssign}
+        assigningKey={assigningKey}
+        setAssigningKey={setAssigningKey}
+        onAssign={setAssignPreview}
+        onSelectLot={setSelectedLot}
+      />
 
       <AssignPreviewDialog
         preview={assignPreviewView}

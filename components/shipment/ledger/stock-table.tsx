@@ -95,7 +95,7 @@ export function StockTable({
           <h2 className="text-sm font-semibold">{floor3 ? '재고관리 3층' : '재고 현황'}</h2>
           <p className="text-xs text-muted-foreground">
             {floor3
-              ? '불량과 검사시료는 작업일보에 적습니다. 그 수량은 현 재고에서 빠지고, 작업수량은 재고에 더하지 않습니다.'
+              ? '불량·검사시료는 작업일보에 적습니다. 불량과 검사시료 수량은 현 재고에서 빠지고, 작업수량은 재고에 더하지 않습니다.'
               : '날짜 범위를 지정하면 기간 전 수량은 기초재고로 잡힙니다.'}
           </p>
         </div>

@@ -120,7 +120,7 @@ export function MovementTable({
                   {showQuality && (
                     <>
                       <td className="px-4 py-3 text-right">
-                        <div className="font-semibold tabular-nums">{formatQuantity(row.defect)}</div>
+                        <div className="font-semibold tabular-nums" >{formatQuantity(row.defect)}</div>
                         {formatDefectRate(row.defect, row.quantity) && (
                           <div className="text-[11px] leading-4 text-muted-foreground">불량률 {formatDefectRate(row.defect, row.quantity)}</div>
                         )}

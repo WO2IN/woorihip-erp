@@ -20,6 +20,7 @@ import { saveSheetDocument } from '@/lib/sheet-document'
 import { INCOMING_INSPECTION_TYPE } from '@/lib/file-types'
 import { useEmbedPreview } from '@/hooks/use-embed-preview'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { SignatureOrName } from '@/components/shared/signature-or-name'
 import { defaultLotNo } from '@/lib/lot'
 import { nextLotNo } from '@/components/shipment/lot-card/model'
@@ -97,7 +98,8 @@ export function IncomingInspectionView() {
       return
     }
     const requested = searchParams.get('floor')
-    const nextFloor: Floor = requested === '2' || requested === '3' ? requested : '1'
+    const floorParam = requested ?? String((user?.role !== 'admin' && user?.floor) || 1)
+    const nextFloor: Floor = floorParam === '2' || floorParam === '3' ? floorParam : '1'
     // 입고 등록 화면에서 바코드를 들고 넘어온 경우: 그 바코드로 쓰던 성적서가 있으면 열고, 없으면 새로 만들어 입고 정보를 채운다.
     const barcodeParam = cleanBarcode(searchParams.get('barcode') ?? '')
     const owner = barcodeParam ? sheets.find((item) => item.barcode.toUpperCase() === barcodeParam) : undefined
@@ -111,7 +113,7 @@ export function IncomingInspectionView() {
       setActiveId(next.id)
     }
     openedQuery.current = true
-  }, [ready, authLoading, sheets, searchParams, canWrite, user?.displayName])
+  }, [ready, authLoading, sheets, searchParams, canWrite, user?.displayName, user?.role, user?.floor])
 
   useEffect(() => {
     // 미리보기(embed)는 보기만 한다. 열면서 자동으로 채워지는 값도 저장하지 않는다.
@@ -135,8 +137,10 @@ export function IncomingInspectionView() {
             body: JSON.stringify(item),
           })),
         ])
-        if (!results.every((response) => response.ok)) {
-          toast.error('수입검사 성적서를 저장하지 못했습니다.')
+        const failed = results.find((response) => !response.ok)
+        if (failed) {
+          const reason = await failed.json().catch(() => null)
+          toast.error(reason?.error || '수입검사 성적서를 저장하지 못했습니다.')
           return
         }
         for (const id of removed) savedSnapshot.current.delete(id)
@@ -188,7 +192,7 @@ export function IncomingInspectionView() {
   async function saveToExplorer() {
     if (!sheet || finishing) return
     if (!articleRef.current) {
-      toast.error('수입검사성적서 화면을 찾지 못해 문서탐색기에 저장하지 못했습니다.')
+      toast.error('수입검사성적서 화면을 찾지 못해 문서관리에 저장하지 못했습니다.')
       return
     }
     setFinishing(true)
@@ -203,7 +207,7 @@ export function IncomingInspectionView() {
         issueDate: sheet.inspectedOn,
         floor: sheet.floor,
       })
-      if (saved.ok) toast.success('문서탐색기에 수입검사성적서로 저장했습니다.')
+      if (saved.ok) toast.success('문서관리에 수입검사성적서로 저장했습니다.')
       else toast.error(saved.error)
     } finally {
       setFinishing(false)
@@ -572,15 +576,17 @@ export function IncomingInspectionView() {
                 <td className="border border-slate-800 px-1">
                   <div className="flex items-center gap-1 px-1">
                     <Field value={sheet.lotWeight} onChange={(lotWeight) => patch({ lotWeight })} className="w-14 px-0 text-left" />
-                    <select
-                      value={sheet.lotWeightUnit === 'EA' ? 'EA' : 'Kg'}
-                      disabled={locked}
-                      onChange={(event) => patch({ lotWeightUnit: event.target.value === 'EA' ? 'EA' : 'Kg' })}
-                      className="bg-transparent text-[13px] outline-none print:hidden"
-                    >
-                      <option value="Kg">Kg</option>
-                      <option value="EA">EA</option>
-                    </select>
+                    <span className="print:hidden">
+                      <FilterSelect
+                        compact
+                        label="LOT 중량 단위"
+                        disabled={locked}
+                        className="h-7 w-16 gap-0.5 border-0 bg-transparent px-1 text-[13px] shadow-none disabled:opacity-100"
+                        value={sheet.lotWeightUnit === 'EA' ? 'EA' : 'Kg'}
+                        options={['Kg', 'EA']}
+                        onChange={(value) => patch({ lotWeightUnit: value === 'EA' ? 'EA' : 'Kg' })}
+                      />
+                    </span>
                     <span className="hidden print:inline">{sheet.lotWeightUnit === 'EA' ? 'EA' : 'Kg'}</span>
                     <span>/</span>
                     <Field value={sheet.lotRoll} onChange={(lotRoll) => patch({ lotRoll })} className="w-10" />

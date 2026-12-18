@@ -16,9 +16,18 @@ export const API = '/api/liquid-analysis'
 
 type Draft = Record<string, { input: string; confirm: string }>
 
+/** 공정 칸: 공정마다 왼쪽 색 띠와 연한 배경으로 묶음을 한눈에 구분한다 ('' 는 전·후처리) */
+const PROCESS_TONE: Record<string, string> = {
+  Ni: 'border-l-emerald-500 bg-emerald-50/70 dark:border-l-emerald-400 dark:bg-emerald-950/25',
+  Sn: 'border-l-sky-500 bg-sky-50/70 dark:border-l-sky-400 dark:bg-sky-950/25',
+  Ag: 'border-l-violet-500 bg-violet-50/70 dark:border-l-violet-400 dark:bg-violet-950/25',
+  Au: 'border-l-amber-500 bg-amber-50/70 dark:border-l-amber-400 dark:bg-amber-950/25',
+  '': 'border-l-slate-400 bg-slate-100/80 dark:border-l-slate-400 dark:bg-slate-800/40',
+}
+
 export const CELL = 'break-keep border border-slate-300 px-1 py-1 align-middle dark:border-slate-600'
 
-export const HEADS = ['분석항목', '공정', '약품명', '관리범위', '보충기준', '분석 DATA', '보충량', '판정', '조치사항']
+export const HEADS = ['분석항목', '공정', '약품명', '관리범위', '보충기준(내부기준)', '분석 DATA', '보충량', '판정', '조치사항']
 const LINE_GAP = (
   <tr aria-hidden="true">
     <td colSpan={9} className="liquid-gap h-5 border-0 p-0" />
@@ -229,7 +238,7 @@ export function LineRows({
             <tr key={item.id} className={cn('bg-card', index === 0 && groupIndex > 0 && 'border-t-2 border-slate-400')}>
               {groupIndex === 0 && index === 0 && lineCell}
               {index === 0 && (
-                <td rowSpan={group.rows.length} className={cn(CELL, 'bg-muted/30 font-bold')}>
+                <td rowSpan={group.rows.length} className={cn(CELL, 'border-l-4 font-bold', PROCESS_TONE[item.process] ?? PROCESS_TONE[''])}>
                   {group.title}
                   {group.volume && <span className="block text-[0.8em] font-normal text-muted-foreground tabular-nums">{group.volume}</span>}
                   {canManage && manageButton(group.editKey, '수정')}

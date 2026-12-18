@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { findOne, insertRow, removeWhere, selectWhere, updateById, selectAll, writeRows } from "@/lib/local-store"
 import { FIVE_S_CATALOG } from "@/lib/constants/five-s-catalog"
 import { canonicalFloor } from "@/lib/floor"
-import { assertFiveSSheetFloor, assertFiveSTargetFloor, floorForNewTarget, requireActor, requireManager } from "@/lib/check-access"
+import { assertFiveSSheetFloor, assertFiveSTargetFloor, floorForNewTarget, requireAdmin, requireManager } from "@/lib/check-access"
 import { checkStamp } from "@/lib/check-stamp"
 import type { FiveSEntryRow } from "@/lib/checksheet-rows"
 import { isDayOffDate, isWeekend, scheduledDaysForCycle } from "@/lib/date-utils"
@@ -30,6 +30,7 @@ export async function createFiveSTarget(data: { name: string; floor?: string; de
 }
 
 export async function deleteFiveSTarget(id: number) {
+  await requireAdmin()
   const actor = await requireManager()
   await assertFiveSTargetFloor(actor, id)
   const items = await selectWhere("fiveSCheckItems", (i) => i.targetId === id)
@@ -111,6 +112,7 @@ export async function updateFiveSCheckItem(
 }
 
 export async function deleteFiveSCheckItem(id: number, targetId: number) {
+  await requireAdmin()
   const actor = await requireManager()
   await assertFiveSTargetFloor(actor, targetId)
   const item = await findOne("fiveSCheckItems", (i) => i.id === id)
@@ -143,7 +145,7 @@ export async function getFiveSEntries(sheetId: number) {
 }
 
 export async function upsertFiveSEntry(sheetId: number, itemCode: string, day: number, value: string) {
-  const actor = await requireActor()
+  const actor = await requireManager()
   await assertFiveSSheetFloor(actor, sheetId)
   const stamp = checkStamp(actor, value || null)
   const existing = await findOne(
@@ -169,7 +171,7 @@ export async function bulkFillFiveSEntries(
   items: { code: string; cycle: string }[],
   fromDay = 1,
 ) {
-  const actor = await requireActor()
+  const actor = await requireManager()
   await assertFiveSSheetFloor(actor, sheetId)
   const sheet = await findOne("fiveSSheets", (s) => s.id === sheetId)
   const holidays: number[] = sheet?.holidays ?? []

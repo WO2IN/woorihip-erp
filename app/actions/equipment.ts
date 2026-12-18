@@ -4,7 +4,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { revalidatePath } from "next/cache"
 import { findOne, insertRow, removeWhere, selectAll, selectWhere, updateById } from "@/lib/local-store"
-import { assertEquipmentFloor, floorForNewTarget, requireManager } from "@/lib/check-access"
+import { assertEquipmentFloor, floorForNewTarget, requireAdmin, requireManager } from "@/lib/check-access"
 import { removeDocumentFile } from "@/lib/object-storage"
 
 async function manageEquipment(id: number) {
@@ -99,6 +99,7 @@ export async function updateEquipment(id: number, data: Partial<EquipmentInput>)
 }
 
 export async function deleteEquipment(id: number) {
+  await requireAdmin()
   await manageEquipment(id)
   const photos = await selectWhere("equipmentPhotos", (p) => p.equipmentId === id)
   for (const photo of photos) {
@@ -145,6 +146,7 @@ export async function updateEquipmentPhoto(id: number, equipmentId: number, url:
 }
 
 export async function deleteEquipmentPhoto(id: number, equipmentId: number, url: string) {
+  await requireAdmin()
   await manageEquipment(equipmentId)
   await removeWhere("equipmentPhotos", (p) => p.id === id && p.equipmentId === equipmentId)
   await deleteUpload(url)
@@ -192,6 +194,7 @@ export async function updateDailyCheckItem(
 }
 
 export async function deleteDailyCheckItem(id: number, equipmentId: number) {
+  await requireAdmin()
   await manageEquipment(equipmentId)
   await removeWhere("dailyCheckItems", (i) => i.id === id)
   revalidatePath(`/checksheets/daily/${equipmentId}`)
@@ -236,6 +239,7 @@ export async function updateEquipmentEmergencyGuide(
 }
 
 export async function deleteEquipmentEmergencyGuide(id: number, equipmentId: number) {
+  await requireAdmin()
   await manageEquipment(equipmentId)
   await removeWhere("equipmentEmergencyGuides", (i) => i.id === id)
   revalidatePath(`/checksheets/daily/${equipmentId}`)
@@ -289,6 +293,7 @@ export async function updateEquipmentEmergencyHistory(
 }
 
 export async function deleteEquipmentEmergencyHistory(id: number, equipmentId: number) {
+  await requireAdmin()
   await manageEquipment(equipmentId)
   await removeWhere("equipmentEmergencyHistories", (i) => i.id === id)
   revalidatePath(`/checksheets/daily/${equipmentId}`)

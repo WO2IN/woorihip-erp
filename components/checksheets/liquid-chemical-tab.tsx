@@ -7,7 +7,7 @@ import { confirmModal } from '@/components/shared/confirm-modal'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { JSON_HEADERS, apiRequest } from '@/lib/auth-client'
 import { CHEMICAL_FORMS, type LiquidChemical } from '@/lib/liquid-analysis'
 import { cn } from '@/lib/utils'
@@ -188,25 +188,18 @@ function PackText({ text }: { text: string }) {
   )
 }
 
+const NO_UNIT = '없음'
+
 function UnitSelect({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (value: string) => void }) {
   return (
-    <Select value={value || 'none'} onValueChange={(next) => onChange(!next || next === 'none' ? '' : String(next))}>
-      <SelectTrigger aria-label={label} className="h-9 w-24 shrink-0 bg-background px-3">
-        <span className={cn('truncate font-semibold', !value && 'font-normal text-muted-foreground')}>{value || '없음'}</span>
-      </SelectTrigger>
-      <SelectContent className="min-w-28">
-        <SelectGroup>
-          {options.map((option) => (
-            <SelectItem key={option} value={option} className="py-2 font-semibold">
-              {option}
-            </SelectItem>
-          ))}
-          <SelectItem value="none" className="py-2 text-muted-foreground">
-            없음
-          </SelectItem>
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    <FilterSelect
+      compact
+      label={label}
+      className="w-24"
+      value={value || NO_UNIT}
+      options={[...options, NO_UNIT]}
+      onChange={(next) => onChange(next === NO_UNIT ? '' : next)}
+    />
   )
 }
 

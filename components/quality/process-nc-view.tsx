@@ -13,7 +13,6 @@ import { formatDotDate } from '@/lib/date-utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { CountermeasurePdfButton } from '@/components/quality/countermeasure-pdf-button'
 import { NC_DOC_SLOTS } from '@/lib/non-conformity'
 import { LedgerPager } from '@/components/quality/ledger-pager'
@@ -21,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { API, FILTER_ALL, PAGE_SIZE, dateInputClass, selectTriggerClass, StatusFilter, STATUS_FILTERS, STAGES, ProcessNcSortKey, SORT_COLUMNS, TEXT_SORT_KEYS, STAGE_BADGE, yearStartIso, isClosed, isOverdue, stageIndex, stageStatuses, defectTypeOf, actionLabels, formatQty, compareProcessNc, ProcessNcForm, emptyProcessNcForm, processRowToForm, formPayload, sortByOccurrence } from '@/components/quality/process-nc/model'
 import { StageTrack, SummaryCard, DetailNote, DetailField, InsetField, ProcessNcFormFields } from '@/components/quality/process-nc/fields'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
   void embedded
@@ -395,34 +395,28 @@ export function ProcessNcView({ embedded = false }: { embedded?: boolean }) {
             </div>
           </InsetField>
           <InsetField label="고객사" className="w-full sm:w-36">
-            <Select value={companyFilter} onValueChange={(value) => setCompanyFilter(value ?? FILTER_ALL)}>
-              <SelectTrigger aria-label="고객사" className={selectTriggerClass}>
-                <span className="truncate">{companyFilter === FILTER_ALL ? '전체' : companyFilter}</span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={FILTER_ALL}>전체</SelectItem>
-                  {companyOptions.map((name) => (
-                    <SelectItem key={name} value={name}>{name}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              search
+              label="고객사"
+              className={selectTriggerClass}
+              value={companyFilter}
+              options={[FILTER_ALL, ...companyOptions]}
+              format={(value) => (value === FILTER_ALL ? '전체' : value)}
+              onChange={setCompanyFilter}
+            />
           </InsetField>
           <InsetField label="불량유형" className="w-full sm:w-36">
-            <Select value={defectTypeFilter} onValueChange={(value) => setDefectTypeFilter(value ?? FILTER_ALL)}>
-              <SelectTrigger aria-label="불량유형" className={selectTriggerClass}>
-                <span className="truncate">{defectTypeFilter === FILTER_ALL ? '전체' : defectTypeFilter}</span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={FILTER_ALL}>전체</SelectItem>
-                  {defectTypeOptions.map((type) => (
-                    <SelectItem key={type} value={type}>{type}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              search
+              label="불량유형"
+              className={selectTriggerClass}
+              value={defectTypeFilter}
+              options={[FILTER_ALL, ...defectTypeOptions]}
+              format={(value) => (value === FILTER_ALL ? '전체' : value)}
+              onChange={setDefectTypeFilter}
+            />
           </InsetField>
           <div className="flex h-11 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-border dark:bg-background">
             {STATUS_FILTERS.map(({ key, label }) => (

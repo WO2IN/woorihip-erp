@@ -3,10 +3,9 @@
 import { useState, type ReactNode } from 'react'
 import { SignatureOrName } from '@/components/shared/signature-or-name'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { barcodeSvg } from '@/lib/barcode-label'
 import { cn } from '@/lib/utils'
 import { DIMENSION_NAMES, PlatedItem, renumberPlated, SPEC_KINDS, specNumber, parseSpec, formatSpec, PLATED_CELLS } from './model'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 /**
  * 체크칸 고르기 (□ OK □ NG, □ 합격 □ 불합격 □ 특채). 화면과 인쇄가 같은 모양이고, 고른 칸만 까맣게 채운다.
@@ -88,28 +87,17 @@ export function WeightInput({ label, value, onChange, defaultUnit = 'Kg', classN
         onChange={(event) => onChange(join(event.target.value, unit))}
         className={cn('h-8 min-w-0 flex-1 bg-transparent text-[18px] font-bold text-black outline-none', inputClassName)}
       />
-      <Select
+      <FilterSelect
+        compact
+        label={`${label} 단위`}
+        className="h-8 w-auto justify-center gap-0 rounded-none border-0 bg-transparent px-1 text-[15px] text-inherit shadow-none hover:bg-black/10 print:hover:bg-transparent [&>span]:font-bold [&>svg]:hidden"
         value={unit}
-        onValueChange={(next) => {
-          const chosen = String(next ?? unit)
+        options={[...new Set<string>([...WEIGHT_UNITS, unit])]}
+        onChange={(chosen) => {
           setPicked(chosen)
           if (num.trim()) onChange(join(num, chosen))
         }}
-      >
-        <SelectTrigger
-          aria-label={`${label} 단위`}
-          className="h-8 w-auto shrink-0 justify-center gap-0 rounded-none border-0 bg-transparent px-1 text-[15px] font-bold text-inherit shadow-none hover:bg-black/10 focus-visible:ring-0 print:hover:bg-transparent [&_svg]:hidden"
-        >
-          <span>{unit}</span>
-        </SelectTrigger>
-        <SelectContent className="min-w-24">
-          <SelectGroup>
-            {[...new Set<string>([...WEIGHT_UNITS, unit])].map((item) => (
-              <SelectItem key={item} value={item} className="py-2 text-base font-bold">{item}</SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      />
     </span>
   )
 }
@@ -129,31 +117,6 @@ export function ListInput({ configName, options, value, onChange, onOptionsChang
       creatable={creatable}
       className="h-8 flex-1 rounded-none border-0 bg-transparent px-0 text-[18px] font-bold text-black shadow-none hover:bg-transparent print:[&_[role=button]]:hidden print:[&_svg]:hidden"
     />
-  )
-}
-
-/** 머리글의 LOT 번호 상자: LOT 번호(고쳐 쓸 수 있음) + 바코드. */
-export function LotBox({ lotNo, barcode, onLotNo }: { lotNo: string; barcode: string; onLotNo: (value: string) => void }) {
-  const svg = barcode ? barcodeSvg(barcode) : null
-  return (
-    <div className="flex w-[64mm] shrink-0 flex-col items-center rounded-md border-2 border-black px-3 py-1.5">
-      <span className="self-start text-[10px] font-bold text-slate-600">LOT No.</span>
-      <input
-        aria-label="LOT No."
-        value={lotNo}
-        autoComplete="off"
-        onChange={(event) => onLotNo(event.target.value)}
-        className="h-8 w-full bg-transparent text-center font-mono text-[24px] font-black tracking-tight text-black outline-none"
-      />
-      {svg ? (
-        <>
-          <div className="mt-0.5 h-[10mm] w-full [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
-          <span className="font-mono text-[10px] tracking-[0.2em] text-black">{barcode}</span>
-        </>
-      ) : (
-        <span className="mt-1 flex h-[13mm] w-full items-center justify-center text-[11px] text-slate-400 print:hidden">바코드 없음</span>
-      )}
-    </div>
   )
 }
 
@@ -239,28 +202,15 @@ export function DimCells({ items, onChange }: { items: PlatedItem[]; onChange: (
     <div className="grid grid-cols-7">
       {cells.map((cell, index) => (
         <div key={index} className="flex min-h-[17.5mm] min-w-0 flex-col justify-between border-b border-r border-black px-1.5 py-1 last:border-r-0">
-          <Select
-            value={cell.name || 'none'}
-            onValueChange={(value) => onChange(renumberPlated(cells.map((item, i) => (i === index ? { ...item, name: !value || value === 'none' ? '' : String(value) } : item))))}
-          >
-            <SelectTrigger
-              aria-label="항목"
-              className={cn('h-5 w-full justify-start gap-0 rounded-none border-0 bg-transparent px-0 text-[12px] font-bold text-slate-600 shadow-none hover:bg-slate-100 focus-visible:ring-0 print:hover:bg-transparent [&_svg]:hidden', !cell.name && 'font-normal text-slate-300 print:text-transparent')}
-            >
-              <span className="truncate">{cell.name || '항목'}</span>
-            </SelectTrigger>
-            <SelectContent className="min-w-32">
-              <SelectGroup>
-                <SelectItem value="none" className="py-2 text-sm text-muted-foreground">선택 안 함</SelectItem>
-                {cell.name && !(DIMENSION_NAMES as readonly string[]).includes(cell.name.replace(/ [①-⑧]$/, '')) && (
-                  <SelectItem value={cell.name} className="py-2 text-base font-bold">{cell.name}</SelectItem>
-                )}
-                {DIMENSION_NAMES.map((name) => (
-                  <SelectItem key={name} value={name} className="py-2 text-base font-bold">{name}</SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <FilterSelect
+            compact
+            label="항목"
+            className={cn('h-5 w-full gap-0 rounded-none border-0 bg-transparent px-0 text-[12px] text-slate-600 shadow-none hover:bg-slate-100 print:hover:bg-transparent [&>span]:font-bold [&>svg]:hidden', !cell.name && 'text-slate-300 print:text-transparent [&>span]:font-normal')}
+            value={cell.name}
+            options={['', ...(cell.name && !(DIMENSION_NAMES as readonly string[]).includes(cell.name.replace(/ [①-⑧]$/, '')) ? [cell.name] : []), ...DIMENSION_NAMES]}
+            format={(name) => name || (cell.name ? '선택 안 함' : '항목')}
+            onChange={(name) => onChange(renumberPlated(cells.map((item, i) => (i === index ? { ...item, name } : item))))}
+          />
           <label className="flex min-w-0 flex-1 cursor-text items-end">
             <input aria-label={cell.name || '치수'} value={cell.value} autoComplete="off" onChange={(event) => edit(index, { value: event.target.value })} className="h-8 min-w-0 flex-1 bg-transparent text-[18px] font-bold text-black outline-none" />
             <span className="shrink-0 pb-1.5 pl-1 text-[12px] font-semibold text-slate-500">mm</span>

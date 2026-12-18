@@ -16,6 +16,7 @@ const TAB_TO_CARD_TITLE: Record<string, string> = {
   daily: '설비 일상점검',
   '5s': '3정 5S',
   temp: '온/습도',
+  liquid: '액분석',
 }
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ floor?: string; tab?: string }> }) {
@@ -180,6 +181,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <div className="min-h-dvh">
       <FloorHome
+        key={`${selectedFloor}-${initialTabTitle ?? ''}`}
         selectedFloor={selectedFloor}
         floorStats={floorStats}
         cards={summaryCards}

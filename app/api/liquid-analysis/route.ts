@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { notifySpecOut, specLine } from '@/lib/spec-alerts'
 import { isLiquidLine, liquidLinesOf } from '@/lib/liquid-lines'
-import { canOperateFloor } from '@/lib/access'
+import { canOperateFloor, canWriteLiquidSheet } from '@/lib/access'
 import { apiError, authorize } from '@/lib/api-helpers'
 import { deleteRecord, listRecords, putRecord } from '@/lib/records'
 import {
@@ -53,6 +53,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const auth = await authorize(request, { editDenied: '액분석 기록을 저장할 권한이 없습니다.' })
   if ('response' in auth) return auth.response
+  if (!canWriteLiquidSheet(auth.user)) return apiError('액분석 기록시트는 연구소 담당자만 수정할 수 있습니다.', 403)
   const body = await request.json().catch(() => null)
   const floor = Number(body?.floor)
   const lineNo = Number(body?.lineNo)

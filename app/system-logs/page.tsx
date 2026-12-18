@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, AlertCircle, CheckCircle2, Clock3, RefreshCw, Search, ShieldAlert, Trash2 } from 'lucide-react'
+import { Activity, AlertCircle, RefreshCw, Search, ShieldAlert, Trash2 } from 'lucide-react'
 import { useAuth } from '@/components/auth/auth-context'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { describeAuditDetail } from '@/lib/audit-detail'
@@ -78,6 +78,7 @@ function getActionClass(action: string) {
 export default function SystemLogsPage() {
   const { user } = useAuth()
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
+  const [total, setTotal] = useState(0)
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -90,6 +91,7 @@ export default function SystemLogsPage() {
     try {
       await deleteLog(id)
       setLogs(current => current.filter(log => log.id !== id))
+      setTotal(current => current - 1)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '로그를 삭제하지 못했습니다.')
     } finally {
@@ -107,6 +109,7 @@ export default function SystemLogsPage() {
       if (!response.ok) throw new Error('로그를 불러오지 못했습니다.')
       const result = await response.json()
       setLogs(result.data ?? [])
+      setTotal(result.total ?? 0)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '로그를 불러오지 못했습니다.')
     } finally {
@@ -159,15 +162,9 @@ export default function SystemLogsPage() {
           }
         />
 
-        <section className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border bg-card p-4 shadow-sm"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Clock3 className="h-4 w-4" /> 전체 기록</div><p className="mt-2 text-2xl font-semibold">{logs.length}</p></div>
-          <div className="rounded-xl border bg-card p-4 shadow-sm"><div className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 text-emerald-500" /> 표시 중</div><p className="mt-2 text-2xl font-semibold">{filteredLogs.length}</p></div>
-          <div className="rounded-xl border bg-card p-4 shadow-sm"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Activity className="h-4 w-4 text-primary" /> 최근 활동</div><p className="mt-2 text-sm font-semibold">{logs[0] ? formatDate(logs[0].createdAt) : '기록 없음'}</p></div>
-        </section>
-
         <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
           <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><h2 className="text-sm font-semibold tracking-wide uppercase">활동 기록</h2><p className="mt-1 text-xs text-muted-foreground">최대 500개의 최근 기록을 표시합니다.</p></div>
+            <div><h2 className="text-sm font-semibold tracking-wide uppercase">활동 기록</h2><p className="mt-1 text-xs text-muted-foreground">전체 기록 {total.toLocaleString()}건 · 표시 중 {filteredLogs.length}건</p></div>
             <div className="relative w-full sm:w-72"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="사용자, 작업, 대상 검색" className="h-9 w-full rounded-md border bg-background pl-9 pr-3 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" /></div>
           </div>
           {error ? <div className="flex items-center gap-2 p-6 text-sm text-destructive"><AlertCircle className="h-4 w-4" /> {error}</div> : loading ? <div className="p-10 text-center text-sm text-muted-foreground">로그를 불러오는 중입니다.</div> : filteredLogs.length === 0 ? <div className="p-10 text-center text-sm text-muted-foreground">조건에 맞는 기록이 없습니다.</div> : <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-sm"><thead className="bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium">일시</th><th className="px-4 py-3 font-medium">사용자</th><th className="px-4 py-3 font-medium">작업</th><th className="px-4 py-3 font-medium">대상</th><th className="px-4 py-3 font-medium">상세 내용</th><th className="px-4 py-3 text-right font-medium">관리</th></tr></thead><tbody className="divide-y">{filteredLogs.map(log => <tr key={log.id} className="transition-colors hover:bg-muted/20"><td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatDate(log.createdAt)}</td><td className="px-4 py-3"><div className="font-medium">{log.userName}</div><div className="text-xs text-muted-foreground">{log.userId}</div></td><td className="px-4 py-3"><span className={`rounded-full px-2 py-1 text-xs font-medium ${getActionClass(log.action)}`}>{getActionLabel(log.action)}</span></td><td className="px-4 py-3 font-medium">{getAuditTargetLabel(log.target)}</td><td className="px-4 py-3"><LogDetail log={log} /></td><td className="whitespace-nowrap px-4 py-3 text-right"><button type="button" onClick={() => handleDelete(log.id)} disabled={deletingId === log.id} className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-red-200 px-2.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950/40" aria-label="로그 삭제"><Trash2 className="h-3.5 w-3.5" /> 삭제</button></td></tr>)}</tbody></table></div>}

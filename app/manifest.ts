@@ -3,7 +3,7 @@ import type { MetadataRoute } from 'next'
 /** 폰 '홈 화면에 추가'로 설치하면 /m(작업 현황)이 앱처럼 전체 화면으로 열린다. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'WOORI-HIP 작업 현황',
+    name: 'WOORI-HIP',
     short_name: 'WOORI-HIP',
     description: '입고 · 작업중 · 작업완료 · 출고 현황',
     id: '/m',

@@ -15,6 +15,9 @@ import {
   type EduCategory, type EduMonthMark, type EduPlanItem, type EduPlanMeta,
 } from '@/lib/education'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
+
+const EDU_METHODS = ['사내', '온라인', '집합(외부)', '현장(OJT)']
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => index)
 const CARD = 'rounded-2xl border bg-card p-5 shadow-sm'
@@ -334,10 +337,10 @@ function PlanItemDialog({ initial, col3Label, title, onClose, onSaved }: {
     }
   }
 
-  const field = (key: 'course' | 'subject' | 'sector' | 'target' | 'col3' | 'inst' | 'hours' | 'law', label: string, extra?: { list?: string; type?: string }) => (
+  const field = (key: 'course' | 'subject' | 'sector' | 'target' | 'col3' | 'inst' | 'hours' | 'law', label: string, extra?: { type?: string }) => (
     <label className="flex flex-col gap-1">
       <span className="text-xs font-semibold text-muted-foreground">{label}</span>
-      <Input value={draft[key]} onChange={(event) => set({ [key]: event.target.value })} list={extra?.list} type={extra?.type} step={extra?.type === 'number' ? '0.5' : undefined} min={extra?.type === 'number' ? '0' : undefined} />
+      <Input value={draft[key]} onChange={(event) => set({ [key]: event.target.value })} type={extra?.type} step={extra?.type === 'number' ? '0.5' : undefined} min={extra?.type === 'number' ? '0' : undefined} />
     </label>
   )
 
@@ -354,8 +357,22 @@ function PlanItemDialog({ initial, col3Label, title, onClose, onSaved }: {
             {field('subject', '교육과목')}
             {field('sector', '부문')}
             {field('target', '대상')}
-            {field('col3', col3Label, col3Label === '방법' ? { list: 'edu-plan-methods' } : undefined)}
-            <datalist id="edu-plan-methods"><option value="사내" /><option value="온라인" /><option value="집합(외부)" /><option value="현장(OJT)" /></datalist>
+            {col3Label === '방법' ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-muted-foreground">{col3Label}</span>
+                <FilterSelect
+                  compact
+                  label="방법"
+                  className="h-10 rounded-md"
+                  value={draft.col3}
+                  options={['', ...EDU_METHODS, ...(draft.col3 && !EDU_METHODS.includes(draft.col3) ? [draft.col3] : [])]}
+                  format={(method) => method || '선택'}
+                  onChange={(col3) => set({ col3 })}
+                />
+              </div>
+            ) : (
+              field('col3', col3Label)
+            )}
             {field('inst', '강사(교육기관)')}
             {field('hours', '시간(Hr)', { type: 'number' })}
             {field('law', '근거법령')}

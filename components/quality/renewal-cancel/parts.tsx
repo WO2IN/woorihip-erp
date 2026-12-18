@@ -1,16 +1,15 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Info } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, CirclePause, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { RENEWAL_KINDS, type RenewalKind, RENEWAL_VERDICTS, type RenewalVerdict, RENEWAL_BASIS, PROCESS_STEPS, CANCEL_REASONS, RETURN_CONDITIONS, type ExamHit, dotDate, passLine, type SchedulePerson, judgeClass } from './model'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 export function YearPicker({ year, years, onChange }: { year: string; years: string[]; onChange: (value: string) => void }) {
-  const [open, setOpen] = useState(false)
   const index = Math.max(0, years.indexOf(year))
 
   function shift(delta: number) {
@@ -29,36 +28,15 @@ export function YearPicker({ year, years, onChange }: { year: string; years: str
       >
         <ChevronLeft className="size-4" />
       </button>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10">
-          <CalendarRange className="size-4 text-sky-600" />
-          <span className="tabular-nums">{year}년</span>
-          <ChevronDown className={cn('size-3.5 text-slate-400 transition-transform', open && 'rotate-180')} />
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-52 gap-2 p-3">
-          <p className="text-[11px] font-semibold tracking-wide text-slate-400">연도</p>
-          <div className="grid grid-cols-2 gap-1">
-            {years.map((item) => {
-              const selected = item === year
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => { onChange(item); setOpen(false) }}
-                  className={cn(
-                    'rounded-lg px-2 py-2 text-sm tabular-nums transition-colors',
-                    selected
-                      ? 'bg-slate-800 font-semibold text-white'
-                      : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10',
-                  )}
-                >
-                  {item}년
-                </button>
-              )
-            })}
-          </div>
-        </PopoverContent>
-      </Popover>
+      <FilterSelect
+        compact
+        label="연도"
+        className="h-8 min-w-24 border-0 bg-transparent px-2 shadow-none"
+        value={year}
+        options={years}
+        format={(item) => `${item}년`}
+        onChange={onChange}
+      />
       <button
         type="button"
         aria-label="다음 연도"
@@ -480,20 +458,15 @@ export function CancelPanel({
             </label>
             <label className="block">
               <span className="text-[13px] font-semibold text-slate-600">사유</span>
-              <select className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={reasonPick} onChange={(event) => onReasonPick(event.target.value)}>
-                {CANCEL_REASONS.map((item) => <option key={item}>{item}</option>)}
-              </select>
+              <div className="mt-1.5">
+                <FilterSelect compact label="사유" className="w-full" value={reasonPick} options={[...CANCEL_REASONS]} onChange={onReasonPick} />
+              </div>
             </label>
             <label className="block">
               <span className={cn('text-[13px] font-semibold', actionKind === '정지' ? 'text-slate-600' : 'text-slate-400')}>복귀 조건 (정지 시)</span>
-              <select
-                className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-2 text-sm disabled:bg-slate-50 disabled:text-slate-400"
-                value={returnCondition}
-                disabled={actionKind !== '정지'}
-                onChange={(event) => onReturnCondition(event.target.value)}
-              >
-                {RETURN_CONDITIONS.map((item) => <option key={item}>{item}</option>)}
-              </select>
+              <div className="mt-1.5">
+                <FilterSelect compact label="복귀 조건" className="w-full" disabled={actionKind !== '정지'} value={returnCondition} options={[...RETURN_CONDITIONS]} onChange={onReturnCondition} />
+              </div>
             </label>
           </div>
           <div>

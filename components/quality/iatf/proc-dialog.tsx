@@ -9,6 +9,8 @@ import { uid, type Proc } from '@/lib/iatf/model'
 import { cn } from '@/lib/utils'
 import { useIatf } from './store'
 import { BTN, BTN_PRIMARY, Field, INPUT } from './ui'
+import { FilterSelect } from '@/components/shared/list-filters'
+import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 
 const GROUPS = [
   { id: 'COP', label: 'COP', hint: '고객지향' },
@@ -69,10 +71,9 @@ export function ProcDialog({ proc, onClose }: { proc: Proc | null; onClose: () =
                 </div>
               </Field>
               <Field label="주관부서" hint="여러 부서: 영업/품질">
-                <input value={p.dept} list="iatf-depts-2" onChange={(event) => update({ dept: event.target.value })} className={INPUT} />
+                <SearchableCombobox appearance="form" configName="iatf-depts" options={S.settings.depts} listAll clearable value={p.dept} onChange={(dept) => update({ dept })} onCreate={async (name) => name} createDescription="이 프로세스의 부서 이름으로 넣습니다." placeholder="부서 선택" />
               </Field>
             </div>
-            <datalist id="iatf-depts-2">{S.settings.depts.map((d) => <option key={d}>{d}</option>)}</datalist>
             <Field label="비고" className="mt-3.5"><input value={p.note} onChange={(event) => update({ note: event.target.value })} className={INPUT} /></Field>
           </Section>
 
@@ -91,9 +92,19 @@ export function ProcDialog({ proc, onClose }: { proc: Proc | null; onClose: () =
               </div>
             ) : <p className="rounded-lg border border-dashed px-3 py-2.5 text-[13px] text-muted-foreground">아직 연결된 조항이 없습니다. 아래에서 골라 추가하세요.</p>}
             <div className="mt-3 flex gap-2">
-              <select value={pick} onChange={(event) => setPick(event.target.value)} className={cn(INPUT, 'flex-1')}>
-                {CL.map((c) => <option key={c[0]} value={c[0]} disabled={p.cls.includes(c[0])}>{c[0]}  {c[1]}</option>)}
-              </select>
+              <div className="min-w-0 flex-1">
+                <FilterSelect
+                  compact
+                  search
+                  label="조항"
+                  className={cn(INPUT, 'w-full gap-1')}
+                  value={pick}
+                  options={CL.map((c) => c[0])}
+                  format={(cl) => [cl, CL.find((c) => c[0] === cl)?.[1]].filter(Boolean).join('  ')}
+                  disabledOption={(cl) => p.cls.includes(cl)}
+                  onChange={setPick}
+                />
+              </div>
               <button type="button" className={BTN} onClick={addClause} disabled={p.cls.includes(pick)}><Plus className="size-4" />조항 추가</button>
             </div>
           </Section>
@@ -105,10 +116,15 @@ export function ProcDialog({ proc, onClose }: { proc: Proc | null; onClose: () =
                   <div key={i} className="flex items-center gap-2">
                     <span className="w-5 shrink-0 text-center text-xs font-bold text-muted-foreground">{i + 1}</span>
                     <input value={item.q} placeholder="점검 질문" autoFocus={!item.q} onChange={(event) => update({ items: p.items.map((x, j) => (j === i ? { ...x, q: event.target.value } : x)) })} className={cn(INPUT, 'flex-1')} />
-                    <select value={item.cl} title="조항" onChange={(event) => update({ items: p.items.map((x, j) => (j === i ? { ...x, cl: event.target.value } : x)) })} className={cn(INPUT, 'w-28 font-mono text-[13px]')}>
-                      {[...new Set([...p.cls, item.cl])].filter(Boolean).map((x) => <option key={x}>{x}</option>)}
-                      <option value="">조항 없음</option>
-                    </select>
+                    <FilterSelect
+                      compact
+                      label="조항"
+                      className={cn(INPUT, 'w-28 gap-1 font-mono text-[13px]')}
+                      value={item.cl}
+                      options={['', ...new Set([...p.cls, item.cl].filter(Boolean))]}
+                      format={(cl) => cl || '조항 없음'}
+                      onChange={(cl) => update({ items: p.items.map((x, j) => (j === i ? { ...x, cl } : x)) })}
+                    />
                     <button type="button" aria-label={`${i + 1}번 항목 빼기`} className="flex size-9 shrink-0 items-center justify-center text-red-500 transition hover:scale-110 hover:text-red-700" onClick={() => update({ items: p.items.filter((_, j) => j !== i) })}>
                       <Trash2 className="size-4" />
                     </button>

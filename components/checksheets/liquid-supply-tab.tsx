@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { JSON_HEADERS, apiRequest } from '@/lib/auth-client'
 import { lineTitle, splitTank, type LiquidChemical, type LiquidFloor, type LiquidItem, type LiquidSupply } from '@/lib/liquid-analysis'
 import type { ProductionLine } from '@/lib/production-lines'
@@ -340,22 +340,20 @@ function SupplyDialog({ title, item, chemicals, onClose, onSaved }: {
 }
 
 function ChemicalSelect({ label, value, chemicals, onChange }: { label: string; value: string; chemicals: LiquidChemical[]; onChange: (id: string) => void }) {
-  const current = chemicals.find((chemical) => chemical.id === value)
+  const byId = new Map(chemicals.map((chemical) => [chemical.id, chemical]))
   return (
-    <Select value={value || null} onValueChange={(next) => onChange(next ? String(next) : '')}>
-      <SelectTrigger aria-label={label} className="h-9 w-full bg-background px-3">
-        <span className={cn('truncate', current ? 'font-semibold' : 'text-muted-foreground')}>{current?.name ?? '약품 고르기'}</span>
-      </SelectTrigger>
-      <SelectContent className="max-h-72">
-        <SelectGroup>
-          {chemicals.map((chemical) => (
-            <SelectItem key={chemical.id} value={chemical.id} className="py-2">
-              <span className="font-semibold">{chemical.name}</span>
-              {chemical.spec && <span className="ml-1.5 text-xs text-muted-foreground">{chemical.spec}</span>}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    <FilterSelect
+      compact
+      search
+      label={label}
+      className="w-full px-3"
+      value={value}
+      options={chemicals.map((chemical) => chemical.id)}
+      format={(id) => {
+        const chemical = byId.get(id)
+        return chemical ? `${chemical.name}${chemical.spec ? ` · ${chemical.spec}` : ''}` : '약품 고르기'
+      }}
+      onChange={onChange}
+    />
   )
 }

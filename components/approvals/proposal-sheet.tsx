@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { ProposalFormType } from '@/lib/approval'
 import { ProposalBodyEditor, ProposalBodyView } from '@/components/approvals/proposal-body-editor'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 export interface ProposalStamp {
   label: '작성' | '검토' | '승인'
@@ -244,16 +245,14 @@ function PlainDate({ value, onChange }: { value: string; onChange: (value: strin
 function PlainRetention({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <label className="relative block h-7 cursor-pointer">
-      <span className="block text-sm leading-7">{value}</span>
-      <select
-        aria-label="보존년한"
+      <FilterSelect
+        compact
+        label="보존년한"
+        className="h-7 w-full justify-center gap-0 border-0 bg-transparent px-0 text-sm shadow-none [&>span]:text-center [&>svg]:hidden"
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="absolute inset-0 cursor-pointer opacity-0"
-      >
-        {!(RETENTION_PERIODS as readonly string[]).includes(value) && value ? <option value={value}>{value}</option> : null}
-        {RETENTION_PERIODS.map((item) => <option key={item} value={item}>{item}</option>)}
-      </select>
+        options={[...(!(RETENTION_PERIODS as readonly string[]).includes(value) && value ? [value] : []), ...RETENTION_PERIODS]}
+        onChange={onChange}
+      />
     </label>
   )
 }

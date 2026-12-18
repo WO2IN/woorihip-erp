@@ -1,78 +1,56 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { toast } from 'sonner'
-import { docHTML, WORD_CSS } from '@/lib/iatf/forms'
+import { WORD_CSS } from '@/lib/iatf/forms'
 import { getP, isCar, nextCarNo, setP, syncFind, type Audit, type DocKey } from '@/lib/iatf/model'
+import { FormBody, type FormHandlers } from './form-views'
 import { useIatf } from './store'
 
 /**
- * 서식(A4) 한 종류를 그린다. 서식 HTML 은 lib/iatf/forms.ts 가 만들고,
+ * 서식(A4) 한 종류를 그린다. 서식 화면은 form-views.tsx 가 그리고,
  * 노란 칸 입력 · □/■ 누르기 · 사진 첨부는 여기서 받아 심사 데이터에 바로 넣는다.
- * 입력할 때마다 서식을 다시 그리면 커서가 튀므로, 서식은 종류·심사가 바뀌거나 사진을 넣을 때만 다시 그린다.
+ * 노란 칸은 입력 중에 다시 그리지 않는다 (커서가 튀므로).
  */
 export function FormDoc({ audit, kind, carIdx = null, docRef }: { audit: Audit; kind: DocKey; carIdx?: number | null; docRef?: React.RefObject<HTMLDivElement | null> }) {
   const { S, touch, commit } = useIatf()
   const innerRef = useRef<HTMLDivElement>(null)
   const ref = docRef ?? innerRef
-  const [nonce, setNonce] = useState(0)
 
-  useEffect(() => {
-    if (ref.current) ref.current.innerHTML = docHTML(S, audit, kind, carIdx)
-    // 입력 중에는 다시 그리지 않는다 (위 설명).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audit.id, kind, carIdx, nonce])
-
-  function onInput(event: React.FormEvent<HTMLDivElement>) {
-    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-b]')
-    if (!target) return
-    const path = target.dataset.b as string
-    setP(audit, path, target.innerText.replace(/\n$/, ''))
-    let match = path.match(/^finds\.(\d+)\.txt$/)
-    if (match) audit.finds[+match[1]].txtEd = 1
-    match = path.match(/^checks\.(\d+)\.items\.(\d+)\.res$/)
-    if (match) {
-      const item = audit.checks[+match[1]].items[+match[2]]
-      if (item.ev === 'NO' || item.ev === '#') syncFind(audit, +match[1], +match[2])
-    }
-    touch()
-  }
-
-  function onClick(event: React.MouseEvent<HTMLDivElement>) {
-    const target = event.target as HTMLElement
-    const img = target.closest<HTMLElement>('[data-img]')
-    if (img) {
+  const handlers: FormHandlers = {
+    onText(path, text) {
+      setP(audit, path, text)
+      let match = path.match(/^finds\.(\d+)\.txt$/)
+      if (match) audit.finds[+match[1]].txtEd = 1
+      match = path.match(/^checks\.(\d+)\.items\.(\d+)\.res$/)
+      if (match) {
+        const item = audit.checks[+match[1]].items[+match[2]]
+        if (item.ev === 'NO' || item.ev === '#') syncFind(audit, +match[1], +match[2])
+      }
+      touch()
+    },
+    onCheck(path) {
+      setP(audit, path, getP(audit, path) ? 0 : 1)
+      // 심사유형 등은 다른 화면에도 보이므로 다시 그린다.
+      commit()
+    },
+    onRadio(path, value) {
+      setP(audit, path, getP(audit, path) === value ? '' : value)
+      // CAR 등급을 바꿔 CAR 번호가 없으면 새로 붙인다.
+      const grade = path.match(/^finds\.(\d+)\.grade$/)
+      if (grade) {
+        const find = audit.finds[+grade[1]]
+        if (isCar(find) && !find.carNo) find.carNo = nextCarNo(audit)
+      }
+      commit()
+    },
+    onImage(path) {
       pickImage((dataUrl) => {
-        setP(audit, img.dataset.img as string, dataUrl)
+        setP(audit, path, dataUrl)
         commit(undefined, true)
-        setNonce((value) => value + 1)
         toast.success('사진을 첨부했습니다')
       })
-      return
-    }
-    const box = target.closest<HTMLElement>('.ck')
-    if (!box) return
-    if (box.dataset.k) {
-      const next = !getP(audit, box.dataset.k)
-      setP(audit, box.dataset.k, next ? 1 : 0)
-      box.textContent = (next ? '■' : '□') + (box.textContent ?? '').slice(1)
-      // 심사유형 등은 다른 화면에도 보이므로 다시 그린다 (서식은 그대로).
-      commit()
-      return
-    }
-    const path = box.dataset.r as string
-    const value = getP(audit, path) === box.dataset.v ? '' : box.dataset.v
-    setP(audit, path, value)
-    // CAR 등급을 바꿔 CAR 번호가 없으면 새로 붙인다.
-    const grade = path.match(/^finds\.(\d+)\.grade$/)
-    if (grade) {
-      const find = audit.finds[+grade[1]]
-      if (isCar(find) && !find.carNo) find.carNo = nextCarNo(audit)
-    }
-    ref.current?.querySelectorAll<HTMLElement>(`.ck[data-r="${path}"]`).forEach((item) => {
-      item.textContent = (item.dataset.v === value ? '■' : '□') + (item.textContent ?? '').slice(1)
-    })
-    commit()
+    },
   }
 
   function onPaste(event: React.ClipboardEvent<HTMLDivElement>) {
@@ -83,7 +61,9 @@ export function FormDoc({ audit, kind, carIdx = null, docRef }: { audit: Audit; 
 
   return (
     <div className="overflow-x-auto pb-5">
-      <div ref={ref} className="iatf-doc" onInput={onInput} onClick={onClick} onPaste={onPaste} />
+      <div ref={ref} className="iatf-doc" onPaste={onPaste}>
+        <FormBody S={S} a={audit} k={kind} carIdx={carIdx} handlers={handlers} />
+      </div>
     </div>
   )
 }

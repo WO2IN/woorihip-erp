@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canManageQualityRecords } from '@/lib/auth'
+import { canEdit, canManageQualityRecords } from '@/lib/auth'
 import {
   APPROVAL_STEPS,
   INTERNAL_AUDITOR_EXAM_COLLECTION,
@@ -36,8 +36,13 @@ function approvals(value: unknown): InternalAuditorExamApproval[] | null {
   return rows
 }
 
-export async function GET() {
-  const data = await listRecords<InternalAuditorExamRecord>(INTERNAL_AUDITOR_EXAM_COLLECTION)
+export async function GET(request: NextRequest) {
+  const auth = await authorize(request)
+  if ('response' in auth) return auth.response
+  const { user } = auth
+  const all = await listRecords<InternalAuditorExamRecord>(INTERNAL_AUDITOR_EXAM_COLLECTION)
+  // 관리자가 아니면 본인 기록만 준다 (남의 답안이 정답지가 되지 않게)
+  const data = canManageQualityRecords(user.role) ? all : all.filter((row) => row.examinee === user.displayName)
   return NextResponse.json({ data })
 }
 
@@ -45,8 +50,8 @@ export async function POST(request: NextRequest) {
   const auth = await authorize(request)
   if ('response' in auth) return auth.response
   const { user } = auth
-  if (!canManageQualityRecords(user.role)) {
-    return apiError('관리자만 저장할 수 있습니다.', 403)
+  if (!canEdit(user.role)) {
+    return apiError('담당자 이상만 저장할 수 있습니다.', 403)
   }
 
   const body = await request.json().catch(() => null)
@@ -70,19 +75,25 @@ export async function POST(request: NextRequest) {
     return apiError('답안이 올바르지 않습니다.', 400)
   }
 
+  // 담당자는 본인 시험만 저장하고, 결재 서명은 넣지 못한다
+  const manager = canManageQualityRecords(user.role)
+  if (!manager && examinee !== user.displayName) {
+    return apiError('본인 시험만 저장할 수 있습니다.', 403)
+  }
+
   const graded = scoreExam(paperId, rawAnswers)
   if (!graded) {
     return apiError('모든 문항을 고른 뒤 저장해 주세요.', 400)
   }
 
-  const mergedApprovals = await mergeExamApprovalsForSave(
+  const mergedApprovals = manager ? await mergeExamApprovalsForSave(
     INTERNAL_AUDITOR_EXAM_COLLECTION,
     graded.paper.id,
     examineeId,
     examinee,
     signed,
     basedOnId,
-  )
+  ) : []
 
   const record: InternalAuditorExamRecord = {
     id: crypto.randomUUID(),

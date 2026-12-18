@@ -14,6 +14,9 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url
 ).toString()
 
+/** 화면에 100%로 표시하는 실제 배율 (원본 크기의 1.4배) */
+const BASE_SCALE = 1.4
+
 interface PdfDragPreviewProps {
   file: File
 }
@@ -230,7 +233,7 @@ export function PdfDragPreview({ file }: PdfDragPreviewProps) {
                     <Page
                     key={index}
                     pageNumber={index + 1}
-                    scale={scale}
+                    scale={scale * BASE_SCALE}
                     rotate={rotation}
                     renderTextLayer={false}
                     renderAnnotationLayer={false}

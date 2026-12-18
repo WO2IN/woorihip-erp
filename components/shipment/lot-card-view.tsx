@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
-import { Barcode, Copy, Printer, Save } from 'lucide-react'
+import { Barcode, Copy, Printer, Save, Tag } from 'lucide-react'
 import { DocStatusMenu, docStatusOf, docStatusPatch } from '@/components/shipment/doc-status-menu'
+import { printMoveTags } from '@/lib/move-tag'
 import { useAuth } from '@/components/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
@@ -23,7 +24,7 @@ import { useEmbedPreview } from '@/hooks/use-embed-preview'
 import { cn } from '@/lib/utils'
 import { defaultLotNo } from '@/lib/lot'
 import { explorerQuantity, Card, normalizeCard, readLocalCards, clearLocalCards, metalChunk, platingToSpec, JudgeKey, JUDGED_FIELDS, dimensionDefaults, canWriteLotCards, nextSeqNo, nextLotNo, cardName } from '@/components/shipment/lot-card/model'
-import { ApprovalBox, Block, Cell, CheckItem, CheckRow, Choice, DimCells, JUDGES, ListInput, LotBox, OK_NG, SpecInput, TextInput, WeightInput, splitWeight } from '@/components/shipment/lot-card/fields'
+import { ApprovalBox, Block, Cell, CheckItem, CheckRow, Choice, DimCells, JUDGES, ListInput, OK_NG, SpecInput, TextInput, WeightInput, splitWeight } from '@/components/shipment/lot-card/fields'
 
 /** '20261209-01' → 제목 '2026-12-09', 아래 줄은 전체 로트번호. 이 모양이 아니면 로트번호를 제목으로 그대로 쓴다. */
 function lotCardTitles(lotNo: string): { title: string; subtitle?: string } {
@@ -51,10 +52,11 @@ export function LotCardView() {
   const [activeId, setActiveId] = useState('')
   const [ready, setReady] = useState(false)
   const [companies, setCompanies] = useState<string[]>([])
-  const [platingRows, setPlatingRows] = useState<{ company: string; product: string; gold: string; nickel: string; gap?: string; plateWidth?: string }[]>([])
+  const [platingRows, setPlatingRows] = useState<{ company: string; product: string; gold: string; nickel: string; tin: string; silver: string; gap?: string; plateWidth?: string }[]>([])
   const [pendingDelete, setPendingDelete] = useState<Card | null>(null)
   const [moving, setMoving] = useState(false)
-  const openedQuery = useRef(false)
+  /** 주소(?open=)로 이미 연 카드. 화면을 띄운 채 다른 카드로 넘어오면 다시 연다. */
+  const openedQuery = useRef<string | null>(null)
   const savedSnapshot = useRef<Map<string, string>>(new Map())
   const articleRef = useRef<HTMLElement>(null)
   const [finishing, setFinishing] = useState(false)
@@ -104,15 +106,15 @@ export function LotCardView() {
   }, [])
 
   useEffect(() => {
-    if (!ready || openedQuery.current) return
+    if (!ready) return
     const id = searchParams.get('open')
-    if (!id) {
-      openedQuery.current = true
-      return
-    }
+    if (!id) return
+    // at 은 같은 카드를 다시 고른 것도 알아차리기 위한 값이다.
+    const request = `${id}|${searchParams.get('at') ?? ''}`
+    if (openedQuery.current === request) return
     const found = cards.find((item) => item.id === id)
     if (!found) return
-    openedQuery.current = true
+    openedQuery.current = request
     setActiveId(found.id)
   }, [ready, cards, searchParams])
 
@@ -204,7 +206,8 @@ export function LotCardView() {
     const values = [...new Set(platingMatches.flatMap((row) => {
       const nickel = metalChunk(row.nickel, metal, metal === 'Ni')
       const gold = metalChunk(row.gold, metal, metal === 'Au')
-      return [nickel, gold].map(platingToSpec).filter(Boolean)
+      const tin = metalChunk(row.tin, metal, metal === 'Sn')
+      return [nickel, gold, tin].map(platingToSpec).filter(Boolean)
     }))]
     return values.length === 1 ? values[0] : ''
   }
@@ -260,8 +263,10 @@ export function LotCardView() {
             body: JSON.stringify(card),
           })),
         ])
-        if (!results.every((response) => response.ok)) {
-          toast.error('이력카드를 데이터베이스에 저장하지 못했습니다.')
+        const failed = results.find((response) => !response.ok)
+        if (failed) {
+          const reason = await failed.json().catch(() => null)
+          toast.error(reason?.error || '이력카드를 데이터베이스에 저장하지 못했습니다.')
           return
         }
         for (const id of removed) savedSnapshot.current.delete(id)
@@ -313,7 +318,7 @@ export function LotCardView() {
   async function saveToExplorer(quiet = false) {
     if (!card || finishing) return false
     if (!articleRef.current) {
-      if (!quiet) toast.error('이력카드 화면을 찾지 못해 문서탐색기에 저장하지 못했습니다.')
+      if (!quiet) toast.error('이력카드 화면을 찾지 못해 문서관리에 저장하지 못했습니다.')
       return false
     }
     setFinishing(true)
@@ -334,7 +339,7 @@ export function LotCardView() {
         ...explorerQuantity(card),
       })
       if (!quiet) {
-        if (saved.ok) toast.success('문서탐색기에 이력카드로 저장했습니다.')
+        if (saved.ok) toast.success('문서관리에 이력카드로 저장했습니다.')
         else toast.error(saved.error)
       }
       return saved.ok
@@ -379,8 +384,8 @@ export function LotCardView() {
       if (rest.length) { setActiveId(rest[0]); return }
       if (run.back) setActiveId(run.back)
       setBulkTotal(0)
-      if (run.fail) toast.error(`문서탐색기에 ${run.ok}장 저장, ${run.fail}장은 저장하지 못했습니다.`)
-      else toast.success(`이력카드 ${run.ok}장을 문서탐색기에 저장했습니다.`)
+      if (run.fail) toast.error(`문서관리에 ${run.ok}장 저장, ${run.fail}장은 저장하지 못했습니다.`)
+      else toast.success(`이력카드 ${run.ok}장을 문서관리에 저장했습니다.`)
     })()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bulkQueue, card?.id])
@@ -422,6 +427,24 @@ export function LotCardView() {
     }
     setPendingDelete(null)
   }
+
+  /** 체크한 카드가 있으면 그 카드들, 없으면 보고 있는 카드의 공정이동전표를 뽑는다. */
+  function printTags() {
+    if (!card) return
+    const targets = picked.length ? siblings.filter((item) => picked.includes(item.id)) : [card]
+    printMoveTags(targets.map((item) => ({
+      ...item,
+      product: item.spec || item.product,
+      // 순번을 안 적은 카드는 목록 안의 롤 번호를 찍어, 바코드 조회 창의 번호와 맞춘다.
+      seqNo: item.seqNo || (item.sortOrder ? String(item.sortOrder) : ''),
+      platingSpec: [['Ni', item.niSpec], ['Au', item.auSpec], ['Sn', item.snSpec]].filter(([, value]) => value.trim()).map(([metal, value]) => `${metal} ${value}`).join(' / '),
+    })))
+  }
+
+  /** 같은 입고의 다른 이력카드 중 가장 먼저 만든 카드에 적힌 고객 LOT */
+  const sharedCustomerLot = [...siblings]
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .find((item) => item.id !== card?.id && item.customerLot.trim())?.customerLot ?? ''
 
   async function goToOutgoing() {
     if (!card || moving) return
@@ -505,6 +528,9 @@ export function LotCardView() {
                   <Copy className="h-4 w-4" /> 복사
                 </Button>
               )}
+              <Button variant="outline" className={BAND_BUTTON} disabled={!card} onClick={printTags} title="제품에 붙여 다니는 작은 표를 출력합니다. 목록에서 체크하면 여러 장을 한 번에 뽑습니다.">
+                <Tag className="h-4 w-4" /> {picked.length ? `공정이동전표 (${picked.length}장)` : '공정이동전표'}
+              </Button>
               <Button className={BAND_BUTTON_PRIMARY} disabled={!card} onClick={() => window.print()}>
                 <Printer className="h-4 w-4" /> 인쇄
               </Button>
@@ -564,13 +590,12 @@ export function LotCardView() {
         {card ? (
       <div className="flex min-w-0 flex-1 flex-col items-center overflow-x-auto">
         <article ref={articleRef} inert={embed} className={cn('lot-card-sheet flex h-[297mm] w-[210mm] max-w-full shrink-0 flex-col gap-[3.5mm] bg-white px-[5mm] py-[5mm] text-black shadow-md ring-1 ring-black/10 print:shadow-none print:ring-0', !canWrite && '[&_input]:pointer-events-none [&_select]:pointer-events-none [&_textarea]:pointer-events-none [&_button]:pointer-events-none [&_[role=button]]:pointer-events-none')}>
-          {/* 머리글: 로고·제목 | LOT 번호·바코드 | 결재 */}
-          <header className="flex items-stretch gap-3 border-b-[3px] border-black pb-2.5">
+          {/* 머리글: 로고·제목 | 결재 */}
+          <header className="flex min-h-[27mm] items-stretch gap-3 border-b-[3px] border-black pb-2.5">
             <div className="flex min-w-0 flex-1 flex-col justify-between">
               <img src="/logo.png" alt="WOORI" className="h-10 w-auto self-start object-contain" />
               <h2 className="whitespace-nowrap text-[25px] font-black tracking-[0.06em] text-black">LOT 이력카드</h2>
             </div>
-            <LotBox lotNo={card.lotNo} barcode={card.barcode} onLotNo={(lotNo) => patch({ lotNo })} />
             <ApprovalBox name={user?.displayName || user?.username || ''} jobTitle={user?.jobTitle} />
           </header>
 
@@ -591,7 +616,15 @@ export function LotCardView() {
               }} onOptionsChange={() => undefined} creatable={false} />
             </Cell>
             <Cell label="입고일자"><TextInput type="date" value={card.receivedAt} onChange={(receivedAt) => patch({ receivedAt })} /></Cell>
-            <Cell label="고객 LOT No."><TextInput value={card.customerLot} onChange={(customerLot) => patch({ customerLot })} /></Cell>
+            <Cell label="고객 LOT No.">
+              <TextInput value={card.customerLot} onChange={(customerLot) => patch({ customerLot })} />
+              {canWrite && sharedCustomerLot && sharedCustomerLot !== card.customerLot && (
+                // 입력칸 뒤에 둔다. 앞에 두면 칸(label)을 눌렀을 때 버튼이 눌린다.
+                <button type="button" data-capture-skip onClick={() => patch({ customerLot: sharedCustomerLot })} title={`다른 이력카드의 고객 LOT: ${sharedCustomerLot}`} className="no-print ml-1 shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2 py-0.5 text-[12px] font-bold text-slate-700 hover:bg-slate-100">
+                  가져오기
+                </button>
+              )}
+            </Cell>
             <Cell label="원자재 업체"><TextInput value={card.materialVendor} onChange={(materialVendor) => patch({ materialVendor })} /></Cell>
             <Cell label="순번 · 롤수">
               <input aria-label="순번" value={card.seqNo} autoComplete="off" onChange={(event) => patch({ seqNo: event.target.value })} className="h-8 min-w-[1ch] bg-transparent text-[18px] font-bold text-black outline-none [field-sizing:content]" />

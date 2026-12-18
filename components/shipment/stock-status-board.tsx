@@ -1,12 +1,11 @@
 'use client'
 
 import { useId, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, Package, TrendingDown } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
+import { ArrowDown, ArrowUp, Package, TrendingDown } from 'lucide-react'
 import { Area, Bar, CartesianGrid, ComposedChart, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts'
 import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
 import { LedgerEntry, displayDate, formatQuantity } from '@/lib/stock'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const cardClass = 'rounded-2xl border border-border bg-card shadow-[0_1px_3px_oklch(0_0_0/0.06),0_4px_12px_oklch(0_0_0/0.04)]'
 
@@ -265,33 +264,17 @@ function YearSelect({
   value: string
   onChange: (year: string) => void
 }) {
-  const [open, setOpen] = useState(false)
   if (!value) return null
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 rounded-full bg-sky-100 px-3 text-sm font-semibold text-sky-950 dark:bg-sky-500/20 dark:text-sky-100">
-        {value}년
-        <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-32 gap-0.5 p-1">
-        {years.map((year) => (
-          <button
-            key={year}
-            type="button"
-            onClick={() => {
-              onChange(year)
-              setOpen(false)
-            }}
-            className={cn(
-              'flex w-full rounded-md px-3 py-1.5 text-left text-sm',
-              year === value ? 'bg-sky-100 font-semibold text-sky-950 dark:bg-sky-500/20 dark:text-sky-100' : 'hover:bg-muted',
-            )}
-          >
-            {year}년
-          </button>
-        ))}
-      </PopoverContent>
-    </Popover>
+    <FilterSelect
+      compact
+      label="연도"
+      className="h-8 min-w-24 rounded-full border-0 bg-sky-100 px-3 text-sky-950 dark:bg-sky-500/20 dark:text-sky-100 [&>span]:font-semibold"
+      value={value}
+      options={years}
+      format={(year) => `${year}년`}
+      onChange={onChange}
+    />
   )
 }
 

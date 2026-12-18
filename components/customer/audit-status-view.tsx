@@ -12,7 +12,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDotDate } from '@/lib/date-utils'
 import { AUDIT_KIND_LABEL, asKind, openOf, rateOf, statusOf, type AuditKind as Kind, type AuditRow } from '@/lib/customer-audit'
@@ -21,21 +20,6 @@ import { cn } from '@/lib/utils'
 
 const EMPTY_ROW: Omit<AuditRow, 'id'> = {
   kind: 'QSA', company: '', scope: '', auditDate: '', count: 0, done: 0, dueDate: '', closeDate: '', doneDate: '', dept: '', owner: '',
-}
-
-const SELECT_EMPTY = '__select_empty__'
-
-function PersonOptionLabel({ label }: { label: string }) {
-  const space = label.indexOf(' ')
-  if (space <= 0) return <span className="font-medium">{label}</span>
-  const rank = label.slice(0, space)
-  const name = label.slice(space + 1)
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{rank}</span>
-      <span className="truncate font-medium text-foreground">{name}</span>
-    </span>
-  )
 }
 
 function totalOf(row: AuditRow) {
@@ -505,11 +489,15 @@ function AuditFormDialog({ open, onOpenChange, initial, saving, onSubmit }: {
           <FormSection title="심사 정보">
             <div className="grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_10rem]">
               <FormField label="구분">
-                <select value={form.kind} onChange={(event) => set('kind', event.target.value as Kind)} className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm">
-                  <option value="QSA">QSA · 품질심사</option>
-                  <option value="QPA">QPA · 공정심사</option>
-                  <option value="SELF">자체 Audit · 고객 요청</option>
-                </select>
+                <FilterSelect
+                  compact
+                  label="구분"
+                  className="w-full"
+                  value={form.kind}
+                  options={['QSA', 'QPA', 'SELF']}
+                  format={(kind) => ({ QSA: 'QSA · 품질심사', QPA: 'QPA · 공정심사', SELF: '자체 Audit · 고객 요청' })[kind] ?? kind}
+                  onChange={(kind) => set('kind', kind as Kind)}
+                />
               </FormField>
               <FormField label="고객사 *">
                 <SearchableCombobox
@@ -563,49 +551,28 @@ function AuditFormDialog({ open, onOpenChange, initial, saving, onSubmit }: {
           <FormSection title="담당">
             <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="담당부서">
-                <Select
-                  value={form.dept || SELECT_EMPTY}
-                  onValueChange={(value) => changeDept(!value || value === SELECT_EMPTY ? '' : value)}
-                >
-                  <SelectTrigger aria-label="담당부서" className="h-9 w-full bg-background">
-                    {form.dept || '부서 선택'}
-                  </SelectTrigger>
-                  <SelectContent className="max-h-60">
-                    <SelectGroup>
-                      <SelectItem value={SELECT_EMPTY} className="py-2 text-muted-foreground">
-                        부서 선택
-                      </SelectItem>
-                      {deptOptions.map((name) => (
-                        <SelectItem key={name} value={name} className="py-2">
-                          <span className="font-medium">{name}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
+                <FilterSelect
+                  compact
+                  label="담당부서"
+                  className="w-full bg-background"
+                  value={form.dept}
+                  options={['', ...deptOptions]}
+                  format={(name) => name || '부서 선택'}
+                  onChange={changeDept}
+                />
               </FormField>
               <FormField label="담당자">
-                <Select
+                <FilterSelect
+                  compact
+                  search
+                  label="담당자"
+                  className="w-full bg-background"
                   disabled={!form.dept}
-                  value={form.owner || SELECT_EMPTY}
-                  onValueChange={(value) => set('owner', !value || value === SELECT_EMPTY ? '' : value)}
-                >
-                  <SelectTrigger aria-label="담당자" className="h-9 w-full bg-background disabled:opacity-60">
-                    {form.owner ? <PersonOptionLabel label={form.owner} /> : form.dept ? '담당자 선택' : '부서를 먼저 선택'}
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72 p-1">
-                    <SelectGroup>
-                      <SelectItem value={SELECT_EMPTY} className="py-2.5 text-muted-foreground">
-                        {form.dept ? '담당자 선택' : '부서를 먼저 선택'}
-                      </SelectItem>
-                      {ownerOptions.map((name) => (
-                        <SelectItem key={name} value={name} className="py-2.5">
-                          <PersonOptionLabel label={name} />
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
+                  value={form.owner}
+                  options={['', ...ownerOptions]}
+                  format={(name) => name || (form.dept ? '담당자 선택' : '부서를 먼저 선택')}
+                  onChange={(name) => set('owner', name)}
+                />
               </FormField>
             </div>
           </FormSection>

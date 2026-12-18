@@ -62,7 +62,7 @@ export function ListHeader({
   onToggleAll: () => void
 }) {
   return (
-    <div className="sticky -top-4 z-10 flex items-center gap-3 border-b border-border bg-muted px-4 py-2 shadow-[0_1px_0_0_var(--border)]">
+    <div className="sticky -top-4 z-10 flex items-center gap-3 rounded-xl border border-l-4 border-l-transparent bg-muted px-4 py-2">
       <button
         type="button"
         aria-label="전체 선택"
@@ -73,7 +73,6 @@ export function ListHeader({
           ? <CheckSquare className="h-5 w-5 text-primary" />
           : <Square className="h-5 w-5 text-muted-foreground" />}
       </button>
-      <div className="w-9 shrink-0" />
       <div className={cn('min-w-0 flex-1', LIST_GRID)}>
         {LIST_COLUMNS.map(column => (
           <button

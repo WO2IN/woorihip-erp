@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { homeFloor } from '@/lib/access'
 import { JSON_HEADERS } from '@/lib/auth-client'
@@ -744,47 +744,30 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="층">
-                    <Select
+                    <FilterSelect
+                      compact
+                      label="층"
+                      className="h-10 rounded-md"
+                      disabled={lockedFloor != null}
                       value={form.floor}
-                      onValueChange={(value) => {
-                        const floor = String(value ?? form.floor)
+                      options={['1', '2', '3']}
+                      format={(item) => `${item}층`}
+                      onChange={(floor) => {
                         if (floor === form.floor) return
                         setForm({ ...form, floor, line: '', ...(editingId ? {} : { quantityUnit: defaultUnit(floor) }) })
                       }}
-                      disabled={lockedFloor != null}
-                    >
-                      <SelectTrigger aria-label="층" className="h-10 w-full bg-background px-3 disabled:opacity-70">
-                        <span>{form.floor}층</span>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {['1', '2', '3'].map((item) => (
-                            <SelectItem key={item} value={item} className="py-2">
-                              <span className="font-medium">{item}층</span>
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                    />
                   </Field>
                   <Field label="라인 (선택)">
-                    <Select value={form.line || 'none'} onValueChange={(value) => setForm({ ...form, line: !value || value === 'none' ? '' : String(value) })}>
-                      <SelectTrigger aria-label="라인" className="h-10 w-full bg-background px-3">
-                        <span className={cn(!form.line && 'text-muted-foreground')}>
-                          {form.line ? lineName(Number(form.floor), Number(form.line)) : '라인 선택'}
-                        </span>
-                      </SelectTrigger>
-                      <SelectContent className="max-h-72">
-                        <SelectGroup>
-                          <SelectItem value="none" className="py-2 text-muted-foreground">선택 안 함</SelectItem>
-                          {linesOf(Number(form.floor)).map((item) => (
-                            <SelectItem key={item.no} value={String(item.no)} className="py-2">
-                              <span className="font-medium">{lineName(Number(form.floor), item.no)}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                    <FilterSelect
+                      compact
+                      label="라인"
+                      className="h-10 rounded-md"
+                      value={form.line}
+                      options={['', ...linesOf(Number(form.floor)).map((item) => String(item.no))]}
+                      format={(item) => (item ? lineName(Number(form.floor), Number(item)) : '선택 안 함')}
+                      onChange={(line) => setForm({ ...form, line })}
+                    />
                   </Field>
                 </div>
                 <Field label="로트번호 (선택)">
@@ -796,20 +779,16 @@ export function InboundRegisterView({ embedded = false, openFormSignal = 0, onCh
                     {!editingId && form.quantityUnit !== 'R' && (
                       <Input type="number" min="0" step="1" aria-label="롤 수 (선택)" title="롤 수를 알면 적기 — 롤마다 이력카드를 미리 만듭니다" value={form.rollCount} onChange={(event) => setSplitForm({ ...form, rollCount: event.target.value })} placeholder="롤 수" className="w-24 shrink-0" />
                     )}
-                    <Select value={form.quantityUnit} onValueChange={(value) => setSplitForm({ ...form, quantityUnit: String(value ?? form.quantityUnit) })}>
-                      <SelectTrigger aria-label="단위" className="h-10 w-24 shrink-0 bg-background px-3">
-                        <span>{form.quantityUnit}</span>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {UNITS.map((unit) => (
-                            <SelectItem key={unit} value={unit} className="py-2">
-                              <span className="font-medium">{unit}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                    <div className="w-24 shrink-0">
+                      <FilterSelect
+                        compact
+                        label="단위"
+                        className="h-10 rounded-md"
+                        value={form.quantityUnit}
+                        options={[...UNITS]}
+                        onChange={(unit) => setSplitForm({ ...form, quantityUnit: unit })}
+                      />
+                    </div>
                   </div>
                 </Field>
                 </div>

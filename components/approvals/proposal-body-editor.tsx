@@ -5,6 +5,7 @@ import { Image as ImageIcon, List, ListIndentDecrease, ListIndentIncrease, ListO
 import { toast } from 'sonner'
 import { RICH_IMAGE_COUNT_MAX, RICH_IMAGE_DATA_MAX, RICH_TEXT_HTML_MAX, richTextPlain, sanitizeRichText } from '@/lib/rich-text'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const FONTS = [
   { label: '나눔고딕', value: 'Nanum Gothic' },
@@ -213,12 +214,24 @@ export function ProposalBodyEditor({ value, onChange, label = '품의 내용' }:
     <div className="bg-white">
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700&display=swap" />
       <div className="flex flex-nowrap items-center gap-0.5 border-b border-slate-300 bg-slate-50 px-1 py-1 [&>*]:shrink-0" onMouseDownCapture={remember}>
-        <select value={font} onMouseDown={remember} onChange={(event) => applyFont(event.target.value)} className="h-6 w-20 rounded border border-slate-300 bg-white px-1 text-[11px]" aria-label="글꼴">
-          {FONTS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </select>
-        <select value={size} onMouseDown={remember} onChange={(event) => applySize(Number(event.target.value))} className="h-6 rounded border border-slate-300 bg-white px-1 text-[11px]" aria-label="글자 크기">
-          {SIZES.map((item) => <option key={item} value={item}>{item}pt</option>)}
-        </select>
+        <FilterSelect
+          compact
+          label="글꼴"
+          className="h-6 w-24 gap-1 rounded border-slate-300 bg-white px-1 text-[11px]"
+          value={font}
+          options={FONTS.map((item) => item.value)}
+          format={(value) => FONTS.find((item) => item.value === value)?.label ?? value}
+          onChange={applyFont}
+        />
+        <FilterSelect
+          compact
+          label="글자 크기"
+          className="h-6 w-16 gap-1 rounded border-slate-300 bg-white px-1 text-[11px]"
+          value={String(size)}
+          options={SIZES.map(String)}
+          format={(value) => `${value}pt`}
+          onChange={(value) => applySize(Number(value))}
+        />
         <Mark label="굵게" className="font-bold" onClick={() => command('bold')}>가</Mark>
         <Mark label="기울임" className="italic" onClick={() => command('italic')}>가</Mark>
         <Mark label="밑줄" className="underline" onClick={() => command('underline')}>가</Mark>

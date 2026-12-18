@@ -55,6 +55,7 @@ import {
   type RiskSettings,
 } from '@/lib/risk/model'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const ZONE_MARK: Record<string, { icon: typeof Building2; tone: Tone }> = {
   site: { icon: Factory, tone: 'slate' },
@@ -466,15 +467,20 @@ function NewAssessment({
       <Panel title="평가 정보" description="평가명과 구역, 처음 채울 항목을 고릅니다." icon={FileText}>
         <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-4">
           <label className={cn(LABEL, 'sm:col-span-2')}>평가명<input className={FIELD} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="비우면 자동으로 만듭니다" /></label>
-          <label className={LABEL}>평가구분<select className={FIELD} value={type} onChange={(event) => setType(event.target.value as typeof type)}>{EVAL_TYPES.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label className={LABEL}>초기 항목<select className={FIELD} value={fill} onChange={(event) => setFill(event.target.value)}>
-            <option value="tpl">표준 위험요인 + 예시 판정</option>
-            <option value="tplblank">표준 위험요인만</option>
-            <option value="blank">빈 행 1개</option>
-            <option value="proc">공정 목록으로 행 생성</option>
-            {assessments.map((item) => <option key={item.id} value={`copy:${item.id}`}>가져오기 — {item.title}</option>)}
-          </select></label>
-          <label className={cn(LABEL, 'sm:col-span-2')}>평가구역<select className={FIELD} value={areaKey} onChange={(event) => setAreaKey(event.target.value)}>{SEED_AREAS.map((area) => <option key={area.key} value={area.key}>{area.area}</option>)}<option value="">기타(직접 입력)</option></select></label>
+          <label className={LABEL}>평가구분<FilterSelect compact label="평가구분" className="w-full" value={type} options={[...EVAL_TYPES]} onChange={(next) => setType(next as typeof type)} /></label>
+          <label className={LABEL}>초기 항목<FilterSelect
+            compact
+            search
+            label="초기 항목"
+            className="w-full"
+            value={fill}
+            options={['tpl', 'tplblank', 'blank', 'proc', ...assessments.map((item) => `copy:${item.id}`)]}
+            format={(key) =>
+              ({ tpl: '표준 위험요인 + 예시 판정', tplblank: '표준 위험요인만', blank: '빈 행 1개', proc: '공정 목록으로 행 생성' })[key]
+              ?? `가져오기 — ${assessments.find((item) => `copy:${item.id}` === key)?.title ?? ''}`}
+            onChange={setFill}
+          /></label>
+          <label className={cn(LABEL, 'sm:col-span-2')}>평가구역<FilterSelect compact search label="평가구역" className="w-full" value={areaKey} options={[...SEED_AREAS.map((area) => area.key), '']} format={(key) => SEED_AREAS.find((area) => area.key === key)?.area ?? '기타(직접 입력)'} onChange={setAreaKey} /></label>
           <label className={cn(LABEL, 'sm:col-span-2')}>기타 구역명<input className={FIELD} disabled={Boolean(areaKey)} value={areaText} onChange={(event) => setAreaText(event.target.value)} placeholder={areaKey ? '평가구역에서 기타를 고르면 입력합니다' : '구역명을 입력해 주세요'} /></label>
         </div>
       </Panel>

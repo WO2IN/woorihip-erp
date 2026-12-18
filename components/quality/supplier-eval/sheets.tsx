@@ -1,5 +1,6 @@
 'use client'
 
+import { FilterSelect } from '@/components/shared/list-filters'
 import {
   addD, addM, autoImp, done, fmt, GNEXT, grade, GTXT, hint, isN, pts, raw, RATE, SETS, supInfo, today, total, TYPES,
   type Evaluation, type Level, type SupplierDb,
@@ -132,11 +133,15 @@ export function EvalSheet({ db, ev, onChange }: { db: SupplierDb; ev: Evaluation
           {!na && <div className="note">{hint(it, S.max)}</div>}
         </>
       ) : (
-        <select value={ev.lv[i] == null ? '' : String(ev.lv[i])} onChange={(e) => setLv(i, e.target.value === '' ? null : e.target.value === 'na' ? 'na' : +e.target.value)}>
-          <option value="">선택</option>
-          {(it.lv ?? []).map((l, k2) => <option key={k2} value={k2}>{l} ({fmt(S.max * RATE[k2])}점)</option>)}
-          <option value="na">해당 없음 (N/A)</option>
-        </select>
+        <FilterSelect
+          compact
+          label="평가 등급"
+          className="h-7 w-full justify-between gap-1 rounded-[3px] border-[#cfd5db] bg-white px-1.5 text-[12.5px] print:border-0 print:bg-transparent print:px-0 print:[&>svg]:hidden"
+          value={ev.lv[i] == null ? '' : String(ev.lv[i])}
+          options={['', ...(it.lv ?? []).map((_, k2) => String(k2)), 'na']}
+          format={(v) => (v === '' ? '선택' : v === 'na' ? '해당 없음 (N/A)' : `${(it.lv ?? [])[+v]} (${fmt(S.max * RATE[+v])}점)`)}
+          onChange={(v) => setLv(i, v === '' ? null : v === 'na' ? 'na' : +v)}
+        />
       )
       return (
         <tr key={i}>
@@ -172,20 +177,32 @@ export function EvalSheet({ db, ev, onChange }: { db: SupplierDb; ev: Evaluation
       <tr>
         <th>업체명</th>
         <td>
-          <select value={ev.sup} onChange={(e) => {
-            const sup = db.sup.find((x) => x.id === e.target.value)
-            if (!sup) return
-            if (sup.type !== ev.type) onChange({ ...ev, sup: sup.id, type: sup.type, lv: SETS[sup.type].items.map(() => null), num: {}, imp: [] })
-            else set({ sup: sup.id })
-          }}>
-            {db.sup.map((x) => <option key={x.id} value={x.id}>[{x.type}] {x.name}</option>)}
-          </select>
+          <FilterSelect
+            compact
+            search
+            label="업체"
+            className="h-7 w-full justify-between gap-1 rounded-[3px] border-[#cfd5db] bg-white px-1.5 text-[12.5px] print:border-0 print:bg-transparent print:px-0 print:[&>svg]:hidden"
+            value={ev.sup}
+            options={db.sup.map((x) => x.id)}
+            format={(id) => {
+              const x = db.sup.find((item) => item.id === id)
+              return x ? `[${x.type}] ${x.name}` : id
+            }}
+            onChange={(id) => {
+              const sup = db.sup.find((x) => x.id === id)
+              if (!sup) return
+              if (sup.type !== ev.type) onChange({ ...ev, sup: sup.id, type: sup.type, lv: SETS[sup.type].items.map(() => null), num: {}, imp: [] })
+              else set({ sup: sup.id })
+            }}
+          />
         </td>
         <th>공급품목</th><td>{s?.item}</td>
       </tr>
       <tr>
         <th>평가구분</th>
-        <td><select value={ev.kind} onChange={(e) => onChange({ ...ev, kind: e.target.value })}>{['정기', '신규', '재평가'].map((o) => <option key={o}>{o}</option>)}</select></td>
+        <td>
+          <FilterSelect compact label="평가구분" className="h-7 w-full justify-between gap-1 rounded-[3px] border-[#cfd5db] bg-white px-1.5 text-[12.5px] print:border-0 print:bg-transparent print:px-0 print:[&>svg]:hidden" value={ev.kind} options={['정기', '신규', '재평가']} onChange={(kind) => onChange({ ...ev, kind })} />
+        </td>
         <th>품질인증 / 인원</th><td>{s?.cert || ''}{s?.certTo ? ` (${s.certTo}까지)` : ''} / {s?.qc ?? ''}명</td>
       </tr>
       <tr>

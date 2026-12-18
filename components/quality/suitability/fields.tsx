@@ -2,7 +2,6 @@
 
 import { type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import {
   SCORE_OPTION_ROW,
@@ -15,6 +14,7 @@ import {
   scoreOptionChoiceTone,
   toDateInput,
 } from './model'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 export function SheetSectionHeading({ no, children, className }: { no: string; children: ReactNode; className?: string }) {
   return (
@@ -77,8 +77,6 @@ export function EditableField({
   )
 }
 
-export const SELECT_EMPTY = '__empty__'
-
 export function SelectField({
   label,
   value,
@@ -94,40 +92,18 @@ export function SelectField({
   allowEmpty?: boolean
   emptyLabel?: string
 }) {
-  const selected = options.find((option) => option.value === value)
-  const shown = selected?.label || (value ? value : emptyLabel)
-
   return (
     <div className="block min-w-0">
       <span className={fieldLabelClass}>{label}</span>
-      <Select
-        value={value || (allowEmpty ? SELECT_EMPTY : undefined)}
-        onValueChange={(next) => onChange(!next || next === SELECT_EMPTY ? '' : next)}
-      >
-        <SelectTrigger
-          aria-label={label}
-          size="sm"
-          className={cn(
-            fieldControlClass,
-            'w-full justify-between gap-2 px-2.5 font-normal shadow-sm data-[size=sm]:h-9 data-[size=sm]:rounded-md',
-            !value && 'text-slate-400',
-          )}
-        >
-          <span className="truncate">{shown}</span>
-        </SelectTrigger>
-        <SelectContent align="start" className="p-1">
-          <SelectGroup>
-            {allowEmpty && <SelectItem value={SELECT_EMPTY}>{emptyLabel}</SelectItem>}
-            {options
-              .filter((option) => option.value)
-              .map((option) => (
-                <SelectItem key={option.value} value={option.value} className="py-1.5 pl-2 text-[13px]">
-                  {option.label}
-                </SelectItem>
-              ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        compact
+        label={label}
+        className={cn(fieldControlClass, 'h-9 w-full gap-2 rounded-md px-2.5 shadow-sm', !value && 'text-slate-400')}
+        value={value}
+        options={[...(allowEmpty ? [''] : []), ...options.filter((option) => option.value).map((option) => option.value)]}
+        format={(next) => options.find((option) => option.value === next)?.label || next || emptyLabel}
+        onChange={onChange}
+      />
     </div>
   )
 }

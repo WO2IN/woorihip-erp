@@ -7,7 +7,6 @@ import { useAuth } from '@/components/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { allocateNextQualificationCertNo, createQualificationLedgerRowDraft, filterQualificationLedger, mergeQualificationLedgerDepartments, QUALIFICATION_LEDGER_NAMES, sortQualificationLedger, summarizeQualificationLedger, updateQualificationLedgerRow, type QualificationLedgerRow } from '@/lib/qualification-ledger'
 import { JOB_TITLES_MENU } from '@/lib/user-job-titles'
@@ -16,6 +15,7 @@ import { LEDGER_ALL, LedgerFilters, LEDGER_STATUS_OPTIONS, withSelectedFilterOpt
 import { QualificationLedgerRowFormFields } from './row-form'
 import { LedgerInsetField, QualificationLedgerSummary } from './summary'
 import { QualificationLedgerList, QualificationLedgerSidebar } from './ledger-list'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 export function QualificationLedgerTab() {
   const { user } = useAuth()
@@ -315,85 +315,64 @@ export function QualificationLedgerTab() {
         {filtersOpen && (
         <div className="flex flex-nowrap items-stretch gap-3 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5">
           <LedgerInsetField label="기준년도" className="min-w-[6.75rem]">
-            <Select value={filters.year} onValueChange={(value) => patchFilters({ year: value ?? LEDGER_ALL })}>
-              <SelectTrigger aria-label="기준년도" className="h-7 w-full border-0 bg-transparent px-0 py-0 shadow-none focus-visible:ring-0">
-                {filters.year === LEDGER_ALL ? '전체' : `${filters.year}년`}
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={LEDGER_ALL}>전체</SelectItem>
-                  {years.map((year) => (
-                    <SelectItem key={year} value={String(year)}>{year}년</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              label="기준년도"
+              className="h-7 w-full rounded-none border-0 bg-transparent px-0 shadow-none hover:bg-transparent"
+              value={filters.year}
+              options={[LEDGER_ALL, ...years.map(String)]}
+              format={(value) => (value === LEDGER_ALL ? '전체' : `${value}년`)}
+              onChange={(value) => patchFilters({ year: value })}
+            />
           </LedgerInsetField>
 
           <LedgerInsetField label="자격명" className="min-w-[8rem]">
-            <Select
+            <FilterSelect
+              compact
+              search
+              label="자격명"
+              className="h-7 w-full rounded-none border-0 bg-transparent px-0 shadow-none hover:bg-transparent"
               value={filters.qualification}
-              onValueChange={(value) => patchFilters({ qualification: value ?? LEDGER_ALL })}
-            >
-              <SelectTrigger aria-label="자격명" className="h-7 w-full border-0 bg-transparent px-0 py-0 shadow-none focus-visible:ring-0">
-                {filters.qualification === LEDGER_ALL ? '전체' : filters.qualification}
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={LEDGER_ALL}>전체</SelectItem>
-                  {QUALIFICATION_LEDGER_NAMES.map((name) => (
-                    <SelectItem key={name} value={name}>{name}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+              options={[LEDGER_ALL, ...QUALIFICATION_LEDGER_NAMES]}
+              format={(value) => (value === LEDGER_ALL ? '전체' : value)}
+              onChange={(value) => patchFilters({ qualification: value })}
+            />
           </LedgerInsetField>
 
           <LedgerInsetField label="소속" className="min-w-[7rem]">
-            <Select value={filters.department} onValueChange={(value) => patchFilters({ department: value ?? LEDGER_ALL })}>
-              <SelectTrigger aria-label="소속" className="h-7 w-full border-0 bg-transparent px-0 py-0 shadow-none focus-visible:ring-0">
-                {filters.department === LEDGER_ALL ? '전체' : filters.department}
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={LEDGER_ALL}>전체</SelectItem>
-                  {departmentOptions.map((name) => (
-                    <SelectItem key={name} value={name}>{name}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              label="소속"
+              className="h-7 w-full rounded-none border-0 bg-transparent px-0 shadow-none hover:bg-transparent"
+              value={filters.department}
+              options={[LEDGER_ALL, ...departmentOptions]}
+              format={(value) => (value === LEDGER_ALL ? '전체' : value)}
+              onChange={(value) => patchFilters({ department: value })}
+            />
           </LedgerInsetField>
 
           <LedgerInsetField label="직위" className="min-w-[6.5rem]">
-            <Select value={filters.rank} onValueChange={(value) => patchFilters({ rank: value ?? LEDGER_ALL })}>
-              <SelectTrigger aria-label="직위" className="h-7 w-full border-0 bg-transparent px-0 py-0 shadow-none focus-visible:ring-0">
-                {filters.rank === LEDGER_ALL ? '전체' : filters.rank}
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={LEDGER_ALL}>전체</SelectItem>
-                  {jobTitleOptions.map((name) => (
-                    <SelectItem key={name} value={name}>{name}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              label="직위"
+              className="h-7 w-full rounded-none border-0 bg-transparent px-0 shadow-none hover:bg-transparent"
+              value={filters.rank}
+              options={[LEDGER_ALL, ...jobTitleOptions]}
+              format={(value) => (value === LEDGER_ALL ? '전체' : value)}
+              onChange={(value) => patchFilters({ rank: value })}
+            />
           </LedgerInsetField>
 
           <LedgerInsetField label="상태" className="min-w-[6.5rem]">
-            <Select value={filters.status} onValueChange={(value) => patchFilters({ status: value ?? LEDGER_ALL })}>
-              <SelectTrigger aria-label="상태" className="h-7 w-full border-0 bg-transparent px-0 py-0 shadow-none focus-visible:ring-0">
-                {LEDGER_STATUS_OPTIONS.find((o) => o.value === filters.status)?.label ?? '전체'}
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {LEDGER_STATUS_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              label="상태"
+              className="h-7 w-full rounded-none border-0 bg-transparent px-0 shadow-none hover:bg-transparent"
+              value={filters.status}
+              options={LEDGER_STATUS_OPTIONS.map((o) => o.value)}
+              format={(value) => LEDGER_STATUS_OPTIONS.find((o) => o.value === value)?.label ?? '전체'}
+              onChange={(value) => patchFilters({ status: value })}
+            />
           </LedgerInsetField>
 
           <LedgerInsetField label="성명 검색" className="min-w-[10rem] flex-[1.3]">

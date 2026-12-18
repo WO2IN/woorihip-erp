@@ -7,11 +7,10 @@ import { StampApprovalButton } from '@/components/approvals/stamp-approval-butto
 import { useAuth } from '@/components/auth/auth-context'
 import { BackButton } from '@/components/shared/back-button'
 import { SignatureOrName } from '@/components/shared/signature-or-name'
-import { canOperateFloor } from '@/lib/access'
+import { canOperateFloor, canWriteLiquidSheet } from '@/lib/access'
 import { SectionTabs } from '@/components/shared/section-tabs'
 import { LiquidChemicalTab } from '@/components/checksheets/liquid-chemical-tab'
 import { LiquidSupplyTab } from '@/components/checksheets/liquid-supply-tab'
-import { LiquidDashboardTab } from '@/components/checksheets/liquid-dashboard-tab'
 import { LiquidFillDialog } from '@/components/checksheets/liquid-fill-dialog'
 import { LiquidLineManager } from '@/components/checksheets/liquid-line-manager'
 import { LiquidStandardTab } from '@/components/checksheets/liquid-standard-tab'
@@ -21,16 +20,15 @@ import { Button } from '@/components/ui/button'
 import { useSecretToggle } from '@/hooks/use-secret-toggle'
 import { JSON_HEADERS, apiRequest } from '@/lib/auth-client'
 import { localIsoDate, shiftIsoDate } from '@/lib/date-nav'
-import { LIQUID_PROCESSES, LIQUID_SIGN_STEPS, hasSample, tankGroups, type LiquidFloor, type LiquidItem, type LiquidResult, type LiquidSigns, type LiquidSignStep } from '@/lib/liquid-analysis'
+import { LIQUID_PROCESSES, LIQUID_SIGN_STEPS, hasSample, lineTitle, tankGroups, type LiquidFloor, type LiquidItem, type LiquidResult, type LiquidSigns, type LiquidSignStep } from '@/lib/liquid-analysis'
 import { linesOf, type ProductionLine } from '@/lib/production-lines'
 import { cn } from '@/lib/utils'
 import { API, CELL, HEADS, printRowHeight, LineRows } from './liquid-record-rows'
 import { PrintDialog } from './liquid-print-dialog'
 
 const FLOORS: LiquidFloor[] = [1, 2, 3]
-type ViewKey = 'dashboard' | 'sheet' | 'standard' | 'chemical' | 'trend'
+type ViewKey = 'sheet' | 'standard' | 'chemical' | 'trend'
 const VIEW_TABS: { key: ViewKey; label: string }[] = [
-  { key: 'dashboard', label: '대시보드' },
   { key: 'sheet', label: '기록시트' },
   { key: 'standard', label: '기준정보' },
   { key: 'chemical', label: '약품 관리' },
@@ -38,12 +36,13 @@ const VIEW_TABS: { key: ViewKey; label: string }[] = [
 ]
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토']
 
-export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor }) {
+/** lineNo: 라인 목록에서 라인을 골라 들어왔을 때. 그 라인의 자료만 보여 준다. */
+export function LiquidAnalysisView({ initialFloor, lineNo }: { initialFloor: LiquidFloor; lineNo?: number }) {
   const { user } = useAuth()
   const [floor, setFloor] = useState<LiquidFloor>(initialFloor)
   const canManage = user?.role === 'admin'
   const [date, setDate] = useState(localIsoDate())
-  const canWrite = canOperateFloor(user, floor)
+  const canWrite = canWriteLiquidSheet(user) && canOperateFloor(user, floor)
   const [process, setProcess] = useState('')
   const [items, setItems] = useState<LiquidItem[]>([])
   const [lines, setLines] = useState<ProductionLine[]>(() => linesOf(initialFloor))
@@ -102,8 +101,9 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
         { cache: 'no-store' },
         '액분석 자료를 불러오지 못했습니다.',
       )
-      setLines(data.lines)
-      setItems(data.items)
+      // 라인을 골라서 들어왔으면 그 라인의 자료만 쓴다 (기록시트·기준정보·약품·추이 모두 그 라인만 나온다)
+      setLines(lineNo == null ? data.lines : data.lines.filter((line) => line.no === lineNo))
+      setItems(lineNo == null ? data.items : data.items.filter((item) => item.lineNo === lineNo))
       setResults(data.results)
       setSigns(data.signs)
       setWriter(data.writer)
@@ -113,7 +113,7 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
     } finally {
       setLoading(false)
     }
-  }, [floor, date])
+  }, [floor, date, lineNo])
 
   useEffect(() => {
     void load()
@@ -153,14 +153,14 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
         tone="amber"
         icon={FlaskConical}
         eyebrow="PROCESS · 공정관리"
-        leading={<span ref={headerRef} className="flex"><BackButton href={`/checksheets?floor=${floor}`} label="공정관리로" /></span>}
-        title="액분석"
+        leading={<span ref={headerRef} className="flex"><BackButton href={`/checksheets?floor=${floor}&tab=liquid`} label="공정관리로" /></span>}
+        title={lineNo == null ? '액분석' : `${lineTitle(floor, lines[0])} 액분석`.trim()}
         className="no-print"
         actions={view === 'sheet' ? <DateStepper date={date} onChange={setDate} /> : undefined}
       />
       <div className="no-print pointer-events-none sticky top-3 z-30 -mt-5 flex h-0 items-start justify-between" inert={!headerHidden}>
         {[
-          <BackButton key="back" href={`/checksheets?floor=${floor}`} label="공정관리로" />,
+          <BackButton key="back" href={`/checksheets?floor=${floor}&tab=liquid`} label="공정관리로" />,
           view === 'sheet' ? <DateStepper key="date" date={date} onChange={setDate} /> : <span key="none" />,
         ].map((node) => (
           <div
@@ -202,7 +202,7 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
       )}
 
       <div hidden={chemicalBase} className="no-print flex flex-wrap items-center gap-2">
-        <div className="flex h-10 items-center gap-0.5 rounded-lg border bg-muted/30 p-1" role="tablist" aria-label="층 선택">
+        {lineNo == null && <div className="flex h-10 items-center gap-0.5 rounded-lg border bg-muted/30 p-1" role="tablist" aria-label="층 선택">
           {FLOORS.map((item) => (
             <button
               key={item}
@@ -218,7 +218,7 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
               {item}층
             </button>
           ))}
-        </div>
+        </div>}
         <div className="flex h-10 items-center gap-0.5 rounded-lg border bg-muted/30 p-1" role="tablist" aria-label="공정 선택">
           {['', ...LIQUID_PROCESSES].map((item) => (
             <button
@@ -265,7 +265,6 @@ export function LiquidAnalysisView({ initialFloor }: { initialFloor: LiquidFloor
       {view === 'chemical' && chemicalView === 'supply' && (
         <LiquidSupplyTab floor={floor} lines={lines} process={process} items={items} canEdit={user?.role === 'admin' || user?.role === 'editor'} onChanged={load} />
       )}
-      {view === 'dashboard' && <LiquidDashboardTab floor={floor} lines={lines} process={process} items={items} />}
       {view === 'trend' && <LiquidTrendTab key={floor} floor={floor} lines={lines} process={process} items={items} />}
 
       <section

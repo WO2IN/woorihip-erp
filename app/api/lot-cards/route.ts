@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deleteRecord, findRecords, listRecords, patchRecord, patchRecordsWhere, putRecord } from '@/lib/records'
+import { canOperateFloor } from '@/lib/access'
 import { apiError, authorize } from '@/lib/api-helpers'
 
 const COLLECTION = 'lot-cards'
@@ -41,6 +42,9 @@ export async function PUT(req: NextRequest) {
   const card = asCard(await req.json().catch(() => null))
   if (!card) return apiError('이력카드 내용이 올바르지 않습니다.', 400)
   const [previous] = await findRecords<Record<string, unknown>>(COLLECTION, (row) => row.id === card.id, 1)
+  if (!canOperateFloor(auth.user, card.floor) || (previous && !canOperateFloor(auth.user, String(previous.floor ?? '1')))) {
+    return apiError('다른 층 이력카드는 저장할 수 없습니다.', 403)
+  }
   // 현장 작업 기록은 /api/lot-cards/work 에서만 바꾼다. 이력카드 화면이 예전 값을 들고 저장해도 덮어쓰지 않게 서버 값을 유지한다.
   if (previous) {
     for (const key of WORK_FIELDS) {
@@ -66,6 +70,8 @@ export async function DELETE(req: NextRequest) {
   const body = await req.json().catch(() => null)
   const id = String(body?.id ?? '').trim()
   if (!id) return apiError('삭제할 이력카드가 없습니다.', 400)
+  const [previous] = await findRecords<LotCardRecord>(COLLECTION, (row) => row.id === id, 1)
+  if (previous && !canOperateFloor(auth.user, previous.floor ?? '1')) return apiError('다른 층 이력카드는 삭제할 수 없습니다.', 403)
   await deleteRecord(COLLECTION, id)
   return NextResponse.json({ ok: true })
 }

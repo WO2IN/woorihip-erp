@@ -560,7 +560,7 @@ export function TraceResultView({ data, onNavigate, onRescan, onRefresh }: { dat
         </dl>
 
         {/* 현장 작업: 이력카드(롤)마다 작업 시작·완료, 입고 무게 게이지, 다 끝나면 출하대기 */}
-        <WorkPanel barcode={data.barcode} status={data.status} inboundQuantity={data.inboundQuantity} onChanged={() => onRefresh?.()} />
+        <WorkPanel barcode={data.barcode} status={data.status} inboundQuantity={data.inboundQuantity} pendingRolls={data.pendingRolls} onOpenCard={onNavigate} onChanged={() => onRefresh?.()} />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section className="min-w-0 rounded-2xl border bg-card p-4">

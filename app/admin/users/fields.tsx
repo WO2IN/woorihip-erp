@@ -1,30 +1,32 @@
 'use client'
 
-import { ShieldCheck, Eye, Pencil, ChevronDown, Clock, Check, Crown } from 'lucide-react'
+import { ShieldCheck, Eye, Pencil, Clock, Crown, Globe, Wrench } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { UserRole } from '@/lib/types'
+import { useAuth } from '@/components/auth/auth-context'
+import { RoleChoice } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { formatLastSeenLabel, isUserOnline } from '@/lib/user-presence'
 import { JOB_TITLES_MENU, jobTitleHasCrown } from '@/lib/user-job-titles'
 import { userInitials, ROLE_LABEL, CREATE_ROLE_LABEL, FLOOR_LABEL, ROLE_COLOR } from './model'
+import { FilterSelect } from '@/components/shared/list-filters'
 
-export const ROLE_ICON: Record<UserRole, React.ReactNode> = {
+export const ROLE_ICON: Record<RoleChoice, React.ReactNode> = {
+  system: <Wrench className="w-3 h-3" />,
+  guest: <Globe className="w-3 h-3" />,
   viewer: <Eye className="w-3 h-3" />,
   editor: <Pencil className="w-3 h-3" />,
   admin: <ShieldCheck className="w-3 h-3" />,
 }
 
-export const STYLED_SELECT_CONTENT =
-  'z-[100] min-w-[var(--anchor-width)] rounded-xl border-border/80 bg-popover p-2 shadow-xl'
-
 export const SELECT_MENU_TRIGGER =
   'inline-flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-sm font-normal shadow-none outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
-export const ROLE_OPTIONS: { value: UserRole; hint: string }[] = [
+export const ROLE_OPTIONS: { value: RoleChoice; hint: string }[] = [
+  { value: 'guest', hint: '조직도만 보기' },
   { value: 'viewer', hint: '조회 및 다운로드만' },
   { value: 'editor', hint: '등록, 수정, 삭제' },
   { value: 'admin', hint: '전체 권한' },
+  { value: 'system', hint: '전체 권한' },
 ]
 
 export const FLOOR_OPTIONS = ['1', '2', '3'] as const
@@ -50,77 +52,40 @@ export function JobTitleSelect({
   triggerClassName?: string
 }) {
   const trimmed = value.trim()
-  const label = trimmed || '미지정'
+  const label = '미지정'
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className={cn(SELECT_MENU_TRIGGER, triggerClassName)}>
-        <span className="truncate">
-          {trimmed ? <JobTitleLabel title={trimmed} /> : label}
-        </span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={8} className={STYLED_SELECT_CONTENT}>
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
-            직급
-          </DropdownMenuLabel>
-          <DropdownMenuItem
-            className="flex cursor-pointer items-center justify-between gap-3 rounded-lg py-2 pl-2.5 text-muted-foreground"
-            onClick={() => onChange('')}
-          >
-            미지정
-            {!value.trim() ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator className="my-1.5" />
-          {JOB_TITLES_MENU.map((title) => (
-            <DropdownMenuItem
-              key={title}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-lg py-2 pl-2.5 font-medium"
-              onClick={() => onChange(title)}
-            >
-              <JobTitleLabel title={title} />
-              {value === title ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <FilterSelect
+      compact
+      search
+      label="직급"
+      className={cn(SELECT_MENU_TRIGGER, triggerClassName)}
+      value={trimmed}
+      options={['', ...JOB_TITLES_MENU, ...(trimmed && !(JOB_TITLES_MENU as readonly string[]).includes(trimmed) ? [trimmed] : [])]}
+      format={(title) => title || label}
+      onChange={onChange}
+    />
   )
 }
 
-export const DUTY_LABEL = { '': '검사원', worker: '작업자' } as const
-
-export function DutySelect({
+export function DepartmentSelect({
   value,
+  departments,
   onChange,
 }: {
-  value: '' | 'worker'
-  onChange: (next: '' | 'worker') => void
+  value: string
+  departments: string[]
+  onChange: (next: string) => void
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className={SELECT_MENU_TRIGGER}>
-        <span className="truncate">{DUTY_LABEL[value]}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={8} className={STYLED_SELECT_CONTENT}>
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
-            현장 담당
-          </DropdownMenuLabel>
-          {(['', 'worker'] as const).map((duty) => (
-            <DropdownMenuItem
-              key={duty || 'inspector'}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-lg py-2 pl-2.5 font-medium"
-              onClick={() => onChange(duty)}
-            >
-              {DUTY_LABEL[duty]}
-              {value === duty ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <FilterSelect
+      compact
+      label="부서"
+      className={SELECT_MENU_TRIGGER}
+      value={value}
+      options={['', ...departments, ...(value && !departments.includes(value) ? [value] : [])]}
+      format={(name) => name || '미지정'}
+      onChange={onChange}
+    />
   )
 }
 
@@ -131,39 +96,16 @@ export function FloorSelect({
   value: string
   onChange: (next: string) => void
 }) {
-  const label = value ? FLOOR_LABEL[value] ?? '미지정' : '미지정'
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className={SELECT_MENU_TRIGGER}>
-        <span className="truncate">{label}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={8} className={STYLED_SELECT_CONTENT}>
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
-            층
-          </DropdownMenuLabel>
-          <DropdownMenuItem
-            className="flex cursor-pointer items-center justify-between gap-3 rounded-lg py-2 pl-2.5 text-muted-foreground"
-            onClick={() => onChange('')}
-          >
-            미지정
-            {!value ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator className="my-1.5" />
-          {FLOOR_OPTIONS.map((floor) => (
-            <DropdownMenuItem
-              key={floor}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-lg py-2 pl-2.5 font-medium"
-              onClick={() => onChange(floor)}
-            >
-              {FLOOR_LABEL[floor]}
-              {value === floor ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <FilterSelect
+      compact
+      label="층"
+      className={SELECT_MENU_TRIGGER}
+      value={value}
+      options={['', ...FLOOR_OPTIONS]}
+      format={(floor) => (floor ? FLOOR_LABEL[floor] ?? '미지정' : '미지정')}
+      onChange={onChange}
+    />
   )
 }
 
@@ -172,50 +114,27 @@ export function RoleSelect({
   onChange,
   triggerDetail = false,
 }: {
-  value: UserRole
-  onChange: (next: UserRole) => void
+  value: RoleChoice
+  onChange: (next: RoleChoice) => void
   /** 사용자 추가 등에서 트리거에 설명 포함 */
   triggerDetail?: boolean
 }) {
-  const triggerLabel = triggerDetail ? CREATE_ROLE_LABEL[value] : ROLE_LABEL[value]
+  const { user } = useAuth()
+  const options = ROLE_OPTIONS.map((option) => option.value).filter((role) => role !== 'system' || user?.isSystem)
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className={SELECT_MENU_TRIGGER}>
-        <span className="truncate text-left">{triggerLabel}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        sideOffset={8}
-        className={cn(STYLED_SELECT_CONTENT, triggerDetail && 'min-w-[15rem]')}
-      >
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
-            권한
-          </DropdownMenuLabel>
-          {ROLE_OPTIONS.map((option) => (
-            <DropdownMenuItem
-              key={option.value}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-lg py-2 pl-2.5"
-              onClick={() => onChange(option.value)}
-            >
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                  {ROLE_ICON[option.value]}
-                  {ROLE_LABEL[option.value]}
-                </span>
-                <span className="text-xs font-normal text-muted-foreground">{option.hint}</span>
-              </span>
-              {value === option.value ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <FilterSelect
+      compact
+      label="권한"
+      className={SELECT_MENU_TRIGGER}
+      value={value}
+      options={options}
+      format={(role) => (triggerDetail ? CREATE_ROLE_LABEL[role as RoleChoice] : ROLE_LABEL[role as RoleChoice])}
+      onChange={(role) => onChange(role as RoleChoice)}
+    />
   )
 }
 
-export function RoleBadge({ role }: { role: UserRole }) {
+export function RoleBadge({ role }: { role: RoleChoice }) {
   return (
     <span
       className={cn(

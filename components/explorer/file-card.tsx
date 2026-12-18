@@ -81,42 +81,49 @@ function getDocumentTypeStyle(type: string) {
   switch (type) {
     case '성적서':
       return {
+        bar: 'border-l-blue-500',
         badge: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
         icon: 'bg-blue-50 text-blue-500 dark:bg-blue-950/30',
       }
 
     case '도면':
       return {
+        bar: 'border-l-green-500',
         badge: 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
         icon: 'bg-green-50 text-green-500 dark:bg-green-950/30',
       }
 
     case '수입검사성적서':
       return {
+        bar: 'border-l-violet-500',
         badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
         icon: 'bg-violet-50 text-violet-500 dark:bg-violet-950/30',
       }
 
     case '이력카드':
       return {
+        bar: 'border-l-amber-500',
         badge: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
         icon: 'bg-amber-50 text-amber-500 dark:bg-amber-950/30',
       }
 
     case '검사성적서':
       return {
+        bar: 'border-l-purple-500',
         badge: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300',
         icon: 'bg-purple-50 text-purple-500 dark:bg-purple-950/30',
       }
 
     case '견적서':
       return {
+        bar: 'border-l-orange-500',
         badge: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
         icon: 'bg-orange-50 text-orange-500 dark:bg-orange-950/30',
       }
 
     default:
       return {
+        bar: 'border-l-gray-400',
         badge: 'bg-gray-100 text-gray-700',
         icon: 'bg-gray-50 text-gray-500',
       }
@@ -167,7 +174,7 @@ export function FileCard({
     return (
       <>
         <div
-          className={`flex items-center gap-3 px-4 py-2.5 transition-colors border-b border-border/50 last:border-b-0 group cursor-pointer ${selected ? 'bg-primary/5' : 'hover:bg-muted/40'}`}
+          className={`group flex cursor-pointer items-center gap-3 rounded-xl border border-l-4 px-4 py-2.5 shadow-xs transition-all hover:shadow-md ${typeStyle.bar} ${selected ? 'bg-primary/5 ring-2 ring-primary/30' : 'bg-card'}`}
           onClick={() => onPreview(document)}
         >
 
@@ -194,18 +201,6 @@ export function FileCard({
           </button>
 
 
-          {/* 파일 아이콘 */}
-          <div
-            title={kind?.label}
-            className={`relative w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${typeStyle.icon}`}
-          >
-            <FileText className="w-[18px] h-[18px]" />
-            {kind && kind.ext !== 'pdf' && (
-              <span className="absolute -bottom-1 -right-1.5 rounded bg-foreground px-1 text-[9px] font-bold uppercase leading-[14px] text-background">
-                {kind.ext}
-              </span>
-            )}
-          </div>
           <div className={`flex-1 min-w-0 items-center ${LIST_GRID}`}>
             <div className="min-w-0 overflow-hidden">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -215,6 +210,12 @@ export function FileCard({
                 >
                   {document.company}
                 </p>
+
+                {kind && kind.ext !== 'pdf' && (
+                  <span title={kind.label} className="shrink-0 rounded bg-foreground px-1 text-[9px] font-bold uppercase leading-[14px] text-background">
+                    {kind.ext}
+                  </span>
+                )}
 
                 {document.note && (
                   <span title={document.note}>
@@ -245,12 +246,12 @@ export function FileCard({
             </div>
 
             <div className="hidden md:flex min-w-0 items-center">
-              <span className="text-[13px] text-muted-foreground font-mono truncate whitespace-nowrap">
+              <span className="text-sm font-medium text-foreground tabular-nums truncate whitespace-nowrap">
                 {document.lotStart || '-'}{document.lotEnd ? ` ~ ${document.lotEnd}` : ''}
               </span>
             </div>
             <div className="hidden md:flex items-center justify-center">
-              <span className="whitespace-nowrap text-[13px] text-muted-foreground tabular-nums">
+              <span className="whitespace-nowrap text-sm font-medium text-foreground tabular-nums">
                 {formattedIssueDate
                   ? format(
                     new Date(formattedIssueDate),
@@ -261,7 +262,7 @@ export function FileCard({
             </div>
 
             <div className="hidden md:flex items-center justify-end gap-2">
-              <span className="whitespace-nowrap text-[13px] font-semibold text-foreground tabular-nums">
+              <span className="whitespace-nowrap text-sm font-semibold text-foreground tabular-nums">
                 {document.quantity
                   ? `${document.quantity.toLocaleString()} ${document.quantityUnit || 'Kg'}`
                   : '-'}

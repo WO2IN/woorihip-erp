@@ -24,11 +24,11 @@ import { CountermeasurePdfButton } from '@/components/quality/countermeasure-pdf
 import { NC_DOC_SLOTS, NC_VARIANTS, type NcDocSlot, type NcVariant } from '@/lib/non-conformity'
 import { LedgerPager } from '@/components/quality/ledger-pager'
 import { WorkflowStatusPicker } from '@/components/quality/workflow-status-dot'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { FILTER_ALL, PAGE_SIZE, dateInputClass, selectTriggerClass, STATUS_FILTERS, STAGES, type CustomerNcSortKey, SORT_COLUMNS, STAGE_BADGE, yearStartIso, stageIndex, stageStatuses, formatQty, compareCustomerNc, type CustomerNcForm, emptyCustomerNcForm, customerRowToForm, formPayload, sortByOccurrence } from './customer-nc/model'
 import { CustomerNcFields } from './customer-nc/fields'
 import { SummaryCard, StageTrack, DetailNote, DetailField, CustomerNcInsetField } from './customer-nc/parts'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 /** 회신기한 옆 작은 D-day 표시. 지나면 진한 빨강, 7일 이내면 빨강, 그 밖은 회색. 종결 건은 표시하지 않는다. */
 const URGENT_DAYS = 7
@@ -467,34 +467,28 @@ export function CustomerNcView({ embedded = false, variant = 'customer' }: { emb
             </div>
           </CustomerNcInsetField>
           <CustomerNcInsetField label="고객사" className="w-full sm:w-36">
-            <Select value={companyFilter} onValueChange={(value) => setCompanyFilter(value ?? FILTER_ALL)}>
-              <SelectTrigger aria-label="고객사" className={selectTriggerClass}>
-                <span className="truncate">{companyFilter === FILTER_ALL ? '전체' : companyFilter}</span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={FILTER_ALL}>전체</SelectItem>
-                  {companyOptions.map((name) => (
-                    <SelectItem key={name} value={name}>{name}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              search
+              label="고객사"
+              className={selectTriggerClass}
+              value={companyFilter}
+              options={[FILTER_ALL, ...companyOptions]}
+              format={(value) => (value === FILTER_ALL ? '전체' : value)}
+              onChange={setCompanyFilter}
+            />
           </CustomerNcInsetField>
           <CustomerNcInsetField label="불량유형" className="w-full sm:w-36">
-            <Select value={defectTypeFilter} onValueChange={(value) => setDefectTypeFilter(value ?? FILTER_ALL)}>
-              <SelectTrigger aria-label="불량유형" className={selectTriggerClass}>
-                <span className="truncate">{defectTypeFilter === FILTER_ALL ? '전체' : defectTypeFilter}</span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={FILTER_ALL}>전체</SelectItem>
-                  {defectTypeOptions.map((type) => (
-                    <SelectItem key={type} value={type}>{type}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              search
+              label="불량유형"
+              className={selectTriggerClass}
+              value={defectTypeFilter}
+              options={[FILTER_ALL, ...defectTypeOptions]}
+              format={(value) => (value === FILTER_ALL ? '전체' : value)}
+              onChange={setDefectTypeFilter}
+            />
           </CustomerNcInsetField>
           <div className="flex h-11 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-border dark:bg-background">
             {STATUS_FILTERS.map(({ key, label }) => (

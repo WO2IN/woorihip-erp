@@ -23,6 +23,7 @@ import {
   type DueState, type Gauge, type GaugeInput,
 } from '@/lib/gauges'
 import { cn } from '@/lib/utils'
+import { MonthPicker } from '@/components/shared/year-month-picker'
 
 type SummaryKey = 'all' | 'overdue' | 'soon' | 'none'
 type Tab = '관리대장' | '연간 계획표' | '사내 검교정'
@@ -425,7 +426,12 @@ export function GaugesView() {
                 <Input type="number" min={1} max={120} value={form.cycleMonths || ''} onChange={(event) => setForm({ ...form, cycleMonths: Number(event.target.value) })} className={fieldClass} />
               </Field>
               <Field label="교정 계획월" hint="이 달부터 교정 주기마다 연간 계획표에 표시">
-                <Input type="month" value={form.planStart} onChange={(event) => setForm({ ...form, planStart: event.target.value })} className={fieldClass} />
+                <MonthPicker
+                  fill
+                  year={/^\d{4}-\d{2}$/.test(form.planStart) ? Number(form.planStart.slice(0, 4)) : null}
+                  month={/^\d{4}-\d{2}$/.test(form.planStart) ? Number(form.planStart.slice(5)) : null}
+                  onChange={(year, month) => setForm({ ...form, planStart: `${year}-${String(month).padStart(2, '0')}` })}
+                />
               </Field>
               <TextField className="sm:col-span-2" label="비고" value={form.note} onChange={(note) => setForm({ ...form, note })} />
             </FormGroup>

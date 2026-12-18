@@ -48,9 +48,9 @@ export function CardHeader({ icon, title, count, children }: { tone?: CardTone; 
 export function EmptyState({ tone, icon, title, hint }: { tone: CardTone; icon: ReactNode; title: string; hint?: string }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-      <span className={cn('flex h-11 w-11 items-center justify-center rounded-full', CARD_TONE[tone].chip)}>{icon}</span>
-      <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</p>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      <span className={cn('flex h-14 w-14 items-center justify-center rounded-full [&_svg]:h-7 [&_svg]:w-7', CARD_TONE[tone].chip)}>{icon}</span>
+      <p className="mt-1 text-lg font-bold text-slate-700 dark:text-slate-200">{title}</p>
+      {hint && <p className="text-[15px] text-muted-foreground">{hint}</p>}
     </div>
   )
 }

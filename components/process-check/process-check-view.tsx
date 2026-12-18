@@ -13,6 +13,7 @@ import { useSecretToggle } from '@/hooks/use-secret-toggle'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { useDataChanged } from '@/lib/data-events'
 import { cn } from '@/lib/utils'
+import { FloatingHeaderBar } from '@/components/shared/floating-header-bar'
 import {
   ProcessCheckRecord,
   ProcessFloor,
@@ -164,7 +165,7 @@ export function ProcessCheckView() {
     setScreen('form')
   }
   const readonlyNote = user?.role === 'viewer'
-    ? '뷰어 계정은 점검 기록을 보기만 할 수 있습니다.'
+    ? '일반 계정은 점검 기록을 보기만 할 수 있습니다.'
     : home != null && !editable
       ? `${floor}층은 조회만 가능합니다. 기록과 점검표 수정은 ${home}층에서만 할 수 있습니다.`
       : ''
@@ -184,7 +185,7 @@ export function ProcessCheckView() {
           </>
         }
         leading={
-          <Button variant="outline" size="icon" className={BAND_BUTTON} aria-label="뒤로" onClick={goBack}>
+          <Button variant="outline" size="icon" className={cn('size-10 shrink-0', BAND_BUTTON_PRIMARY)} aria-label="뒤로" onClick={goBack}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
         }
@@ -205,7 +206,7 @@ export function ProcessCheckView() {
                 <Pencil className="h-4 w-4 sm:mr-1.5" /> <span className="hidden sm:inline">항목 수정</span>
               </Button>
             )}
-            {editable && (
+            {editable && user?.role === 'admin' && (
               <Button variant="outline" className={BAND_BUTTON} aria-label="점검표 삭제" onClick={() => void removeTemplate(line.id)}>
                 <Trash2 className="h-4 w-4 sm:mr-1.5" /> <span className="hidden sm:inline">점검표 삭제</span>
               </Button>
@@ -217,6 +218,13 @@ export function ProcessCheckView() {
             )}
           </>
         ) : undefined}
+      />
+      <FloatingHeaderBar
+        left={
+          <Button variant="outline" size="icon" className={cn('size-10 shrink-0 shadow-lg', BAND_BUTTON_PRIMARY)} aria-label="뒤로" onClick={goBack}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+        }
       />
 
       {readonlyNote && screen === 'board' && (

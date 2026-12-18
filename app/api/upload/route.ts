@@ -8,6 +8,7 @@ import { normalizeLot, normalizeRegisteredLot, buildLotEnd, normalizeIssueDate }
 import { format } from 'date-fns'
 
 import { documentTypeLabel, fileKind, normalizeSheetDocumentType } from '@/lib/file-types'
+import { canOperateFloor } from '@/lib/access'
 import { apiError, authorize } from '@/lib/api-helpers'
 
 async function ensureConfigValue(name: string, value: string) {
@@ -184,9 +185,8 @@ export async function POST(req: NextRequest) {
   }
 
   await appendMetadata(doc)
-  // 문서탐색기는 업체·문서유형 목록(설정값)을 기준으로 폴더를 보여 주므로 처음 쓰는 값이면 넣어 둔다.
+  // 문서탐색기는 업체 목록(설정값)을 기준으로 폴더를 보여 주므로 처음 쓰는 값이면 넣어 둔다.
   await Promise.all([
-    ensureConfigValue('document-types', documentType),
     ensureConfigValue('companies', company),
     ensureConfigValue('products', product),
   ])
@@ -214,6 +214,9 @@ export async function DELETE(req: NextRequest) {
     return apiError('삭제할 문서를 알 수 없습니다.', 400)
   }
   const targets = (await readMetadata()).filter((item) => item.sourceSheetId === sourceSheetId && item.documentType === documentType)
+  if (targets.some((item) => item.floor && !canOperateFloor(requestUser, item.floor))) {
+    return apiError('다른 층 문서는 삭제할 수 없습니다.', 403)
+  }
   for (const item of targets) {
     await removeSavedDocument(item)
     await appendAuditLog({

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "rm -rf .next/dev",
     "dev": "next dev",
     "prebuild": "node scripts/gen-feature-map.mjs",
     "build": "next build",

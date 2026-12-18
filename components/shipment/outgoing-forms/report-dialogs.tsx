@@ -1,11 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronDown, Info, Plus, Save, Table2, X } from 'lucide-react'
+import { Info, Plus, Save, Table2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { cn } from '@/lib/utils'
 import { type Form2Item, type Form2Row, type Mark } from '@/components/shipment/outgoing-forms/sheet-parts'
 import { dimJudge } from './report-model'
@@ -79,20 +80,16 @@ export function SoftSelect({
   onChange: (value: string) => void
 }) {
   return (
-    <div className="relative">
-      <select
-        data-dim-cell={cell}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(DIM_FIELD_CLASS, 'appearance-none bg-white pr-6 text-slate-950', !value && 'font-normal text-slate-600')}
-      >
-        <option value="" className="bg-white text-slate-700">{placeholder}</option>
-        {withCurrent(options, value).map((option) => (
-          <option key={option} value={option} className="bg-white font-medium text-slate-950">{option}</option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-slate-600" />
-    </div>
+    <FilterSelect
+      compact
+      label="선택"
+      triggerData={{ 'data-dim-cell': cell }}
+      className={cn(DIM_FIELD_CLASS, 'justify-center gap-1 px-2 [&>span]:text-center', !value && 'font-normal text-slate-600')}
+      value={value}
+      options={['', ...withCurrent(options, value)]}
+      format={(option) => option || placeholder}
+      onChange={onChange}
+    />
   )
 }
 

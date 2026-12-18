@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 type Doc = {
   id: string
@@ -377,15 +378,16 @@ export function DocFlowBoard() {
               </button>
             ))}
           </div>
-          <select
+          <FilterSelect
+            compact
+            search
+            label="업체 선택"
+            className="min-w-40 rounded-lg bg-white dark:bg-background"
             value={company}
-            onChange={(event) => setCompany(event.target.value)}
-            className="h-9 rounded-lg border border-input bg-white px-3 text-sm dark:bg-background"
-            aria-label="업체 선택"
-          >
-            <option value="">전체 업체</option>
-            {companies.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
+            options={['', ...companies]}
+            format={(name) => name || '전체 업체'}
+            onChange={setCompany}
+          />
           <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="h-9 w-36 rounded-lg bg-white dark:bg-background" aria-label="시작일" />
             ~

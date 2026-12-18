@@ -1,4 +1,4 @@
-import { UserRole } from '@/lib/types'
+import { RoleChoice, UserRole } from '@/lib/types'
 import { isUserOnline } from '@/lib/user-presence'
 import { JOB_TITLES } from '@/lib/user-job-titles'
 
@@ -13,6 +13,8 @@ export interface UserRow {
   lastSeenAt?: string | null
   jobTitle?: string | null
   duty?: 'worker' | null
+  department?: string | null
+  isSystem?: boolean
   createdAt: string
 }
 
@@ -21,11 +23,6 @@ export function userInitials(name: string) {
   if (!trimmed) return '?'
   if (/^[a-zA-Z]/.test(trimmed)) return trimmed.slice(0, 2).toUpperCase()
   return trimmed.slice(-2)
-}
-
-export function formatJoined(iso: string) {
-  if (!iso) return '-'
-  return new Date(iso).toLocaleDateString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 export function formatJoinDateLong(iso: string) {
@@ -77,6 +74,7 @@ export const ROLE_SORT_RANK: Record<UserRole, number> = {
   admin: 0,
   editor: 1,
   viewer: 2,
+  guest: 3,
 }
 
 export function lastSeenSortTime(iso: string | null | undefined): number | null {
@@ -117,12 +115,10 @@ export function compareUsersForSort(a: UserRow, b: UserRow, sort: UserSortKey, d
     case 'jobTitle': {
       const hasA = Boolean(a.jobTitle?.trim())
       const hasB = Boolean(b.jobTitle?.trim())
-      if (!hasA && !hasB) {
+      // 직급이 없는 계정은 정렬 방향과 상관없이 맨 아래
+      if (hasA !== hasB) return hasA ? -1 : 1
+      if (!hasA) {
         cmp = a.displayName.localeCompare(b.displayName, 'ko')
-      } else if (!hasA) {
-        cmp = 1
-      } else if (!hasB) {
-        cmp = -1
       } else {
         cmp =
           jobTitleSortRank(a.jobTitle) - jobTitleSortRank(b.jobTitle)
@@ -130,12 +126,19 @@ export function compareUsersForSort(a: UserRow, b: UserRow, sort: UserSortKey, d
       }
       break
     }
-    case 'role':
-      cmp =
-        ROLE_SORT_RANK[a.role] - ROLE_SORT_RANK[b.role]
-        || a.displayName.localeCompare(b.displayName, 'ko')
-      // 내림차순 = 높은 권한 먼저 (관리자→뷰어)
-      return dir === 'desc' ? cmp : -cmp
+    case 'role': {
+      // 내림차순 = 높은 권한 먼저 (System→관리자→담당자→일반→게스트), 같은 권한은 높은 직급 먼저
+      const rank = (user: UserRow) => (user.isSystem ? -1 : ROLE_SORT_RANK[user.role])
+      const sign = dir === 'desc' ? 1 : -1
+      const byRole = rank(a) - rank(b)
+      if (byRole) return sign * byRole
+      // 직급이 없는 계정은 같은 권한 안에서 맨 아래
+      const hasA = Boolean(a.jobTitle?.trim())
+      const hasB = Boolean(b.jobTitle?.trim())
+      if (hasA !== hasB) return hasA ? -1 : 1
+      const byTitle = hasA ? jobTitleSortRank(b.jobTitle) - jobTitleSortRank(a.jobTitle) : 0
+      return sign * (byTitle || a.displayName.localeCompare(b.displayName, 'ko'))
+    }
     case 'joined':
       cmp = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
       break
@@ -145,15 +148,19 @@ export function compareUsersForSort(a: UserRow, b: UserRow, sort: UserSortKey, d
   return dir === 'asc' ? cmp : -cmp
 }
 
-export const ROLE_LABEL: Record<UserRole, string> = {
-  viewer: '뷰어',
-  editor: '편집자',
+export const ROLE_LABEL: Record<RoleChoice, string> = {
+  system: 'System',
+  guest: '게스트',
+  viewer: '일반',
+  editor: '담당자',
   admin: '관리자',
 }
 
-export const CREATE_ROLE_LABEL: Record<UserRole, string> = {
-  viewer: '뷰어 — 조회 및 다운로드만 가능',
-  editor: '편집자 — 등록, 수정, 삭제 가능',
+export const CREATE_ROLE_LABEL: Record<RoleChoice, string> = {
+  system: 'System — 전체 권한',
+  guest: '게스트 — 조직도만 보기',
+  viewer: '일반 — 조회 및 다운로드만 가능',
+  editor: '담당자 — 등록, 수정, 삭제 가능',
   admin: '관리자 — 전체 권한',
 }
 
@@ -164,7 +171,9 @@ export const FLOOR_LABEL: Record<string, string> = {
   '3': '3층 · 랙',
 }
 
-export const ROLE_COLOR: Record<UserRole, string> = {
+export const ROLE_COLOR: Record<RoleChoice, string> = {
+  system: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+  guest: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
   viewer: 'bg-muted text-muted-foreground',
   editor: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
   admin: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',

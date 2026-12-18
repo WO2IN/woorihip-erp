@@ -48,7 +48,7 @@ type ItemState = {
   spark: (number | null)[]
 }
 
-function itemState(item: LiquidItem, rows: LiquidResult[]): ItemState {
+export function itemState(item: LiquidItem, rows: LiquidResult[]): ItemState {
   const measured = rows.flatMap((row) => {
     const entry = row.entries[item.id]
     const value = entry?.after ?? entry?.value

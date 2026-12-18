@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
   const organization = await getSetting<unknown>('organization', null)
   const people = sortApprovalPeople(
     accounts
-      .filter((item) => item.status !== 'pending' && item.id !== user.id)
+      .filter((item) => item.status !== 'pending' && item.role !== 'guest' && item.id !== user.id)
       .map((item) => ({
         id: item.id,
         displayName: item.displayName,

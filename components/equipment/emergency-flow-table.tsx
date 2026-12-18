@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuth } from '@/components/auth/auth-context'
 import { useEffect, useState, useTransition } from 'react'
 import { PlusIcon, Trash2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -88,6 +89,7 @@ export function EmergencyFlowTable({
   editable = true,
 }: EmergencyFlowTableProps) {
   const [, startTransition] = useTransition()
+  const isAdmin = useAuth().user?.role === 'admin'
 
   const rowCount = Math.max(
     guides.length,
@@ -257,7 +259,7 @@ export function EmergencyFlowTable({
                     />
 
                     {/* 이상발생 */}
-                    {editable && row.guide && (
+                    {editable && isAdmin && row.guide && (
                       <div className="no-print absolute left-1 top-1 z-10 opacity-0 transition-opacity group-hover:opacity-100">
                         <Button
                           variant="ghost"
@@ -398,7 +400,7 @@ export function EmergencyFlowTable({
                     이상발생 추가 버튼
                    ================================================= */}
                 <td className="no-print border-b border-border p-1 text-center">
-                  {editable && row.history && (
+                  {editable && isAdmin && row.history && (
                     <Button
                       variant="ghost"
                       size="icon-sm"

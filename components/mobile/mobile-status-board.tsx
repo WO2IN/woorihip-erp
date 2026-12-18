@@ -256,7 +256,6 @@ export function MobileStatusBoard() {
   const bundleTarget: WorkDialogTarget | null = !opened ? null : !inventory?.rollLots?.length ? workTargetOf(opened.all[0]) : {
     barcode: '',
     status: inboundStatus(opened.all.map((row) => row.status)),
-    barcodesIssued: opened.all.length >= inventory.rollLots.length,
     company: opened.all[0].company,
     product: opened.all[0].product,
     floor: opened.all[0].floor,
@@ -287,14 +286,17 @@ export function MobileStatusBoard() {
           </div>
           <div className="ml-auto flex items-center gap-1">
             {updatedText && <span className="mr-1 hidden text-xs tabular-nums text-white/50 sm:inline">{updatedText} 기준</span>}
-            <button
-              type="button"
-              onClick={() => setScanOpen(true)}
-              className="mr-1 inline-flex h-10 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-sm font-bold text-white shadow-sm active:bg-amber-600"
-            >
-              <ScanBarcode className="h-5 w-5" />
-              <span className="hidden sm:inline">바코드 스캔</span>
-            </button>
+            {/* 작업자는 아래 목록에서 고른다. 바코드 스캔은 검사원·관리자만. */}
+            {user?.duty !== 'worker' && (
+              <button
+                type="button"
+                onClick={() => setScanOpen(true)}
+                className="mr-1 inline-flex h-10 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-sm font-bold text-white shadow-sm active:bg-amber-600"
+              >
+                <ScanBarcode className="h-5 w-5" />
+                <span className="hidden sm:inline">바코드 스캔</span>
+              </button>
+            )}
             {/* PC 화면(/)으로 바꾸기. PC 위쪽의 [모바일] 로 다시 온다. */}
             <Link
               href="/"
@@ -437,7 +439,7 @@ export function MobileStatusBoard() {
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-bold text-slate-500 dark:text-slate-400">{all[0].company}</span>
-                      <b className="block truncate text-2xl font-extrabold leading-tight tabular-nums text-slate-900 dark:text-white">{all[0].product.replace(/\*/g, ' × ')}</b>
+                      <b className="block break-words text-xl font-extrabold leading-tight tabular-nums text-slate-900 dark:text-white sm:truncate sm:text-2xl">{all[0].product.replace(/\*/g, ' × ')}</b>
                     </span>
                     <span>
                       <span className="block text-xs font-semibold text-slate-400">입고일</span>

@@ -50,14 +50,20 @@ export async function GET(request: NextRequest) {
   const cards = allCards
     .filter((row) => str(row.barcode).toUpperCase() === barcodeKey)
     .sort((a, b) => str(a.lotNo).localeCompare(str(b.lotNo), 'ko', { numeric: true }))
-  const cardIds = new Set(cards.map((card) => card.id))
-  const sheetIds = new Set(cards.map((card) => str(card.sourceIncomingId)).filter(Boolean))
+  // 관련 서류는 찍은 롤만이 아니라 같은 입고의 이력카드 전부를 본다 (로트마다 바코드가 따로다).
+  const siblings = record.inventoryId
+    ? allCards
+      .filter((card) => card.inventoryId === record.inventoryId || str(card.barcode).toUpperCase() === barcodeKey)
+      .sort((a, b) => str(a.lotNo).localeCompare(str(b.lotNo), 'ko', { numeric: true }))
+    : cards
+  const cardIds = new Set(siblings.map((card) => card.id))
+  const sheetIds = new Set(siblings.map((card) => str(card.sourceIncomingId)).filter(Boolean))
   // 이력카드가 아직 없어도 같은 바코드로 연결된 수입검사·출하성적서는 함께 찾는다.
   const sheets = await findRecords<Row>('incoming-inspections', (row) => sheetIds.has(row.id) || str(row.barcode).toUpperCase() === barcodeKey)
   const sheetOf = new Map(sheets.map((sheet) => [sheet.id, sheet]))
   const reports = (await findRecords<Row>('outgoing-reports', (row) => cardIds.has(str(row.sourceLotCardId)) || str(row.barcode).toUpperCase() === barcodeKey))
     .sort((a, b) => str(a.issuedOn).localeCompare(str(b.issuedOn)))
-  const cardLot = new Map(cards.map((card) => [card.id, str(card.lotNo)]))
+  const cardLot = new Map(siblings.map((card) => [card.id, str(card.lotNo)]))
 
   const ownInbound = record.inventoryId
     ? (await findRecords<Row>('inventory', (row) => row.id === record.inventoryId, 1))[0] ?? null
@@ -204,7 +210,16 @@ export async function GET(request: NextRequest) {
     ? `${stamp(starts[0])} ~ ${allDone && ends.length > 0 ? stamp(ends[ends.length - 1]) : '진행 중'}`
     : workDates.length === 0 ? '' : workDates[0] === workDates[workDates.length - 1] ? workDates[0] : `${workDates[0]} ~ ${workDates[workDates.length - 1]}`
 
+  // 같은 입고에서 아직 카드가 없는 롤. 작업 목록에 자리를 보여 주는 데 쓴다.
+  const planned = Array.isArray(ownInbound?.rollLots) ? ownInbound.rollLots.map(str) : []
+  const weights = Array.isArray(ownInbound?.rollQuantities) ? ownInbound.rollQuantities : []
+  const inboundCards = record.inventoryId ? siblings : []
+  const pendingRolls = planned.flatMap((lot, index) => (inboundCards.some((card) => card.rollIndex === index || str(card.lotNo) === lot)
+    ? []
+    : [{ index, lot, weight: Number(weights[index]) || 0 }]))
+
   const result: TraceResult = {
+    pendingRolls,
     barcode: record.barcode,
     status: record.status,
     statusLog: record.statusLog ?? [],
@@ -228,7 +243,10 @@ export async function GET(request: NextRequest) {
     incomings: sheets
       .sort((a, b) => str(a.inspectedOn).localeCompare(str(b.inspectedOn)))
       .map((sheet) => docOf(sheet, sheet.inspectedOn, sheet.judgment, { by: str(sheet.inspector) })),
-    cards: cards.map((card) => docOf(card, card.workDate || card.receivedAt, card.shipJudge, { lot: str(card.lotNo) })),
+    cards: siblings.map((card) => docOf(card, card.workDate || card.receivedAt, card.shipJudge, {
+      lot: str(card.lotNo),
+      note: siblings.length > 1 && str(card.barcode).toUpperCase() === barcodeKey ? '지금 찍은 롤' : '',
+    })),
     reports: reports.map((row) =>
       docOf(row, row.issuedOn, row.judgment, {
         by: str(row.customer),

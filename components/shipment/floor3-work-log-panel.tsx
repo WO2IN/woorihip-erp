@@ -2,31 +2,28 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useSecretToggle } from '@/hooks/use-secret-toggle'
-import { ClipboardList, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChartColumn, ClipboardList, Pencil, Plus, Trash2, ClipboardCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { formatDefectRate } from '@/lib/format'
-import { Floor3WorkLog } from '@/lib/floor3-work-log'
+import { Floor3WorkLog, defectTotal, sampleTotal, defectTypeText, defectShare } from '@/lib/floor3-work-log'
 import {
-  ProcessAnswer,
   ProcessCheckRecord,
-  ProcessFieldSpec,
   ProcessTemplate,
-  answersForDisplay,
-  displayProcessAnswer,
-  fieldStandardText,
-  isOutOfRange,
-  processValuesRevealed,
   recordFloor,
   sectionsOf,
   splitChoiceAnswer,
 } from '@/lib/process-checklist'
 import { displayDate, formatQuantity } from '@/lib/stock'
 import { cn } from '@/lib/utils'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { DefectTypeSelect } from '@/components/quality/defect-type-select'
+import { FilterSelect } from '@/components/shared/list-filters'
+import { ProcessCheckSheet } from '@/components/shipment/process-check-sheet'
 import { confirmModal } from '@/components/shared/confirm-modal'
 import { localIsoDate } from '@/lib/date-nav'
 
@@ -37,9 +34,14 @@ const emptyForm = (company: string, product: string, unit: string, floor: 1 | 2 
   product,
   unit: unit || 'EA',
   floor,
-  workQuantity: '',
+  goodQuantity: '',
   defectQuantity: '',
+  defectType: '',
+  defectPercents: {} as Record<string, string>,
+  /** 개수로 적은 유형만. 저장은 % 로 한다. */
+  defectCounts: {} as Record<string, string>,
   sampleQuantity: '',
+  testQuantity: '',
   note: '',
 })
 
@@ -48,7 +50,14 @@ function compactDate(value: string) {
 }
 
 function goodQuantity(row: Floor3WorkLog) {
-  return (row.workQuantity || 0) - (row.defectQuantity || 0) - (row.sampleQuantity || 0)
+  return (row.workQuantity || 0) - defectTotal(row) - sampleTotal(row)
+}
+
+/** 작업수량은 적지 않는다. 양품 + 불량수 + 검사시료 + TEST시료. */
+function workTotal(form: { goodQuantity: string; defectQuantity: string; sampleQuantity: string; testQuantity: string }) {
+  const sum = [form.goodQuantity, form.defectQuantity, form.sampleQuantity, form.testQuantity]
+    .reduce((total, value) => total + (Number(value) || 0), 0)
+  return Math.round(sum * 10000) / 10000
 }
 
 type WorkLogUnitTotal = {
@@ -56,17 +65,19 @@ type WorkLogUnitTotal = {
   work: number
   defect: number
   sample: number
+  test: number
   good: number
 }
 
 function summarizeWorkLogs(rows: Floor3WorkLog[]): { count: number; units: WorkLogUnitTotal[] } {
-  const buckets = new Map<string, { work: number; defect: number; sample: number }>()
+  const buckets = new Map<string, { work: number; defect: number; sample: number; test: number }>()
   for (const row of rows) {
     const unit = row.unit?.trim() || 'EA'
-    const cur = buckets.get(unit) ?? { work: 0, defect: 0, sample: 0 }
+    const cur = buckets.get(unit) ?? { work: 0, defect: 0, sample: 0, test: 0 }
     cur.work += row.workQuantity || 0
-    cur.defect += row.defectQuantity || 0
-    cur.sample += row.sampleQuantity || 0
+    cur.defect += defectTotal(row)
+    cur.sample += sampleTotal(row)
+    cur.test += row.testQuantity || 0
     buckets.set(unit, cur)
   }
   const units = [...buckets.entries()]
@@ -75,6 +86,7 @@ function summarizeWorkLogs(rows: Floor3WorkLog[]): { count: number; units: WorkL
       work: v.work,
       defect: v.defect,
       sample: v.sample,
+      test: v.test,
       good: v.work - v.defect - v.sample,
     }))
     .sort((a, b) => a.unit.localeCompare(b.unit, 'ko'))
@@ -128,6 +140,7 @@ export function Floor3WorkLogPanel({
   floor,
   lockedFloor = null,
   onSaved,
+  onReport,
 }: {
   logs: Floor3WorkLog[]
   checks: ProcessCheckRecord[]
@@ -140,6 +153,8 @@ export function Floor3WorkLogPanel({
   floor: '1' | '2' | '3' | 'all'
   lockedFloor?: 1 | 2 | 3 | null
   onSaved: () => Promise<void> | void
+  /** 추이 리포트(그래프·출력) 열기 */
+  onReport: () => void
 }) {
   const writingFloor: 1 | 2 | 3 = floor === 'all' ? (lockedFloor ?? 3) : Number(floor) as 1 | 2 | 3
   const [settingCompanies, setSettingCompanies] = useState<string[]>([])
@@ -194,6 +209,35 @@ export function Floor3WorkLogPanel({
     setOpen(true)
   }
 
+  /** 다른 유형이 쓰고 남은 비율. 유형 비율은 다 더해 100%를 넘지 못한다. */
+  const restPercent = (type: string) => {
+    const others = form.defectType.split(', ')
+      .filter((item) => item !== type)
+      .reduce((sum, item) => sum + (Number(form.defectPercents[item]) || 0), 0)
+    return Math.max(0, Math.round((100 - others) * 10000) / 10000)
+  }
+
+  // %로 적든 개수로 적든 남은 만큼만 들어간다.
+  const setPercent = (type: string, value: string) => {
+    const rest = restPercent(type)
+    const counts = { ...form.defectCounts }
+    delete counts[type]
+    setForm({ ...form, defectCounts: counts, defectPercents: { ...form.defectPercents, [type]: Number(value) > rest ? String(rest) : value } })
+  }
+
+  const setCount = (type: string, value: string) => {
+    const total = Number(form.defectQuantity) || 0
+    if (total <= 0) return
+    const rest = restPercent(type)
+    const percent = Math.round((Number(value) / total) * 1000000) / 10000
+    const over = percent > rest + 0.001
+    setForm({
+      ...form,
+      defectCounts: { ...form.defectCounts, [type]: over ? String(defectShare(total, rest, form.unit)) : value },
+      defectPercents: { ...form.defectPercents, [type]: value === '' ? '' : String(Math.min(percent, rest)) },
+    })
+  }
+
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!form.company || !form.product) {
@@ -212,9 +256,12 @@ export function Floor3WorkLogPanel({
           unit: form.unit,
           floor: form.floor,
           workDate: form.workDate,
-          workQuantity: Number(form.workQuantity || 0),
+          workQuantity: workTotal(form),
           defectQuantity: Number(form.defectQuantity || 0),
+          defectType: form.defectType,
+          defectPercents: form.defectPercents,
           sampleQuantity: Number(form.sampleQuantity || 0),
+          testQuantity: Number(form.testQuantity || 0),
           note: form.note,
         }),
       })
@@ -238,9 +285,14 @@ export function Floor3WorkLogPanel({
       product: row.product,
       unit: row.unit || 'EA',
       floor: row.floor ?? 3,
-      workQuantity: String(row.workQuantity || ''),
+      // 입력칸의 양품은 TEST시료를 뺀 수량이다.
+      goodQuantity: goodQuantity(row) - (row.testQuantity || 0) > 0 ? String(Math.round((goodQuantity(row) - (row.testQuantity || 0)) * 10000) / 10000) : '',
       defectQuantity: String(row.defectQuantity || ''),
-      sampleQuantity: String(row.sampleQuantity || ''),
+      defectType: row.defectType || '',
+      defectPercents: Object.fromEntries(Object.entries(row.defectPercents ?? {}).map(([type, percent]) => [type, String(percent)])),
+      defectCounts: {},
+      sampleQuantity: String(sampleTotal(row) || ''),
+      testQuantity: String(row.testQuantity || ''),
       note: row.note || '',
     })
     setOpen(true)
@@ -270,30 +322,36 @@ export function Floor3WorkLogPanel({
           <ClipboardList className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-sm font-semibold tracking-wide uppercase">{floor === 'all' ? '작업일보' : `작업일보 · ${floor}층`}</h2>
         </div>
-        {editable && (
-          <Button type="button" onClick={openCreate} className="shrink-0">
-            <Plus className="mr-2 h-4 w-4" /> 작업일보 추가
+        <div className="flex shrink-0 items-center gap-2">
+          <Button type="button" variant="outline" onClick={onReport}>
+            <ChartColumn className="mr-2 h-4 w-4" /> 추이 리포트 · 출력
           </Button>
-        )}
+          {editable && (
+            <Button type="button" onClick={openCreate}>
+              <Plus className="mr-2 h-4 w-4" /> 작업일보 추가
+            </Button>
+          )}
+        </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1040px] text-sm">
+        <table className="w-full min-w-[1140px] text-sm">
           <thead className="border-b bg-slate-50 text-left text-xs font-medium text-slate-500 dark:bg-muted dark:text-slate-400">
             <tr>
-              {['날짜', ...(floor === 'all' ? ['층'] : []), '업체', '품목', '작업수량', '불량수', '검사시료', '양품', '총 작업수량', '비고', ...(editable ? [''] : [])].map((head) => (
-                <th key={head || 'actions'} className={cn('px-4 py-2.5 font-medium', ['작업수량', '불량수', '검사시료', '양품', '총 작업수량'].includes(head) && 'text-right')}>{head}</th>
+              {['날짜', ...(floor === 'all' ? ['층'] : []), '업체', '품목', '작업수량', '불량수', '검사시료', 'TEST시료', '양품', '총 작업수량', '비고', ...(editable ? [''] : [])].map((head) => (
+                <th key={head || 'actions'} className={cn('px-4 py-2.5 font-medium', ['작업수량', '불량수', '검사시료', 'TEST시료', '양품', '총 작업수량'].includes(head) && 'text-right')}>{head}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-white/10">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={editable ? (floor === 'all' ? 11 : 10) : (floor === 'all' ? 10 : 9)} className="px-4 py-16 text-center text-muted-foreground">
+                <td colSpan={editable ? (floor === 'all' ? 12 : 11) : (floor === 'all' ? 11 : 10)} className="px-4 py-16 text-center text-muted-foreground">
                   등록된 작업일보가 없습니다.
                 </td>
               </tr>
             ) : rows.map((row) => {
-              const rate = formatDefectRate(row.defectQuantity, row.workQuantity)
+              const defect = defectTotal(row)
+              const rate = formatDefectRate(defect, row.workQuantity)
               const records = checksForWork(row, checks, templates)
               return (
               <tr key={row.id} className={cn('hover:bg-slate-50 dark:hover:bg-white/[0.03]', row.returnedInventoryId && 'bg-rose-50/60 text-muted-foreground dark:bg-rose-950/20 [&>td.text-right]:line-through [&>td.text-right]:opacity-60')}>
@@ -303,10 +361,12 @@ export function Floor3WorkLogPanel({
                   {records.length > 0 && (
                     <button
                       type="button"
-                      className="ml-2 text-xs font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+                      className="ml-2 inline-flex size-7 items-center justify-center rounded-md border border-slate-200 bg-card align-middle text-blue-600 hover:bg-blue-50 dark:border-border dark:text-blue-400 dark:hover:bg-blue-950/40"
+                      title="공정검사 보기"
+                      aria-label="공정검사 보기"
                       onClick={() => setCheckView({ row, records })}
                     >
-                      검사
+                      <ClipboardCheck className="h-4 w-4" />
                     </button>
                   )}
                 </td>
@@ -315,13 +375,57 @@ export function Floor3WorkLogPanel({
                 <td className="px-4 py-3 text-slate-700 dark:text-slate-200" title={row.product}>{row.product}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-900 dark:text-white">{formatQuantity(row.workQuantity, row.unit)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                  <span className={row.defectQuantity > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}>{formatQuantity(row.defectQuantity)}</span>
+                  <span className={defect > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}>{formatQuantity(defect)}</span>
                   {rate ? <span className="ml-1.5 text-xs text-slate-400">{rate}</span> : null}
+                  {row.defectType && (
+                    <Popover>
+                      <PopoverTrigger className="mt-1 ml-auto block max-w-32 cursor-pointer truncate rounded-full border border-slate-200 bg-card px-2 py-0.5 align-middle text-xs text-slate-600 hover:bg-muted dark:border-border dark:text-slate-300" title="불량 유형 보기">
+                        {row.defectType.split(', ')[0]}{row.defectType.includes(', ') ? ` 외 ${row.defectType.split(', ').length - 1}` : ''}
+                      </PopoverTrigger>
+                      <PopoverContent align="end" className="w-64 gap-0 overflow-hidden rounded-xl border border-slate-300 p-0 shadow-lg dark:border-border">
+                        <div className="flex items-baseline justify-between border-b bg-muted/50 px-3.5 py-2.5">
+                          <span className="text-sm font-semibold">불량 유형</span>
+                          <span className="text-xs text-muted-foreground">불량 <b className="text-sm tabular-nums text-rose-600 dark:text-rose-400">{formatQuantity(defect)}</b></span>
+                        </div>
+                        <ul className="space-y-3 px-3.5 py-3">
+                          {row.defectType.split(', ').map((type) => {
+                            const percent = row.defectPercents?.[type]
+                            return (
+                              <li key={type}>
+                                <div className="flex items-baseline gap-2 text-sm">
+                                  <span className="min-w-0 flex-1 truncate font-medium">{type}</span>
+                                  {percent ? (
+                                    <>
+                                      <b className="tabular-nums">{formatQuantity(defectShare(defect, percent, row.unit))}</b>
+                                      <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">{Math.round(percent * 10) / 10}%</span>
+                                    </>
+                                  ) : null}
+                                </div>
+                                {percent ? (
+                                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                                    <div className="h-full rounded-full bg-rose-500" style={{ width: `${percent}%` }} />
+                                  </div>
+                                ) : null}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </PopoverContent>
+                    </Popover>
+                  )}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{formatQuantity(row.sampleQuantity)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{formatQuantity(sampleTotal(row))}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{formatQuantity(row.testQuantity ?? 0)}</td>
                 <td className={cn('whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums', goodQuantity(row) < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white')}>{formatQuantity(goodQuantity(row), row.unit)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-slate-900 dark:text-white">{formatQuantity(row.totalQuantity, row.unit)}</td>
-                <td className="max-w-60 whitespace-pre-wrap break-words px-4 py-3 text-slate-600 dark:text-slate-300">{row.note}</td>
+                <td className="max-w-44 px-4 py-3 text-slate-600 dark:text-slate-300">
+                  {row.note && (
+                    <Popover>
+                      <PopoverTrigger className="block w-full cursor-pointer truncate text-left hover:underline" title="비고 전체 보기">{row.note}</PopoverTrigger>
+                      <PopoverContent align="end" className="w-max max-w-96 whitespace-pre-wrap break-keep [overflow-wrap:anywhere] rounded-xl border border-slate-300 p-3 text-sm shadow-lg dark:border-border">{row.note}</PopoverContent>
+                    </Popover>
+                  )}
+                </td>
                 {editable && (
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-0.5">
@@ -362,6 +466,9 @@ export function Floor3WorkLogPanel({
                 <td className="px-4 py-2.5 text-right font-medium tabular-nums text-slate-700 dark:text-slate-200">
                   {formatUnitTotals(summary.units, 'sample')}
                 </td>
+                <td className="px-4 py-2.5 text-right font-medium tabular-nums text-slate-700 dark:text-slate-200">
+                  {formatUnitTotals(summary.units, 'test')}
+                </td>
                 <td className={cn(
                   'px-4 py-2.5 text-right font-medium tabular-nums',
                   summary.units.some((row) => row.good < 0) ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white',
@@ -380,102 +487,139 @@ export function Floor3WorkLogPanel({
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle>{form.id ? '작업일보 수정' : '작업일보 추가'}</DialogTitle>
+        <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]">
+          <DialogHeader className="shrink-0 gap-1 border-b px-5 py-4">
+            <DialogTitle className="text-lg font-semibold">{form.id ? '작업일보 수정' : '작업일보 추가'}</DialogTitle>
             <DialogDescription>
               {form.company && form.product ? `${form.company} · ${form.product}` : '설정에 등록된 업체·품목에서 고릅니다.'}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
-            {!company && (
-              <label className="space-y-1.5 text-sm font-medium sm:col-span-2">
-                <span>업체</span>
-                <SearchableCombobox
-                  configName="companies"
-                  listAll
-                  options={companyOptions}
-                  value={form.company}
-                  onChange={(value) => {
-                    const products = new Set([
-                      ...platingPairs.filter((item) => item.company === value).map((item) => item.product),
-                      ...catalog.filter((item) => item.company === value).map((item) => item.product),
-                    ])
-                    setForm({ ...form, company: value, product: products.has(form.product) ? form.product : '' })
-                  }}
-                  onOptionsChange={setSettingCompanies}
-                  placeholder="업체 검색 또는 입력..."
-                  className="h-10"
-                />
+          <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {(!company || !product) && (
+                <div className={cn('grid gap-3', !company && !product && 'sm:grid-cols-2')}>
+                  {!company && (
+                    <label className="space-y-1.5 text-sm font-medium">
+                      <span>업체</span>
+                      <SearchableCombobox
+                        configName="companies"
+                        listAll
+                        options={companyOptions}
+                        value={form.company}
+                        onChange={(value) => {
+                          const products = new Set([
+                            ...platingPairs.filter((item) => item.company === value).map((item) => item.product),
+                            ...catalog.filter((item) => item.company === value).map((item) => item.product),
+                          ])
+                          setForm({ ...form, company: value, product: products.has(form.product) ? form.product : '' })
+                        }}
+                        onOptionsChange={setSettingCompanies}
+                        placeholder="업체 검색 또는 입력..."
+                        className="h-10"
+                      />
+                    </label>
+                  )}
+                  {!product && (
+                    <label className="space-y-1.5 text-sm font-medium">
+                      <span>품목</span>
+                      <SearchableCombobox
+                        configName="products"
+                        listAll
+                        options={productOptions}
+                        value={form.product}
+                        onChange={(value) => {
+                          const matched = catalog.find((item) => item.product === value && (!form.company || item.company === form.company))
+                          setForm({ ...form, product: value, company: form.company || matched?.company || '' })
+                        }}
+                        placeholder={selectedCompany ? '품목 검색 또는 입력...' : '업체를 먼저 선택하세요'}
+                        className="h-10"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+              <div className={cn('grid gap-3', floor === 'all' && lockedFloor == null ? 'grid-cols-[1.6fr_1fr_1fr]' : 'grid-cols-[1.6fr_1fr]')}>
+                <label className="space-y-1.5 text-sm font-medium">
+                  <span>날짜</span>
+                  <Input type="date" className="h-10" value={form.workDate} onChange={(event) => setForm({ ...form, workDate: event.target.value })} required />
+                </label>
+                {floor === 'all' && lockedFloor == null && (
+                  <label className="space-y-1.5 text-sm font-medium">
+                    <span>층</span>
+                    <FilterSelect
+                      compact
+                      label="층"
+                      className="h-10 rounded-md"
+                      value={String(form.floor)}
+                      options={['1', '2', '3']}
+                      format={(value) => `${value}층`}
+                      onChange={(value) => setForm({ ...form, floor: Number(value) as 1 | 2 | 3 })}
+                    />
+                  </label>
+                )}
+                <label className="space-y-1.5 text-sm font-medium">
+                  <span>단위</span>
+                  <FilterSelect
+                    compact
+                    label="단위"
+                    className="h-10 rounded-md"
+                    value={form.unit}
+                    options={['EA', 'Kg', 'R']}
+                    onChange={(value) => setForm({ ...form, unit: value })}
+                  />
+                </label>
+              </div>
+              <div className="overflow-hidden rounded-xl border">
+                <div className="grid grid-cols-2 gap-3 p-3">
+                  <label className="space-y-1.5 text-sm font-medium">
+                    <span className="text-emerald-700 dark:text-emerald-300">양품</span>
+                    <Input type="number" min="0" step="any" inputMode="decimal" className="h-11 text-right text-base font-semibold tabular-nums" value={form.goodQuantity} onChange={(event) => setForm({ ...form, goodQuantity: event.target.value })} placeholder="0" />
+                  </label>
+                  <label className="space-y-1.5 text-sm font-medium">
+                    <span className="text-rose-600 dark:text-rose-400">불량수</span>
+                    <Input type="number" min="0" step="any" inputMode="decimal" className="h-11 text-right text-base font-semibold tabular-nums" value={form.defectQuantity} onChange={(event) => setForm({ ...form, defectQuantity: event.target.value, defectCounts: {} })} placeholder="0" />
+                  </label>
+                  <label className="space-y-1.5 text-sm font-medium">
+                    <span className="text-muted-foreground">검사시료</span>
+                    <Input type="number" min="0" step="any" inputMode="decimal" className="h-11 text-right text-base font-semibold tabular-nums" value={form.sampleQuantity} onChange={(event) => setForm({ ...form, sampleQuantity: event.target.value })} placeholder="0" />
+                  </label>
+                  <label className="space-y-1.5 text-sm font-medium">
+                    <span className="text-emerald-700 dark:text-emerald-300">TEST시료 <span className="text-xs font-normal"></span></span>
+                    <Input type="number" min="0" step="any" inputMode="decimal" className="h-11 text-right text-base font-semibold tabular-nums" value={form.testQuantity} onChange={(event) => setForm({ ...form, testQuantity: event.target.value })} placeholder="0" />
+                  </label>
+                </div>
+                <div className="flex items-center justify-between border-t bg-muted/50 px-4 py-3">
+                  <span className="text-sm font-medium text-muted-foreground">작업수량 (자동 합계)</span>
+                  <span className="text-xl font-bold tabular-nums">{formatQuantity(workTotal(form), form.unit)}</span>
+                </div>
+              </div>
+              <div className="space-y-1.5 text-sm font-medium">
+                <span>불량 유형</span>
+                <DefectTypeSelect list="work" multiple className="h-10" value={form.defectType} onChange={(defectType) => setForm((current) => ({ ...current, defectType }))} />
+                {form.defectType.split(', ').filter(Boolean).map((type) => {
+                  const percent = form.defectPercents[type] ?? ''
+                  const typedCount = form.defectCounts[type]
+                  const total = Number(form.defectQuantity) || 0
+                  return (
+                    <div key={type} className="flex items-center gap-2 rounded-lg bg-muted/50 py-1.5 pl-3 pr-2">
+                      <span className="min-w-0 flex-1 truncate font-normal">{type}</span>
+                      <Input type="number" min="0" max="100" step="any" inputMode="decimal" aria-label={`${type} 비율`} className="h-9 w-24 bg-background text-right tabular-nums" value={typedCount === undefined || percent === '' ? percent : String(Math.round(Number(percent) * 100) / 100)} onChange={(event) => setPercent(type, event.target.value)} placeholder="0" />
+                      <span className="w-4 text-muted-foreground">%</span>
+                      <Input type="number" min="0" step="any" inputMode="decimal" aria-label={`${type} 개수`} className="h-9 w-24 bg-background text-right tabular-nums" value={typedCount ?? (percent && total > 0 ? String(defectShare(total, Number(percent), form.unit)) : '')} onChange={(event) => setCount(type, event.target.value)} disabled={total <= 0} placeholder="0" />
+                      <span className="w-8 text-muted-foreground">{form.unit === 'EA' ? '개' : form.unit}</span>
+                    </div>
+                  )
+                })}
+              </div>
+              <label className="block space-y-1.5 text-sm font-medium">
+                <span>비고</span>
+                <Input className="h-10" value={form.note} maxLength={200} onChange={(event) => setForm({ ...form, note: event.target.value })} placeholder="(선택)" />
               </label>
-            )}
-            {!product && (
-              <label className="space-y-1.5 text-sm font-medium sm:col-span-2">
-                <span>품목</span>
-                <SearchableCombobox
-                  configName="products"
-                  listAll
-                  options={productOptions}
-                  value={form.product}
-                  onChange={(value) => {
-                    const matched = catalog.find((item) => item.product === value && (!form.company || item.company === form.company))
-                    setForm({ ...form, product: value, company: form.company || matched?.company || '' })
-                  }}
-                  placeholder={selectedCompany ? '품목 검색 또는 입력...' : '업체를 먼저 선택하세요'}
-                  className="h-10"
-                />
-              </label>
-            )}
-            {floor === 'all' && lockedFloor == null && (
-              <label className="space-y-1.5 text-sm font-medium">
-                <span>층</span>
-                <select
-                  value={form.floor}
-                  onChange={(event) => setForm({ ...form, floor: Number(event.target.value) as 1 | 2 | 3 })}
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value={1}>1층</option>
-                  <option value={2}>2층</option>
-                  <option value={3}>3층</option>
-                </select>
-              </label>
-            )}
-            <label className="space-y-1.5 text-sm font-medium">
-              <span>날짜</span>
-              <Input type="date" value={form.workDate} onChange={(event) => setForm({ ...form, workDate: event.target.value })} required />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              <span>단위</span>
-              <select
-                value={form.unit}
-                onChange={(event) => setForm({ ...form, unit: event.target.value })}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="EA">EA</option>
-                <option value="Kg">Kg</option>
-                <option value="R">R</option>
-              </select>
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              <span>작업수량</span>
-              <Input type="number" min="0" step="any" value={form.workQuantity} onChange={(event) => setForm({ ...form, workQuantity: event.target.value })} placeholder="0" />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              <span>불량수</span>
-              <Input type="number" min="0" step="any" value={form.defectQuantity} onChange={(event) => setForm({ ...form, defectQuantity: event.target.value })} placeholder="0" />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              <span>검사시료</span>
-              <Input type="number" min="0" step="any" value={form.sampleQuantity} onChange={(event) => setForm({ ...form, sampleQuantity: event.target.value })} placeholder="0" />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium sm:col-span-2">
-              <span>비고</span>
-              <Input value={form.note} maxLength={200} onChange={(event) => setForm({ ...form, note: event.target.value })} placeholder="(선택)" />
-            </label>
-            <DialogFooter className="sm:col-span-2">
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>취소</Button>
-              <Button type="submit" disabled={saving}>{saving ? '저장 중...' : form.id ? '수정' : '등록'}</Button>
-            </DialogFooter>
+            </div>
+            <div className="flex shrink-0 justify-end gap-2 border-t bg-muted/30 px-5 py-3">
+              <Button type="button" variant="outline" className="h-10 min-w-20 bg-background" onClick={() => setOpen(false)}>취소</Button>
+              <Button type="submit" className="h-10 min-w-24" disabled={saving}>{saving ? '저장 중...' : form.id ? '수정' : '등록'}</Button>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
@@ -487,10 +631,6 @@ export function Floor3WorkLogPanel({
       />
     </section>
   )
-}
-
-function answerText(field: ProcessFieldSpec, value: ProcessAnswer | undefined) {
-  return displayProcessAnswer(field, value)
 }
 
 function ProcessCheckDialog({
@@ -509,11 +649,10 @@ function ProcessCheckDialog({
   const [secretReveal] = useSecretToggle()
   const record = view?.records.find((item) => item.id === recordId) || view?.records[0]
   const template = templates.find((item) => item.id === record?.lineId)
-  const sections = template ? sectionsOf(template) : []
 
   return (
     <Dialog open={Boolean(view)} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent className="flex max-h-[85vh] w-[min(96vw,720px)] flex-col overflow-hidden sm:max-w-[720px]">
+      <DialogContent className="flex max-h-[94vh] w-[min(96vw,960px)] flex-col overflow-hidden sm:max-w-[960px]">
         <DialogHeader>
           <DialogTitle>공정검사</DialogTitle>
           <DialogDescription>
@@ -543,43 +682,7 @@ function ProcessCheckDialog({
             <p className="text-sm text-muted-foreground">
               {template?.name || record.product || '공정검사'} · {record.writtenTime} · {record.author}
             </p>
-            {(() => {
-              const allFields = sections.flatMap((section) => section.fields)
-              const displayed = answersForDisplay(record, allFields, secretReveal)
-              return sections.map((section) => (
-              <section key={section.id}>
-                <h3 className="mb-2 text-sm font-semibold">{section.title}</h3>
-                <ul className="divide-y overflow-hidden rounded-lg border">
-                  {section.fields.map((field) => {
-                    const value = displayed[field.id]
-                    const raw = record.answers[field.id]
-                    const out = processValuesRevealed(record, secretReveal) && isOutOfRange(field, raw ?? '', true)
-                    return (
-                      <li key={field.id} className="flex items-start justify-between gap-3 px-3 py-2 text-sm">
-                        <span className="min-w-0">
-                          {field.label}
-                          {fieldStandardText(field) ? <span className="mt-0.5 block text-xs font-normal text-muted-foreground">기준 {fieldStandardText(field)}</span> : null}
-                          {out && typeof raw === 'number' ? (
-                            <span className="mt-0.5 block text-xs font-medium text-rose-600 dark:text-rose-400">원본 {Math.round(raw)}{field.unit ? ` ${field.unit}` : ''} · 이탈</span>
-                          ) : null}
-                        </span>
-                        <span className={cn(
-                          'shrink-0 font-semibold tabular-nums',
-                          value === 'no' && 'text-rose-700 dark:text-rose-300',
-                          out && 'text-rose-700 dark:text-rose-300',
-                        )}>
-                          {answerText(field, value)}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-            ))
-            })()}
-            {sections.length === 0 && (
-              <p className="text-sm text-muted-foreground">점검표 항목을 찾지 못했습니다.</p>
-            )}
+            <ProcessCheckSheet record={record} template={template} secretReveal={secretReveal} />
           </div>
         )}
       </DialogContent>

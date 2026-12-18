@@ -7,6 +7,7 @@ import { confirmModal } from '@/components/shared/confirm-modal'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { JSON_HEADERS, apiRequest } from '@/lib/auth-client'
 import { lineTitle, type LiquidFloor, type LiquidItem } from '@/lib/liquid-analysis'
 import type { ProductionLine } from '@/lib/production-lines'
@@ -55,6 +56,7 @@ export function LiquidGroupManager({ floor, line, items, onClose, onChanged, onO
   onOpenItems: () => void
 }) {
   const [rows, setRows] = useState<Row[]>(() => rowsOf(items))
+  const processOptions = [...new Set([...PROCESSES.filter(Boolean), ...rows.map((row) => row.process).filter(Boolean)])]
   const [busy, setBusy] = useState(false)
   const start = rowsOf(items)
   const dirty = JSON.stringify(rows.map(({ key, process, tank }) => [key, process, tank]))
@@ -131,10 +133,6 @@ export function LiquidGroupManager({ floor, line, items, onClose, onChanged, onO
           </DialogDescription>
         </DialogHeader>
 
-        <datalist id="liquid-group-process">
-          {PROCESSES.filter(Boolean).map((process) => <option key={process} value={process} />)}
-        </datalist>
-
         <div className="overflow-hidden rounded-xl border shadow-sm">
           <div className="grid grid-cols-[3.5rem_1fr_7rem_5rem_2.5rem] items-center gap-3 border-b-2 border-slate-800 bg-muted/60 px-3 py-2 text-xs font-bold text-muted-foreground dark:border-slate-300">
             <span className="text-center">순서</span>
@@ -154,12 +152,15 @@ export function LiquidGroupManager({ floor, line, items, onClose, onChanged, onO
                 </button>
               </div>
               <div className="min-w-0">
-                <Input
-                  list="liquid-group-process"
+                <SearchableCombobox
+                  configName="liquid-group-process"
+                  options={processOptions}
+                  listAll
                   value={row.process}
-                  maxLength={20}
                   placeholder="비우면 전·후처리"
-                  onChange={(event) => update(index, { process: event.target.value })}
+                  onChange={(process) => update(index, { process })}
+                  onCreate={async (name) => name.slice(0, 20)}
+                  createDescription="이 묶음의 공정 이름으로만 추가됩니다."
                   className="h-9 font-semibold"
                 />
                 <p className="mt-1 truncate text-[11px] text-muted-foreground" title={row.names.join(', ')}>

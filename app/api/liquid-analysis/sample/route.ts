@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { canOperateFloor } from '@/lib/access'
+import { canOperateFloor, canWriteLiquidSheet } from '@/lib/access'
 import { apiError, authorize } from '@/lib/api-helpers'
 import { isIsoDate, isLiquidFloor, type LiquidFloor } from '@/lib/liquid-analysis'
 import { deleteSamples, fillSamples, getAutoFill, koreaToday, setAutoFill } from '@/lib/liquid-sample'
@@ -13,6 +13,7 @@ const writerOf = (body: { writer?: unknown } | null) => (typeof body?.writer ===
 async function authorizeFloor(request: NextRequest, floor: number) {
   const auth = await authorize(request, { editDenied: DENIED })
   if ('response' in auth) return auth
+  if (!canWriteLiquidSheet(auth.user)) return { response: apiError('액분석 기록시트는 연구소 담당자만 수정할 수 있습니다.', 403) }
   if (!isLiquidFloor(floor)) return { response: apiError('층이 올바르지 않습니다.', 400) }
   if (!canOperateFloor(auth.user, floor)) return { response: apiError(DENIED, 403) }
   return { floor: floor as LiquidFloor }

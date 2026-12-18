@@ -2,12 +2,18 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSetting, setSetting } from '@/lib/records'
 import { normalizeProductName } from '@/lib/product-name'
 import { apiError, authorize } from '@/lib/api-helpers'
+import { METALS, readMetals } from '@/lib/plating'
+import { readConfig, writeConfig } from '@/lib/storage'
+import { findSameSpecification, normalizeSpecification } from '@/lib/specification'
+import { findSameName } from '@/lib/same-name'
 
 export type PlatingInfo = {
   company: string
   product: string
   gold: string
   nickel: string
+  tin: string
+  silver: string
   material: string
   fullWidth: string
   gap: string
@@ -55,23 +61,28 @@ function validateRows(rows: unknown): PlatingInfo[] {
       product: normalizeProductName(String(item.product ?? '')),
       gold: String(item.gold ?? '').trim(),
       nickel: String(item.nickel ?? '').trim(),
+      tin: String(item.tin ?? '').trim(),
+      silver: String(item.silver ?? '').trim(),
       material: String(item.material ?? '').trim(),
       fullWidth: String(item.fullWidth ?? '').trim(),
       gap: String(item.gap ?? '').trim(),
       plateWidth: String(item.plateWidth ?? '').trim(),
     }
     if (!normalized.company || !normalized.product) throw new Error('업체명과 품목은 필수입니다.')
-    const key = [normalized.company, normalized.product, normalized.material, normalized.gold, normalized.nickel].join('\u0000')
+    const key = [normalized.company, normalized.product, normalized.material, ...METALS.map(metal => normalized[metal])].join('\u0000')
     if (seen.has(key)) throw new Error(`동일한 도금 정보가 중복됩니다: ${normalized.company} / ${normalized.product} / ${normalized.material}`)
     seen.add(key)
     return normalized
   })
 }
 
+// 업체명·품목·재질은 앞의 세 열로 고정한다 (이름 수정이 열 위치로 찾는다)
+const CSV_HEADER = ['업체명', '품목', '재질', '니켈도금', '주석도금', '은도금', '금도금', '전폭', '간격', '도금폭']
+
 async function writePlatingInfo(rows: PlatingInfo[]) {
   const csv = [
-    '업체명,품목,재질,금도금,니켈도금,전폭,간격,도금폭',
-    ...rows.map(row => [row.company, row.product, row.material, row.gold, row.nickel, row.fullWidth, row.gap, row.plateWidth].map(escapeCsv).join(',')),
+    CSV_HEADER.join(','),
+    ...rows.map(row => [row.company, row.product, row.material, row.nickel, row.tin, row.silver, row.gold, row.fullWidth, row.gap, row.plateWidth].map(escapeCsv).join(',')),
   ].join('\n') + '\n'
   await setSetting('platingInfoCsv', csv)
 }
@@ -79,9 +90,12 @@ async function writePlatingInfo(rows: PlatingInfo[]) {
 async function readPlatingInfo(): Promise<PlatingInfo[]> {
   const content = await getSetting<string>('platingInfoCsv', '')
 
-  return content
-    .split(/\r?\n/)
-    .slice(1)
+  const [first = '', ...lines] = content.split(/\r?\n/)
+  const header = parseCsvLine(first)
+  // 주석 열이 없으면 예전 형식(금도금·니켈도금 두 칸): 읽을 때 금속에 맞게 나눈다
+  const tail = header.includes('주석도금') ? 7 : 5
+
+  return lines
     .filter(Boolean)
     .map(parseCsvLine)
     .filter(row => row.length >= 5 && row[0] && row[1])
@@ -89,19 +103,52 @@ async function readPlatingInfo(): Promise<PlatingInfo[]> {
       company: row[0],
       product: row[1],
       material: row[2],
-      gold: row[3],
-      nickel: row[4],
-      fullWidth: row[5] ?? '',
-      gap: row[6] ?? '',
-      plateWidth: row[7] ?? '',
+      ...readMetals(header, row),
+      fullWidth: row[tail] ?? '',
+      gap: row[tail + 1] ?? '',
+      plateWidth: row[tail + 2] ?? '',
     }))
+}
+
+/**
+ * 도금 정보의 업체·품목·재질·도금사양을 기준정보 목록과 맞춘다.
+ * 목록에 사실상 같은 이름이 있으면 그 이름으로 바꾸고, 없으면 목록에 등록한다.
+ */
+async function linkToLists(rows: PlatingInfo[]) {
+  const targets = [['companies', 'company'], ['products', 'product'], ['materials', 'material']] as const
+  for (const [listName, key] of targets) {
+    const list = await readConfig(listName)
+    const size = list.length
+    for (const row of rows) {
+      if (!row[key]) continue
+      const found = findSameName(list, row[key])
+      if (found) row[key] = found
+      else list.push(row[key])
+    }
+    if (list.length > size) await writeConfig(listName, list)
+  }
+  const specifications = await readConfig('specifications')
+  const size = specifications.length
+  for (const row of rows) {
+    const specification = normalizeSpecification(METALS.map(metal => row[metal]).filter(Boolean).join(' / '))
+    if (specification && !findSameSpecification(specifications, specification)) specifications.push(specification)
+  }
+  if (specifications.length > size) await writeConfig('specifications', specifications)
+  return rows
+}
+
+/** 금속 칸을 합친 도금사양. 순서만 다른 값이 목록에 있으면 그 표기를 쓴다. */
+function specificationOf(row: PlatingInfo, list: string[]) {
+  const joined = METALS.map(metal => row[metal]).filter(Boolean).join(' / ')
+  return joined ? findSameSpecification(list, joined) ?? joined : ''
 }
 
 export async function PUT(request: NextRequest) {
   const auth = await authorize(request, { editDenied: '권한이 없습니다.' })
   if ('response' in auth) return auth.response
   try {
-    const rows = validateRows(await request.json())
+    // 이름을 맞춘 뒤에 중복을 검사해야 표기만 다른 같은 줄이 걸러진다
+    const rows = validateRows(await linkToLists(validateRows(await request.json())))
     await writePlatingInfo(rows)
     return NextResponse.json({ rows })
   } catch (error) {
@@ -121,8 +168,8 @@ export async function POST(request: NextRequest) {
 
   const rows = await readPlatingInfo()
   const existing = rows.find((row) => row.company === company && row.product === product)
-  const row = existing ?? { company, product, gold: '', nickel: '', material: '', fullWidth: '', gap: '', plateWidth: '' }
-  if (!existing) await writePlatingInfo([...rows, row])
+  const row = existing ?? { company, product, gold: '', nickel: '', tin: '', silver: '', material: '', fullWidth: '', gap: '', plateWidth: '' }
+  if (!existing) await writePlatingInfo([...rows, ...(await linkToLists([row]))])
   return NextResponse.json({ row })
 }
 
@@ -135,10 +182,8 @@ export async function GET(request: NextRequest) {
     const product = searchParams.get('product')?.trim()
 
     if (!company || !product) {
-      const rows = (await readPlatingInfo()).map(item => ({
-        ...item,
-        specification: [item.gold, item.nickel].filter(Boolean).join(' / '),
-      }))
+      const specifications = await readConfig('specifications')
+      const rows = (await readPlatingInfo()).map(item => ({ ...item, specification: specificationOf(item, specifications) }))
       return NextResponse.json({ rows })
     }
 
@@ -146,9 +191,10 @@ export async function GET(request: NextRequest) {
       item => item.company === company && item.product === product
     )
 
+    const specifications = await readConfig('specifications')
     const formattedMatches = matches.map(item => ({
       material: item.material,
-      specification: [item.gold, item.nickel].filter(Boolean).join(' / '),
+      specification: specificationOf(item, specifications),
     }))
 
     return NextResponse.json({

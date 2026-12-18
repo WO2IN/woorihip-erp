@@ -15,22 +15,28 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { ClipboardList, LogOut, User, ShieldCheck, Eye, Pencil, PenLine, Trash2, Upload } from 'lucide-react'
-import { SessionUser, UserRole } from '@/lib/types'
+import { ClipboardList, LogOut, User, ShieldCheck, Eye, Pencil, PenLine, Trash2, Upload, Globe, Wrench } from 'lucide-react'
+import { SessionUser, RoleChoice } from '@/lib/types'
 
-const ROLE_LABEL: Record<UserRole, string> = {
-  viewer: '뷰어',
-  editor: '편집자',
+const ROLE_LABEL: Record<RoleChoice, string> = {
+  system: 'System',
+  guest: '게스트',
+  viewer: '일반',
+  editor: '담당자',
   admin: '관리자',
 }
 
-const ROLE_ICON: Record<UserRole, React.ReactNode> = {
+const ROLE_ICON: Record<RoleChoice, React.ReactNode> = {
+  system: <Wrench className="w-3 h-3" />,
+  guest: <Globe className="w-3 h-3" />,
   viewer: <Eye className="w-3 h-3" />,
   editor: <Pencil className="w-3 h-3" />,
   admin: <ShieldCheck className="w-3 h-3" />,
 }
 
-const ROLE_COLOR: Record<UserRole, string> = {
+const ROLE_COLOR: Record<RoleChoice, string> = {
+  system: 'text-violet-500',
+  guest: 'text-emerald-500',
   viewer: 'text-muted-foreground',
   editor: 'text-blue-500',
   admin: 'text-amber-500',
@@ -58,9 +64,9 @@ export function UserMenu() {
         </span>
 
         <span
-          className={`hidden sm:flex items-center gap-0.5 text-[11px] font-medium ${ROLE_COLOR[user.role]}`}
+          className={`hidden sm:flex items-center gap-0.5 text-[11px] font-medium ${ROLE_COLOR[user.isSystem ? 'system' : user.role]}`}
         >
-          {ROLE_ICON[user.role]}
+          {ROLE_ICON[user.isSystem ? 'system' : user.role]}
         </span>
       </DropdownMenuTrigger>
 
@@ -72,23 +78,27 @@ export function UserMenu() {
                 {user.displayName}
               </p>
 
-              <p className={`text-xs flex items-center gap-1 ${ROLE_COLOR[user.role]}`}>
-                {ROLE_ICON[user.role]}
-                {ROLE_LABEL[user.role]}
+              <p className={`text-xs flex items-center gap-1 ${ROLE_COLOR[user.isSystem ? 'system' : user.role]}`}>
+                {ROLE_ICON[user.isSystem ? 'system' : user.role]}
+                {ROLE_LABEL[user.isSystem ? 'system' : user.role]}
               </p>
             </div>
           </DropdownMenuLabel>
 
           <DropdownMenuSeparator />
 
-          <DropdownMenuItem onClick={() => setAccountOpen(true)} className="cursor-pointer gap-2">
-            <User className="w-4 h-4" />
-            내 정보
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => router.push('/approvals')} className="cursor-pointer gap-2">
-            <ClipboardList className="w-4 h-4" />
-            결재 현황
-          </DropdownMenuItem>
+          {user.role !== 'guest' && (
+            <>
+            <DropdownMenuItem onClick={() => setAccountOpen(true)} className="cursor-pointer gap-2">
+              <User className="w-4 h-4" />
+              내 정보
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push('/approvals')} className="cursor-pointer gap-2">
+              <ClipboardList className="w-4 h-4" />
+              결재 현황
+            </DropdownMenuItem>
+            </>
+          )}
 
           <DropdownMenuItem
             onClick={logout}
@@ -217,9 +227,9 @@ function AccountDialog({ user, open, onOpenChange, onSaved }: { user: SessionUse
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <p className="truncate text-lg font-semibold">{user.displayName}</p>
-              <span className={`inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] font-medium ${ROLE_COLOR[user.role]}`}>
-                {ROLE_ICON[user.role]}
-                {ROLE_LABEL[user.role]}
+              <span className={`inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] font-medium ${ROLE_COLOR[user.isSystem ? 'system' : user.role]}`}>
+                {ROLE_ICON[user.isSystem ? 'system' : user.role]}
+                {ROLE_LABEL[user.isSystem ? 'system' : user.role]}
               </span>
             </div>
             <p className="mt-0.5 text-sm text-muted-foreground">

@@ -36,7 +36,7 @@ export default function SettingsPage() {
           </h1>
   
           <p className="text-muted-foreground">
-            설정은 편집자 또는 관리자만 사용할 수 있습니다.
+            설정은 담당자 또는 관리자만 사용할 수 있습니다.
           </p>
   
         </div>

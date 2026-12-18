@@ -11,7 +11,6 @@ export interface ShipmentExcelStockRow {
   outgoing: number
   stock: number
   defect?: number
-  sample?: number
   workQuantity?: number
   finalStock?: number
   defectRate?: string
@@ -52,7 +51,9 @@ export interface ShipmentExcelWorkRow {
   floor: string
   workQuantity: number
   defectQuantity: number
+  defectType: string
   sampleQuantity: number
+  testQuantity: number
   totalQuantity: number
   unit: string
   createdBy: string
@@ -145,7 +146,9 @@ const WORK_COLUMNS: ColumnSpec[] = [
   { header: '층', key: 'floor', width: 10, align: 'center' },
   { header: '작업수량', key: 'workQuantity', width: 14, align: 'right', numeric: true },
   { header: '불량', key: 'defectQuantity', width: 12, align: 'right', numeric: true },
+  { header: '불량 유형', key: 'defectType', width: 16, align: 'center' },
   { header: '검사시료', key: 'sampleQuantity', width: 12, align: 'right', numeric: true },
+  { header: 'TEST시료', key: 'testQuantity', width: 12, align: 'right', numeric: true },
   { header: '합계', key: 'totalQuantity', width: 14, align: 'right', numeric: true },
   { header: '단위', key: 'unit', width: 10, align: 'center' },
   { header: '작성자', key: 'createdBy', width: 14, align: 'center' },

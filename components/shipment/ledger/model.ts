@@ -98,3 +98,6 @@ export function quantityTone(kind: '입고' | '출고') {
     ? 'font-semibold text-[oklch(0.42_0.19_258)] dark:text-[oklch(0.78_0.12_258)]'
     : 'font-semibold text-[oklch(0.46_0.14_55)] dark:text-[oklch(0.82_0.12_55)]'
 }
+
+/** 거래 내역 한 줄의 고유 키 */
+export const ledgerKey = (row: { source: string; id: string }) => `${row.source}-${row.id}`

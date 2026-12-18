@@ -93,3 +93,10 @@ describe('3층 작업일지 반영', () => {
     expect(applied[0]).toMatchObject({ stock: 100, workQuantity: 0 })
   })
 })
+
+describe('applyFloor3WorkLogs', () => {
+  it('검사시료(예전 출하용 포함)는 불량과 따로 세고, TEST시료는 빼지 않는다', () => {
+    const [group] = applyFloor3WorkLogs([], [{ company: '가', product: 'P', workDate: '2026-12-14', workQuantity: 100, defectQuantity: 5, sampleQuantity: 2, shipSampleQuantity: 3, testQuantity: 4 }])
+    expect(group).toMatchObject({ defect: 5, sample: 5 })
+  })
+})

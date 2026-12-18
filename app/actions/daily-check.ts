@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { findOne, insertRow, removeWhere, selectWhere, updateById, writeRows } from "@/lib/local-store"
 import { isDayOffDate, isWeekend, scheduledDaysForCycle } from "@/lib/date-utils"
-import { assertDailySheetFloor, requireActor, requireManager, type CheckActor } from "@/lib/check-access"
+import { assertDailySheetFloor, requireManager, type CheckActor } from "@/lib/check-access"
 import { checkStamp } from "@/lib/check-stamp"
 import type { DailyCheckEntryRow, DailyCheckSheetRow, MarkLogEntry } from "@/lib/checksheet-rows"
 
@@ -106,7 +106,7 @@ export async function getDailyCheckEntries(sheetId: number) {
 }
 
 export async function upsertDailyCheckEntry(sheetId: number, itemId: number, day: number, value: string) {
-  const actor = await requireActor()
+  const actor = await requireManager()
   await assertDailySheetFloor(actor, sheetId)
   const stamp = checkStamp(actor, value || null)
   const existing = await findOne(
@@ -123,7 +123,7 @@ export async function upsertDailyCheckEntry(sheetId: number, itemId: number, day
 }
 
 export async function toggleDailyCheckMark(sheetId: number, role: "inspector" | "manager", day: number) {
-  const actor = await requireActor()
+  const actor = await requireManager()
   await assertDailySheetFloor(actor, sheetId)
   const sheet = await findOne("dailyCheckSheets", (s) => s.id === sheetId)
   if (!sheet) return
@@ -157,7 +157,7 @@ export async function fillDailyCheckSheet(
   inspectorCycle = "1회/일",
   managerCycle = "1회/주",
 ) {
-  const actor = await requireActor()
+  const actor = await requireManager()
   await assertDailySheetFloor(actor, sheetId)
   const sheet = await findOne("dailyCheckSheets", (s) => s.id === sheetId)
   if (!sheet) return

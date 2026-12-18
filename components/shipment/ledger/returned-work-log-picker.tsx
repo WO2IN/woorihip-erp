@@ -1,10 +1,10 @@
 'use client'
 
 import { X } from 'lucide-react'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { Floor3WorkLog } from '@/lib/floor3-work-log'
+import { Floor3WorkLog, defectTotal, sampleTotal } from '@/lib/floor3-work-log'
 import { displayDate } from '@/lib/stock'
 import { InventoryForm } from './model'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 /**
  * 반품한 자재로 이미 작업한 작업일보를 골라 같이 반품 처리한다.
@@ -22,7 +22,7 @@ export function ReturnedWorkLogPicker({ form, workLogs, onChange }: { form: Inve
   const chosen = options.filter((log) => chosenIds.includes(log.id))
   const rest = options.filter((log) => !chosenIds.includes(log.id))
   const summary = (log: Floor3WorkLog) =>
-    `작업 ${log.workQuantity.toLocaleString('ko-KR')} · 불량 ${log.defectQuantity.toLocaleString('ko-KR')} · 시료 ${log.sampleQuantity.toLocaleString('ko-KR')}`
+    `작업 ${log.workQuantity.toLocaleString('ko-KR')} · 불량 ${defectTotal(log).toLocaleString('ko-KR')} · 검사시료 ${sampleTotal(log).toLocaleString('ko-KR')} · TEST시료 ${(log.testQuantity ?? 0).toLocaleString('ko-KR')}`
   return (
     <div className="space-y-1.5 border-t border-rose-200 pt-2 dark:border-rose-500/30">
       <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">이 자재로 작업한 작업일보도 같이 반품</p>
@@ -36,21 +36,18 @@ export function ReturnedWorkLogPicker({ form, workLogs, onChange }: { form: Inve
         </div>
       ))}
       {rest.length > 0 ? (
-        <Select value="" onValueChange={(value) => value && onChange([...chosenIds, String(value)])}>
-          <SelectTrigger aria-label="작업일보 고르기" className="h-9 w-full bg-white px-3 text-xs dark:bg-transparent">
-            <span className="text-muted-foreground">작업일보 고르기 ({rest.length}건)</span>
-          </SelectTrigger>
-          <SelectContent className="max-h-72">
-            <SelectGroup>
-              {rest.map((log) => (
-                <SelectItem key={log.id} value={log.id} className="py-2 text-xs">
-                  <span className="font-semibold tabular-nums">{displayDate(log.workDate)}</span>
-                  <span className="ml-2 tabular-nums text-muted-foreground">{summary(log)}</span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+        <FilterSelect
+          compact
+          label="작업일보 고르기"
+          className="h-9 w-full bg-white px-3 text-xs dark:bg-transparent"
+          value=""
+          options={rest.map((log) => log.id)}
+          format={(id) => {
+            const log = rest.find((item) => item.id === id)
+            return log ? `${displayDate(log.workDate)}  ${summary(log)}` : `작업일보 고르기 (${rest.length}건)`
+          }}
+          onChange={(id) => onChange([...chosenIds, id])}
+        />
       ) : chosen.length === 0 ? (
         <p className="text-xs text-muted-foreground">고를 수 있는 작업일보가 없습니다.</p>
       ) : null}

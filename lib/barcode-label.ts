@@ -67,7 +67,11 @@ export function printBarcodeLabels(label: BarcodeLabel, sizeId: LabelSizeId, cop
   .code { text-align: center; font-family: 'Consolas', 'Courier New', monospace; font-weight: 700; letter-spacing: 0.12em; }
   .meta { margin-top: 0.6mm; text-align: center; white-space: nowrap; overflow: hidden; }
 </style></head><body>${body}</body></html>`
+  printHtml(html)
+}
 
+/** 만든 HTML 문서를 숨긴 iframe 에 넣고 인쇄 창을 띄운다. */
+export function printHtml(html: string) {
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'

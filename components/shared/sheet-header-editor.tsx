@@ -16,6 +16,7 @@ import { Field, FieldLabel, FieldContent } from '@/components/ui/field'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { FLOOR_OPTIONS, toFloorSelectValue } from '@/lib/floor'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 interface NumberFieldDef {
   key: string
@@ -124,9 +125,9 @@ export function SheetHeaderEditor({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
-        className="no-print ml-2 h-6 w-6 text-muted-foreground hover:text-foreground"
+        className="no-print ml-2 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-card text-slate-600 shadow-sm transition-colors hover:bg-muted hover:text-foreground dark:border-white/20 dark:text-slate-300"
       >
-        <Edit2Icon className="h-3 w-3" />
+        <Edit2Icon className="h-3.5 w-3.5" />
     </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -142,12 +143,14 @@ export function SheetHeaderEditor({
           <Field>
             <FieldLabel htmlFor="floor">층</FieldLabel>
             <FieldContent>
-              <select id="floor" value={formValues.floor ?? ''} onChange={(e) => updateField('floor', e.target.value)} className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm">
-                <option value="">미지정</option>
-                {FLOOR_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
+              <FilterSelect
+                compact
+                label="층"
+                value={formValues.floor ?? ''}
+                options={['', ...FLOOR_OPTIONS.map((option) => option.value)]}
+                format={(value) => FLOOR_OPTIONS.find((option) => option.value === value)?.label ?? '미지정'}
+                onChange={(value) => updateField('floor', value)}
+              />
             </FieldContent>
           </Field>
           <Field>

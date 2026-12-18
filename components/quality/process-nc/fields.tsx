@@ -3,16 +3,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { ProcessNcActionKey } from '@/lib/non-conformity'
-import { CUSTOMER_NC_DEFECT_TYPES } from '@/lib/non-conformity'
 import { FLOOR_OPTIONS } from '@/lib/floor'
 import { linesOf, lineName as productionLineName } from '@/lib/production-lines'
+import { DefectTypeSelect } from '@/components/quality/defect-type-select'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ProcessNcActionChecklist } from '@/components/quality/process-nc-action-chips'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { cn } from '@/lib/utils'
-import { FILTER_ALL, STAGES, ProcessNcForm } from './model'
+import { STAGES, ProcessNcForm } from './model'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 export function StageTrack({ current, onSelect }: { current: number; onSelect?: (index: number) => void }) {
   return (
@@ -175,57 +175,39 @@ export function ProcessNcFormFields({
           <span className={fieldLabel}>불량수량</span>
           <Input inputMode="decimal" placeholder="EA" value={form.defectQty} onChange={(e) => setForm((current) => ({ ...current, defectQty: e.target.value }))} />
         </label>
-        <label className="block space-y-1.5">
-          <span className={fieldLabel}>불량유형</span>
-          <Select value={form.defectType || FILTER_ALL} onValueChange={(defectType) => setForm((current) => ({ ...current, defectType: !defectType || defectType === FILTER_ALL ? '' : defectType }))}>
-            <SelectTrigger className="w-full">{form.defectType || '선택'}</SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value={FILTER_ALL}>선택</SelectItem>
-                {CUSTOMER_NC_DEFECT_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>{type}</SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </label>
+        <div className="space-y-1.5">
+          <p className={fieldLabel}>불량유형</p>
+          <DefectTypeSelect value={form.defectType} onChange={(defectType) => setForm((current) => ({ ...current, defectType }))} />
+        </div>
       </div>
       <div className={cn('grid gap-3', wide ? 'sm:grid-cols-3' : 'grid-cols-1')}>
         <label className="block space-y-1.5">
           <span className={fieldLabel}>층</span>
-          <Select
+          <FilterSelect
+            compact
+            label="층"
+            className="w-full"
             value={form.occurrenceLine}
-            onValueChange={(value) => setForm((current) => {
-              const occurrenceLine = value ?? current.occurrenceLine
+            options={[...FLOOR_OPTIONS.map((opt) => opt.label), '미지정']}
+            format={(value) => (value === '미지정' ? '층 미지정' : value || '층')}
+            onChange={(occurrenceLine) => setForm((current) => {
               const nextFloor = Number.parseInt(occurrenceLine, 10)
               const keep = linesOf(nextFloor).some((line) => productionLineName(nextFloor, line.no) === current.lineName)
               return { ...current, occurrenceLine, lineName: keep ? current.lineName : '' }
             })}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="층" />
-            </SelectTrigger>
-            <SelectContent>
-              {FLOOR_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.label}>{opt.label}</SelectItem>
-              ))}
-              <SelectItem value="미지정">층 미지정</SelectItem>
-            </SelectContent>
-          </Select>
+          />
         </label>
         <label className="block space-y-1.5">
           <span className={fieldLabel}>라인</span>
-          <Select value={form.lineName || FILTER_ALL} onValueChange={(value) => setForm((current) => ({ ...current, lineName: !value || value === FILTER_ALL ? '' : value }))}>
-            <SelectTrigger className="w-full">{form.lineName || (lineChoices.length ? '라인 선택' : '층을 먼저 고르세요')}</SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value={FILTER_ALL}>선택 안 함</SelectItem>
-                {lineChoices.map((line) => (
-                  <SelectItem key={line} value={line}>{line}</SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <FilterSelect
+            compact
+            label="라인"
+            className="w-full"
+            value={form.lineName}
+            options={['', ...lineChoices]}
+            format={(value) => value || (lineChoices.length ? '선택 안 함' : '층을 먼저 고르세요')}
+            onChange={(lineName) => setForm((current) => ({ ...current, lineName }))}
+          />
         </label>
         <label className="block space-y-1.5">
           <span className={fieldLabel}>공정</span>

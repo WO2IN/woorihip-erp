@@ -8,12 +8,12 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { BarChart3, ChevronDown, GripVertical, PanelLeft, PanelLeftClose } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { NAV, type NavItem, type NavSection, type Role } from '@/lib/nav'
+import { GUEST_NAV, NAV, type NavItem, type NavSection, type Role } from '@/lib/nav'
 import { applyNavOrder, isDefaultNavOrder, mergeVisibleOrder } from '@/lib/nav-order'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useAuth } from '@/components/auth/auth-context'
 
-const LEVELS: Record<Role, number> = { viewer: 1, editor: 2, admin: 3 }
+const LEVELS: Record<Role, number> = { guest: 0, viewer: 1, editor: 2, admin: 3 }
 
 const SECTION_ACCENT: Record<string, { icon: string; active: string; child: string; dot: string }> = {
   development: {
@@ -213,7 +213,9 @@ function NavList({ collapsed, onClose, tab }: { collapsed: boolean; onClose: () 
   const [dragY, setDragY] = useState<number | null>(null)
   const dragRef = useRef<{ id: string; order: string[]; tops: number[]; height: number; grab: number } | null>(null)
   const allowed = (role?: Role) => !role || !user || LEVELS[user.role] >= LEVELS[role]
-  const savedSections = applyNavOrder(NAV.filter((section) => allowed(section.minRole)), user?.navOrder)
+  const savedSections = user?.role === 'guest'
+    ? GUEST_NAV
+    : applyNavOrder(NAV.filter((section) => allowed(section.minRole)), user?.navOrder)
   const sections = draft
     ? draft.map((id) => savedSections.find((section) => section.id === id)).filter((section): section is NavSection => !!section)
     : savedSections
@@ -389,7 +391,7 @@ function NavList({ collapsed, onClose, tab }: { collapsed: boolean; onClose: () 
           collapsed ? 'justify-center px-0' : 'px-3',
           sectionOn
             ? cn('after:absolute after:-right-3 after:top-1.5 after:h-8 after:w-[3px] after:rounded-full', accent.active)
-            : 'text-slate-800 dark:text-white/90 hover:bg-slate-100 dark:hover:bg-white/5',
+            : 'text-slate-800 dark:text-white/90 hover:bg-slate-200 dark:hover:bg-white/10',
         )
         const iconEl = (
           <Icon className={cn('h-[18px] w-[18px] shrink-0', sectionOn ? accent.icon : 'text-slate-400 dark:text-white/55')} />
@@ -493,7 +495,7 @@ function NavList({ collapsed, onClose, tab }: { collapsed: boolean; onClose: () 
                               'flex h-8 items-center gap-2 rounded-md px-1.5 text-[13.5px] transition-colors',
                               active
                                 ? cn('bg-white dark:bg-white/10', accent.child)
-                                : 'text-slate-700 hover:bg-white/70 hover:text-slate-950 dark:text-white/80 dark:hover:bg-white/5 dark:hover:text-white',
+                                : 'text-slate-700 hover:bg-slate-200/80 hover:text-slate-950 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white',
                             )}
                           >
                             <span className={cn('h-1 w-1 shrink-0 rounded-full', active ? accent.dot : 'bg-slate-400 dark:bg-white/45')} />
@@ -513,8 +515,8 @@ function NavList({ collapsed, onClose, tab }: { collapsed: boolean; onClose: () 
                       isActive(item.href, pathname, tab)
                         ? cn('before:absolute before:-left-[13px] before:top-1/2 before:h-5 before:w-[2px] before:-translate-y-1/2', accent.child)
                         : item.soon
-                          ? 'text-slate-700 dark:text-white/70 hover:bg-slate-100 dark:hover:bg-white/5'
-                          : 'text-slate-800 dark:text-white/90 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-950 dark:hover:text-white',
+                          ? 'text-slate-700 dark:text-white/70 hover:bg-slate-200 dark:hover:bg-white/10'
+                          : 'text-slate-800 dark:text-white/90 hover:bg-slate-200 dark:hover:bg-white/10 hover:text-slate-950 dark:hover:text-white',
                     )}
                   >
                     <span className="min-w-0 flex-1 whitespace-nowrap">{item.label}</span>
@@ -611,7 +613,7 @@ function CollapsedFlyout({
                         'flex h-8 items-center gap-2 rounded-md px-1.5 text-[13.5px] transition-colors',
                         active
                           ? cn('bg-white dark:bg-white/10', accent.child)
-                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-white/80 dark:hover:bg-white/5 dark:hover:text-white',
+                          : 'text-slate-700 hover:bg-slate-200 hover:text-slate-950 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white',
                       )}
                     >
                       <span className={cn('h-1 w-1 shrink-0 rounded-full', active ? accent.dot : 'bg-slate-400 dark:bg-white/45')} />
@@ -632,8 +634,8 @@ function CollapsedFlyout({
                 isActive(item.href, pathname, tab)
                   ? accent.child
                   : item.soon
-                    ? 'text-slate-700 hover:bg-slate-100 dark:text-white/70 dark:hover:bg-white/5'
-                    : 'text-slate-800 hover:bg-slate-100 hover:text-slate-950 dark:text-white/90 dark:hover:bg-white/5 dark:hover:text-white',
+                    ? 'text-slate-700 hover:bg-slate-200 dark:text-white/70 dark:hover:bg-white/10'
+                    : 'text-slate-800 hover:bg-slate-200 hover:text-slate-950 dark:text-white/90 dark:hover:bg-white/10 dark:hover:text-white',
               )}
             >
               <span className="min-w-0 flex-1 whitespace-nowrap">{item.label}</span>

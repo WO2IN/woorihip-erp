@@ -39,6 +39,13 @@ export async function requireManager() {
   return actor
 }
 
+/** 공정관리의 삭제는 관리자만. */
+export async function requireAdmin() {
+  const actor = await requireActor()
+  if (actor.role !== 'admin') throw new Error('삭제는 관리자만 할 수 있습니다.')
+  return actor
+}
+
 export function floorForNewTarget(actor: CheckActor, floor: string | null | undefined, name?: string | null) {
   if (actor.floor && actor.role !== 'admin') {
     if (floor && detectFloor(floor, name) !== String(actor.floor)) {

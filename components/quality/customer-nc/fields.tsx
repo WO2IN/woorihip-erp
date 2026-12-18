@@ -1,13 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CUSTOMER_NC_DEFECT_TYPES } from '@/lib/non-conformity'
+import { DefectTypeSelect } from '@/components/quality/defect-type-select'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { cn } from '@/lib/utils'
-import { FILTER_ALL, type CustomerNcForm, productsForCompany } from './model'
+import { type CustomerNcForm, productsForCompany } from './model'
 
 export function CustomerNcFields({
   form,
@@ -48,25 +47,10 @@ export function CustomerNcFields({
           <span className={fieldLabel}>불량수량</span>
           <Input inputMode="decimal" placeholder="EA" value={form.defectQty} onChange={(e) => setForm((f) => ({ ...f, defectQty: e.target.value }))} />
         </label>
-        <label className="block space-y-1.5">
-          <span className={fieldLabel}>불량유형</span>
-          <Select
-            value={form.defectType || FILTER_ALL}
-            onValueChange={(defectType) => setForm((f) => ({ ...f, defectType: !defectType || defectType === FILTER_ALL ? '' : defectType }))}
-          >
-            <SelectTrigger className="w-full">
-              {form.defectType || '선택'}
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value={FILTER_ALL}>선택</SelectItem>
-                {CUSTOMER_NC_DEFECT_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>{type}</SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </label>
+        <div className="space-y-1.5">
+          <p className={fieldLabel}>불량유형</p>
+          <DefectTypeSelect appearance="form" value={form.defectType} onChange={(defectType) => setForm((f) => ({ ...f, defectType }))} />
+        </div>
       </div>
       <div className={cn('grid gap-3', wide && 'sm:grid-cols-2')}>
         <div className="space-y-1.5">

@@ -16,6 +16,7 @@ import { Field, FieldLabel, FieldContent } from '@/components/ui/field'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { FLOOR_OPTIONS } from '@/lib/floor'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { cn } from '@/lib/utils'
 
 interface TargetCreateDialogProps {
@@ -30,6 +31,7 @@ interface TargetCreateDialogProps {
 
 export function TargetCreateDialog({ title, triggerText, createAction, redirectPathPrefix, triggerClassName, lockedFloor, defaultFloor }: TargetCreateDialogProps) {
   const [open, setOpen] = useState(false)
+  const [floor, setFloor] = useState(lockedFloor ?? defaultFloor ?? '')
   const [isPending, startTransition] = useTransition()
   const router = useRouter()
 
@@ -38,7 +40,7 @@ export function TargetCreateDialog({ title, triggerText, createAction, redirectP
     const formData = new FormData(e.currentTarget)
     const data = {
       name: formData.get('name') as string,
-      floor: lockedFloor || (formData.get('floor') as string),
+      floor: lockedFloor || floor,
       department: formData.get('department') as string,
       manager: formData.get('manager') as string,
       standard: formData.get('standard') as string,
@@ -63,7 +65,7 @@ export function TargetCreateDialog({ title, triggerText, createAction, redirectP
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => { if (next) setFloor(lockedFloor ?? defaultFloor ?? ''); setOpen(next) }}>
       <DialogTrigger className={cn(buttonVariants({ variant: 'default' }), triggerClassName)}>
         <PlusIcon data-icon="inline-start" />
         {triggerText}
@@ -82,12 +84,15 @@ export function TargetCreateDialog({ title, triggerText, createAction, redirectP
           <Field>
             <FieldLabel htmlFor="floor">층</FieldLabel>
             <FieldContent>
-              <select id="floor" name="floor" defaultValue={lockedFloor ?? defaultFloor ?? ''} disabled={Boolean(lockedFloor)} className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm disabled:opacity-70">
-                {!lockedFloor && <option value="">미지정</option>}
-                {FLOOR_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
+              <FilterSelect
+                compact
+                label="층"
+                disabled={Boolean(lockedFloor)}
+                value={floor}
+                options={[...(lockedFloor ? [] : ['']), ...FLOOR_OPTIONS.map((option) => option.value)]}
+                format={(value) => FLOOR_OPTIONS.find((option) => option.value === value)?.label ?? '미지정'}
+                onChange={setFloor}
+              />
             </FieldContent>
           </Field>
           <Field>

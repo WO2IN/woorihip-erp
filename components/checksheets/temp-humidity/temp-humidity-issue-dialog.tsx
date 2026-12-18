@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuth } from '@/components/auth/auth-context'
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, PlusIcon } from 'lucide-react'
@@ -252,6 +253,7 @@ function IssueDetail({
   onEdit: () => void
   onDelete: () => void
 }) {
+  const isAdmin = useAuth().user?.role === 'admin'
   const measures = [
     row.temperature ? { label: '온도', value: `${row.temperature}℃` } : null,
     row.humidity ? { label: '습도', value: `${row.humidity}%` } : null,
@@ -310,7 +312,7 @@ function IssueDetail({
                 편집
               </Button>
             )}
-            {canManage && (
+            {canManage && isAdmin && (
               <Button type="button" variant="destructive" size="sm" disabled={pending} onClick={onDelete}>
                 삭제
               </Button>

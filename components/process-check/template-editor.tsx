@@ -1,11 +1,12 @@
 'use client'
 
+import { useAuth } from '@/components/auth/auth-context'
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { ProcessFieldSpec, ProcessFloor, ProcessTemplate } from '@/lib/process-checklist'
 import { lineName, linesOf } from '@/lib/production-lines'
@@ -116,6 +117,8 @@ export function draftSections(template: ProcessTemplate | null): DraftSection[] 
 }
 
 /** 조직도 라벨("팀장 홍길동")을 직급 배지 + 이름으로 보여준다. */
+const ITEM_TYPE_LABELS: Record<string, string> = { yesno: 'Yes / No', choice: '단일 선택', number: '범위 수치' }
+
 export function OrgPersonLabel({ label }: { label: string }) {
   const space = label.indexOf(' ')
   if (space <= 0) return <span className="font-medium">{label}</span>
@@ -166,6 +169,7 @@ export function TemplateEditor({
     setInspector((current) => (nextPeople.includes(current) ? current : ''))
   }
   const [sections, setSections] = useState<DraftSection[]>(() => draftSections(template))
+  const isAdmin = useAuth().user?.role === 'admin'
   const [saving, setSaving] = useState(false)
 
   const updateItem = (sectionId: string, itemId: string, patch: Partial<DraftItem>) => {
@@ -285,69 +289,43 @@ export function TemplateEditor({
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <div className="space-y-1.5 text-sm font-medium">
           <span>라인</span>
-          <Select
+          <FilterSelect
+            compact
+            search
+            label="라인"
+            className="h-10 w-full bg-background"
             value={lineNo ? String(lineNo) : ORG_EMPTY}
-            onValueChange={(value) => setLineNo(!value || value === ORG_EMPTY ? undefined : Number(value))}
-          >
-            <SelectTrigger aria-label="라인" className="h-10 w-full bg-background">
-              {lineName(floor, lineNo) || '라인 선택'}
-            </SelectTrigger>
-            <SelectContent className="max-h-60">
-              <SelectGroup>
-                <SelectItem value={ORG_EMPTY} className="py-2 text-muted-foreground">라인 미지정</SelectItem>
-                {linesOf(floor).map((line) => (
-                  <SelectItem key={line.no} value={String(line.no)} className="py-2">
-                    <span className="font-medium">{lineName(floor, line.no)}</span>
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            options={[ORG_EMPTY, ...linesOf(floor).map((line) => String(line.no))]}
+            format={(value) => (value === ORG_EMPTY ? '라인 미지정' : lineName(floor, Number(value)))}
+            onChange={(value) => setLineNo(value === ORG_EMPTY ? undefined : Number(value))}
+          />
         </div>
         <div className="space-y-1.5 text-sm font-medium">
           <span>부서</span>
-          <Select
+          <FilterSelect
+            compact
+            search
+            label="부서"
+            className="h-10 w-full bg-background"
             value={department || ORG_EMPTY}
-            onValueChange={(value) => changeDepartment(!value || value === ORG_EMPTY ? '' : value)}
-          >
-            <SelectTrigger aria-label="부서" className="h-10 w-full bg-background">
-              {department || '부서 선택'}
-            </SelectTrigger>
-            <SelectContent className="max-h-60">
-              <SelectGroup>
-                <SelectItem value={ORG_EMPTY} className="py-2 text-muted-foreground">부서 선택</SelectItem>
-                {departmentOptions.map((option) => (
-                  <SelectItem key={option} value={option} className="py-2">
-                    <span className="font-medium">{option}</span>
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            options={[ORG_EMPTY, ...departmentOptions]}
+            format={(value) => (value === ORG_EMPTY ? '부서 선택' : value)}
+            onChange={(value) => changeDepartment(value === ORG_EMPTY ? '' : value)}
+          />
         </div>
         <div className="space-y-1.5 text-sm font-medium">
           <span>점검자</span>
-          <Select
+          <FilterSelect
+            compact
+            search
+            label="점검자"
             disabled={!department}
+            className="h-10 w-full bg-background"
             value={inspector || ORG_EMPTY}
-            onValueChange={(value) => setInspector(!value || value === ORG_EMPTY ? '' : value)}
-          >
-            <SelectTrigger aria-label="점검자" className="h-10 w-full bg-background disabled:opacity-60">
-              {inspector ? <OrgPersonLabel label={inspector} /> : department ? '점검자 선택' : '부서를 먼저 선택'}
-            </SelectTrigger>
-            <SelectContent className="max-h-72 p-1">
-              <SelectGroup>
-                <SelectItem value={ORG_EMPTY} className="py-2.5 text-muted-foreground">
-                  {department ? '점검자 선택' : '부서를 먼저 선택'}
-                </SelectItem>
-                {inspectorOptions.map((option) => (
-                  <SelectItem key={option} value={option} className="py-2.5">
-                    <OrgPersonLabel label={option} />
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            options={[ORG_EMPTY, ...inspectorOptions]}
+            format={(value) => (value === ORG_EMPTY ? (department ? '점검자 선택' : '부서를 먼저 선택') : value)}
+            onChange={(value) => setInspector(value === ORG_EMPTY ? '' : value)}
+          />
         </div>
       </div>
       <div className="mt-5 flex flex-col gap-4">
@@ -378,11 +356,15 @@ export function TemplateEditor({
                     <div className="grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto] sm:items-center">
                       <span className="text-sm font-semibold text-muted-foreground">{startNo + itemIndex + 1}</span>
                       <Input value={item.label} onChange={(event) => updateItem(section.id, item.id, { label: event.target.value })} placeholder="항목 이름. 예: 온도, 전압, 수세 OverFlow" />
-                      <select
+                      <FilterSelect
+                        compact
+                        label="입력 방식"
+                        className="w-full px-2"
                         value={item.type}
-                        onChange={(event) => {
-                          const next = event.target.value
-                          const type =
+                        options={['yesno', 'choice', 'number']}
+                        format={(value) => ITEM_TYPE_LABELS[value] ?? value}
+                        onChange={(next) => {
+                                                    const type =
                             next === 'number' ? 'number'
                               : next === 'choice' ? 'choice'
                                 : 'yesno'
@@ -395,12 +377,7 @@ export function TemplateEditor({
                                 : {}),
                           })
                         }}
-                        className="h-9 rounded-md border bg-background px-2 text-sm"
-                      >
-                        <option value="yesno">Yes / No</option>
-                        <option value="choice">단일 선택</option>
-                        <option value="number">범위 수치</option>
-                      </select>
+                      />
                       <Button
                         type="button"
                         variant="outline"
@@ -465,7 +442,7 @@ export function TemplateEditor({
         <Plus className="mr-2 h-4 w-4" /> 큰 항목 추가
       </Button>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        {template && (
+        {template && isAdmin && (
           <Button type="button" variant="outline" className="text-destructive" disabled={saving} onClick={() => void removeTemplate()}>
             점검표 삭제
           </Button>

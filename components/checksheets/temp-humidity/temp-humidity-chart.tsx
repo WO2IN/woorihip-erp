@@ -139,6 +139,9 @@ export function TempHumidityChart({
         strokeWidth={2}
         dot={{ r: 2.5 }}
         connectNulls
+        isAnimationActive={withTooltip}
+        animationDuration={1200}
+        animationEasing="ease-out"
       />
       <Line
         dataKey="humidity"
@@ -147,6 +150,9 @@ export function TempHumidityChart({
         strokeWidth={2}
         dot={{ r: 2.5 }}
         connectNulls
+        isAnimationActive={withTooltip}
+        animationDuration={1200}
+        animationEasing="ease-out"
       />
     </LineChart>
   )

@@ -11,6 +11,7 @@ import { ChecksheetBackLink } from '@/components/checksheets/checksheet-back-lin
 import { PageHeader } from '@/components/shared/page-header'
 import { NextCheckLink } from '@/components/checksheets/next-check-link'
 import { YearMonthPicker } from '@/components/shared/year-month-picker'
+import { FloatingHeaderBar } from '@/components/shared/floating-header-bar'
 import { ApprovalBox } from '@/components/shared/approval-box'
 import { RemarksField } from '@/components/shared/remarks-field'
 import { PrintButton } from '@/components/shared/print-button'
@@ -79,9 +80,13 @@ export default async function FiveSPage({
             </>
           }
         />
+        <FloatingHeaderBar
+          left={<ChecksheetBackLink floor={target.floor} name={target.name} tab="5s" />}
+          right={<YearMonthPicker year={year} month={month} />}
+        />
         {!canManage && (
           <p className="no-print text-sm text-muted-foreground">
-            {actor?.role === 'viewer' ? '뷰어 계정은 점검 기록을 보기만 할 수 있습니다.' : '이 층 점검은 조회만 가능합니다.'}
+            {actor?.role === 'viewer' ? '일반 계정은 점검 기록을 보기만 할 수 있습니다.' : '이 층 점검은 조회만 가능합니다.'}
           </p>
         )}
 

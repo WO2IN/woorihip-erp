@@ -10,6 +10,7 @@ import { BarcodePrintButton } from '@/components/shared/barcode-print-button'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import type { TraceBarcode } from '@/lib/trace'
 import { seoulIsoDate } from '@/lib/date-nav'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const today = () => seoulIsoDate()
 
@@ -133,21 +134,15 @@ export function BarcodeRegisterDialog({
                 <Input type="date" value={receivedAt} onChange={(event) => setReceivedAt(event.target.value)} />
               </Labeled>
               <Labeled label="층">
-                <select value={floor} onChange={(event) => setFloor(event.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
-                  <option value="1">1층</option>
-                  <option value="2">2층</option>
-                  <option value="3">3층</option>
-                </select>
+                <FilterSelect compact label="층" className="w-full" value={floor} options={['1', '2', '3']} format={(value) => `${value}층`} onChange={setFloor} />
               </Labeled>
             </div>
             <Labeled label="수량 (선택)">
               <div className="flex gap-2">
                 <Input type="number" min="0" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
-                <select value={unit} onChange={(event) => setUnit(event.target.value)} className="w-24 rounded-md border border-input bg-background px-3 text-sm">
-                  <option value="EA">EA</option>
-                  <option value="Kg">Kg</option>
-                  <option value="R">R</option>
-                </select>
+                <div className="w-24 shrink-0">
+                  <FilterSelect compact label="단위" className="h-9 w-full rounded-md" value={unit} options={['EA', 'Kg', 'R']} onChange={setUnit} />
+                </div>
               </div>
             </Labeled>
             <Labeled label="메모 (선택)">

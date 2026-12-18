@@ -16,6 +16,7 @@ import { APPROVALS_COLLECTION, type ApprovalRequest } from './approval'
 import { applyFloor3WorkLogs, buildLotFlow, buildStockGroups, collectMovements, compactDate } from './stock'
 import { getTodayCheckStatuses } from '@/app/actions/today-status'
 import { detectFloor } from './floor'
+import { defectTotal, sampleTotal } from './floor3-work-log'
 import { isDayOffDate, isWeekend } from './date-utils'
 import { recordFloor, recordLineId } from './process-checklist'
 import { inboundProgress, type TraceBarcode } from './trace'
@@ -350,8 +351,8 @@ export async function getDashboardStats(targetDate?: string) {
       product: w.product,
       workDate: w.workDate,
       workQuantity: w.workQuantity,
-      defect: w.defectQuantity,
-      sample: w.sampleQuantity,
+      defect: defectTotal(w),
+      sample: sampleTotal(w),
       unit: w.unit,
     }))
 

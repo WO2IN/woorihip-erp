@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useRef, useEffect, useMemo } from 'react'
-import { Check, ChevronsUpDown, Plus, Search, X } from 'lucide-react'
+import { Check, ChevronsUpDown, Plus, Search, X, Trash2 } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { chosungSearch } from '@/lib/korean'
 import { toast } from 'sonner'
 import { notifyDataChanged } from '@/lib/data-events'
 import { JSON_HEADERS } from '@/lib/auth-client'
+import { normalizeSpecification } from '@/lib/specification'
 import { confirmModal } from '@/components/shared/confirm-modal'
 
 /** 확인 모달에 보여 줄 설정 목록 이름 */
@@ -16,6 +17,8 @@ const CONFIG_LABELS: Record<string, string> = {
   products: '품명',
   materials: '재질',
   specifications: '도금사양',
+  'defect-types': '불량유형',
+  'work-defect-types': '불량유형',
   departments: '부서',
   owners: '담당자',
   'document-types': '문서유형',
@@ -57,6 +60,11 @@ interface SearchableComboboxProps {
   onCreate?: (value: string) => Promise<string>
   /** onCreate 를 쓸 때 추가 확인 창 설명 */
   createDescription?: string
+  /** 목록 항목 옆에 × 를 붙인다. canDelete 가 true 인 항목만. */
+  canDelete?: (option: string) => boolean
+  onDelete?: (option: string) => void
+  /** 여러 개 고르기. value 는 고른 값을 ', ' 로 이은 글자다. */
+  multiple?: boolean
 }
 
 export function SearchableCombobox({
@@ -77,6 +85,9 @@ export function SearchableCombobox({
   listClassName,
   onCreate,
   createDescription,
+  canDelete,
+  onDelete,
+  multiple = false,
 }: SearchableComboboxProps) {
   const formStyle = appearance === 'form'
   const [open, setOpen] = useState(false)
@@ -117,10 +128,20 @@ export function SearchableCombobox({
     setHighlightIndex(0)
   }, [query])
 
+  const selected = multiple ? (value ? value.split(', ') : []) : [value]
+
   const handleSelect = (val: string) => {
+    // 여러 개 고를 때는 눌러서 넣고 빼며 목록을 닫지 않는다.
+    if (multiple) {
+      onChange((selected.includes(val) ? selected.filter((item) => item !== val) : [...selected, val]).join(', '))
+      return
+    }
     onChange(val)
     setOpen(false)
   }
+
+  /** 새로 추가한 값을 고른다 */
+  const pick = (val: string) => onChange(multiple ? [...selected.filter((item) => item !== val), val].join(', ') : val)
 
   const handleCreate = async () => {
     if (!trimmed || adding) return
@@ -139,7 +160,7 @@ export function SearchableCombobox({
     setAdding(true)
     try {
       if (onCreate) {
-        onChange(await onCreate(trimmed))
+        pick(await onCreate(trimmed))
         toast.success(`"${trimmed}"이(가) 추가되었습니다.`)
         return
       }
@@ -156,10 +177,12 @@ export function SearchableCombobox({
 
       onOptionsChange?.(data.data || [trimmed, ...options])
       // 서버가 값을 다듬어 저장했을 수 있다 (품목 0.15x91 → 0.15*91). 저장된 값으로 고른다.
-      onChange(Array.isArray(data.data) && typeof data.data[0] === 'string' ? data.data[0] : trimmed)
+      pick(Array.isArray(data.data) && typeof data.data[0] === 'string' ? data.data[0] : trimmed)
       notifyDataChanged('config')
       setOpen(false)
-      toast.success(`"${trimmed}"이(가) 추가되었습니다.`)
+      toast.success(`"${data.data?.[0] ?? trimmed}"이(가) 추가되었습니다.`)
+      if (configName === 'specifications' && !normalizeSpecification(trimmed))
+        toast.warning('도금사양 형식을 알 수 없어 입력한 그대로 저장했습니다. 예: Ni 1~3 / Sn 4~10')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '항목 추가에 실패했습니다.')
     } finally {
@@ -260,26 +283,39 @@ export function SearchableCombobox({
           )}
 
           {filtered.map((opt, idx) => (
+            <div key={opt} className="group flex items-center">
             <button
-              key={opt}
               onClick={() => handleSelect(opt)}
               className={cn(
                 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors',
                 formStyle ? 'rounded-lg' : '',
                 highlightIndex === idx ? 'bg-accent' : 'hover:bg-accent/60',
                 formStyle && highlightIndex === idx && 'bg-slate-100 dark:bg-muted',
-                formStyle && value === opt && 'bg-primary/5 text-primary',
-                value === opt && 'font-medium',
+                formStyle && selected.includes(opt) && 'bg-primary/5 text-primary',
+                selected.includes(opt) && 'font-medium',
               )}
             >
               <Check
                 className={cn(
                   'h-3.5 w-3.5 shrink-0',
-                  value === opt ? 'text-primary opacity-100' : 'opacity-0',
+                  selected.includes(opt) ? 'text-primary opacity-100' : 'opacity-0',
                 )}
               />
               <span className="truncate">{opt}</span>
             </button>
+            {onDelete && canDelete?.(opt) && (
+              <button
+                type="button"
+                aria-label={`${opt} 삭제`}
+                title="목록에서 삭제"
+                onClick={() => { setOpen(false); onDelete(opt) }}
+                // 마우스가 있으면 가리킨 줄에만 보인다. 태블릿은 가리킬 수 없어 옅게 늘 보인다.
+                className="mr-1 shrink-0 rounded-md p-1.5 text-slate-300 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:opacity-100 group-hover:text-slate-500 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 dark:text-slate-600 dark:hover:bg-rose-500/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            </div>
           ))}
 
           {/* 새로 추가 옵션 */}

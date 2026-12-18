@@ -20,6 +20,7 @@ const PROCESS_TONE: Record<string, string> = {
   Sn: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300',
   Ag: 'bg-violet-100 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300',
   Au: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+  전후처리: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-200',
 }
 
 type Editing = { line: ProductionLine; only: 'new' | string }
@@ -158,12 +159,12 @@ export function LiquidStandardTab({
                   </colgroup>
                   <thead className="bg-muted/50 text-xs font-semibold text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-1.5 text-left">공정</th>
+                      <th className="px-4 py-1.5 text-center">공정</th>
                       <th className="px-3 py-1.5 text-left">약품명</th>
                       <th className="px-3 py-1.5 text-center">관리범위</th>
                       <th className="px-3 py-1.5 text-center">
                         <span className="inline-flex items-center gap-1">
-                          보충기준
+                          보충기준(내부기준)
                           <span tabIndex={0} aria-label="보충기준 설명" className="group/help relative cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <CircleHelp className="h-3.5 w-3.5" />
                             <span
@@ -175,7 +176,7 @@ export function LiquidStandardTab({
                           </span>
                         </span>
                       </th>
-                      <th className="px-3 py-1.5 text-right">액용량(L)</th>
+                      <th className="px-3 py-1.5 text-center">액용량(L)</th>
                       <th className="px-2 py-1.5"><span className="sr-only">수정</span></th>
                     </tr>
                   </thead>
@@ -191,14 +192,10 @@ export function LiquidStandardTab({
                           className={cn('align-middle hover:bg-muted/30', startsGroup ? index > 0 && 'border-t-2 border-slate-300 dark:border-slate-600' : 'border-t')}
                         >
                           {startsGroup && (
-                            <td rowSpan={span} className="border-r bg-muted/20 px-4 py-1.5 align-middle">
-                              {item.process ? (
-                                <span className={cn('inline-block rounded-md px-2 py-0.5 text-xs font-bold', PROCESS_TONE[item.process] ?? 'bg-muted')}>
-                                  {item.process}
-                                </span>
-                              ) : (
-                                <span className="text-xs text-muted-foreground">전·후처리</span>
-                              )}
+                            <td rowSpan={span} className="border-r bg-muted/20 px-4 py-1.5 text-center align-middle">
+                              <span className={cn('inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-bold', PROCESS_TONE[item.process || '전후처리'] ?? 'bg-muted')}>
+                                {item.process || '전·후처리'}
+                              </span>
                             </td>
                           )}
                           <td className="px-3 py-1.5">
@@ -213,11 +210,11 @@ export function LiquidStandardTab({
                               </p>
                             )}
                           </td>
-                          <td className="px-3 py-1.5 text-center font-bold tabular-nums">{rangeLabel(item) || '-'}</td>
+                          <td className="bg-muted/40 px-3 py-1.5 text-center font-bold tabular-nums">{rangeLabel(item) || '-'}</td>
                           <td className="px-3 py-1.5 text-center tabular-nums">
                             <RefillCell item={item} />
                           </td>
-                          <td className="px-3 py-1.5 text-right tabular-nums">{item.volume ?? '-'}</td>
+                          <td className="bg-muted/40 px-3 py-1.5 text-center tabular-nums">{item.volume ?? '-'}</td>
                           <td className="px-2 py-1 text-center">
                             {canManage && (
                               <Button
@@ -358,10 +355,10 @@ export function ItemManager({
         ) : (
           <div className="overflow-hidden rounded-xl border shadow-sm">
             <div className={cn(LIST_GRID, 'border-b-2 border-slate-800 bg-muted/60 py-2 text-xs font-bold text-muted-foreground dark:border-slate-300')}>
-              <span>공정</span>
+              <span className="text-center">공정</span>
               <span>약품명</span>
               <span className="text-center">관리범위</span>
-              <span className="hidden text-center sm:block">보충 기준</span>
+              <span className="hidden text-center sm:block">보충기준(내부기준)</span>
               <span className="hidden text-right sm:block">액용량</span>
               <span />
             </div>
@@ -372,14 +369,10 @@ export function ItemManager({
               >
                 {toggle(item.id, cn(LIST_GRID, 'py-2.5'), (
                   <>
-                    <span>
-                      {item.process ? (
-                        <span className={cn('inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-bold', PROCESS_TONE[item.process] ?? 'bg-muted')}>
-                          {item.process}
-                        </span>
-                      ) : (
-                        <span className="px-2 text-muted-foreground">-</span>
-                      )}
+                    <span className="text-center">
+                      <span className={cn('inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-bold', PROCESS_TONE[item.process || '전후처리'] ?? 'bg-muted')}>
+                        {item.process || '전·후처리'}
+                      </span>
                     </span>
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate text-[15px] font-bold">{item.name}</span>
@@ -607,7 +600,7 @@ function ItemRow({
 
       <Group title="보충량 계산" hint="(보충기준 − 입력값) × 액용량 ÷ 1000 (L)">
         <div className="grid grid-cols-2 gap-2">
-          <Labeled label="보충기준 (비우면 관리범위 30% 지점)">
+          <Labeled label="보충기준(내부기준) (비우면 관리범위 30% 지점)">
             <Input
               type="number"
               step="any"

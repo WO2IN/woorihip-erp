@@ -26,11 +26,11 @@ import {
   type KpiState,
 } from '@/lib/incoming-kpi'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { KpiClosePrintSheet, buildStandardCloseReport, quantityOutcome } from './kpi/close-report'
 import { TargetTab } from './kpi/target-tab'
 import { Overview } from './kpi/overview'
 
-const FIELD = 'h-9 rounded-lg border bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40'
 
 export function KpiView({ kind = 'incoming' }: { kind?: KpiKind }) {
   const spec = KPI_KINDS[kind]
@@ -260,18 +260,15 @@ export function KpiView({ kind = 'incoming' }: { kind?: KpiKind }) {
           >
             <Printer className="h-[1.125rem] w-[1.125rem]" /> 출력
           </Button>
-          <select
-            aria-label="연도"
-            value={year}
-            onChange={(event) => setYear(Number(event.target.value))}
-            className={`${FIELD} h-[38px]`}
-          >
-            {years.map((item) => (
-              <option key={item} value={item}>
-                {item}년
-              </option>
-            ))}
-          </select>
+          <FilterSelect
+            compact
+            label="연도"
+            className="h-[38px] min-w-24 rounded-lg bg-card"
+            value={String(year)}
+            options={years.map(String)}
+            format={(item) => `${item}년`}
+            onChange={(item) => setYear(Number(item))}
+          />
         </div>
       </>
     ) : undefined

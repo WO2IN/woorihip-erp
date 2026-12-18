@@ -1,4 +1,4 @@
-import type { Floor3WorkLog } from '@/lib/floor3-work-log'
+import { defectTotal, sampleTotal, type Floor3WorkLog } from '@/lib/floor3-work-log'
 import { normalizeIssueDate } from '@/lib/lot'
 import { parseOccurrenceDate } from '@/lib/non-conformity'
 import { cleanText } from '@/lib/text'
@@ -263,8 +263,8 @@ function sumWorkLogByUnit(logs: Floor3WorkLog[]) {
   const byUnit = emptyWorkByUnit()
   for (const log of logs) {
     const unit = normalizeWorkLogUnit(log.unit)
-    byUnit[unit].sample += log.sampleQuantity || 0
-    byUnit[unit].defect += log.defectQuantity || 0
+    byUnit[unit].sample += sampleTotal(log)
+    byUnit[unit].defect += defectTotal(log)
   }
   return byUnit
 }
@@ -295,8 +295,8 @@ function outgoingPeriodStat(
   periodLots: InspectionLot[],
   periodLogs: Floor3WorkLog[],
 ): PeriodStat {
-  const sample = periodLogs.reduce((sum, log) => sum + (log.sampleQuantity || 0), 0)
-  const defect = periodLogs.reduce((sum, log) => sum + (log.defectQuantity || 0), 0)
+  const sample = periodLogs.reduce((sum, log) => sum + sampleTotal(log), 0)
+  const defect = periodLogs.reduce((sum, log) => sum + defectTotal(log), 0)
   const ship = shipBucketForLots(periodLots)
   const { unit, shipQty, rateDefect } = pickOutgoingRatePair(ship, sumWorkLogByUnit(periodLogs))
   const row = outgoingQtyStat(key, label, sample, defect, shipQty, target, unit)

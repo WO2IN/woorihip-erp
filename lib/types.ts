@@ -1,4 +1,8 @@
-export type UserRole = 'viewer' | 'editor' | 'admin'
+/** guest = 게스트(외부인). lib/nav.ts 의 GUEST_NAV 화면만 본다. */
+export type UserRole = 'guest' | 'viewer' | 'editor' | 'admin'
+
+/** 화면에서 고르는 권한. 'system' 은 관리자와 같은 권한이며 role='admin' + isSystem 으로 저장한다. */
+export type RoleChoice = UserRole | 'system'
 export type UserDuty = 'worker'
 
 export interface User {
@@ -9,7 +13,11 @@ export interface User {
   role: UserRole
   /** 조직 직급 (예: 대리, 과장) */
   jobTitle?: string
-  /** 현장 담당. 'worker' = 작업자 (진행현황에서 제품을 누르면 작업 창이 뜬다). 없으면 검사원. */
+  /** System 권한. role 은 'admin' 이라 관리자와 할 수 있는 일이 같다. */
+  isSystem?: boolean
+  /** 소속 부서. 조직도의 부서 이름 중 하나. */
+  department?: string
+  /** 부서에서 정해진다. 'worker' = 작업자 (진행현황에서 제품을 누르면 작업 창이 뜬다). */
   duty?: UserDuty
   floor?: 1 | 2 | 3
   /** 회원가입 직후 'pending'. 값이 없으면 승인된 계정. */
@@ -33,6 +41,8 @@ export interface SessionUser {
   hasSignature?: boolean
   jobTitle?: string
   duty?: UserDuty
+  isSystem?: boolean
+  department?: string
 }
 
 export interface DocumentMetadata {

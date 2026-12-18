@@ -78,6 +78,7 @@ export function RecordDialog({
   onEdit: (record: ProcessCheckRecord) => void
   onDelete: (id: string) => void
 }) {
+  const isAdmin = useAuth().user?.role === 'admin'
   const index = record ? list.findIndex((item) => item.id === record.id) : -1
   const stamp = (item: ProcessCheckRecord) => `${item.writtenDate} ${item.writtenTime}`
   const newer = record
@@ -116,9 +117,11 @@ export function RecordDialog({
               <span className="text-xs text-muted-foreground tabular-nums">{index + 1} / {list.length}</span>
               {editable && (
                 <div className="ml-auto flex gap-2">
-                  <Button variant="outline" size="sm" className="text-destructive" onClick={() => onDelete(record.id)}>
-                    <Trash2 className="mr-1 h-3.5 w-3.5" /> 삭제
-                  </Button>
+                  {isAdmin && (
+                    <Button variant="outline" size="sm" className="text-destructive" onClick={() => onDelete(record.id)}>
+                      <Trash2 className="mr-1 h-3.5 w-3.5" /> 삭제
+                    </Button>
+                  )}
                   <Button size="sm" onClick={() => onEdit(record)}>
                     <Pencil className="mr-1 h-3.5 w-3.5" /> 수정
                   </Button>

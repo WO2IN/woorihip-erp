@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Folder, FolderOpen, ChevronRight, LayoutGrid, List, SortAsc, SortDesc, FileText, CheckSquare, Download, Trash2, Search, X, SlidersHorizontal, RefreshCw, PanelLeftClose, PanelLeftOpen, Files, Upload } from 'lucide-react'
+import { Fragment, useState, useEffect, useCallback, useMemo } from 'react'
+import { Folder, FolderOpen, ChevronRight, ChevronDown, Building2, Package, Layers, Tag, Calendar, LayoutGrid, List, SortAsc, SortDesc, FileText, CheckSquare, Download, Trash2, Search, X, RefreshCw, RotateCcw, PanelLeftClose, PanelLeftOpen, Upload } from 'lucide-react'
 import Link from 'next/link'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { Input } from '@/components/ui/input'
 import { MultiSelect } from '@/components/ui/multi-select'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
 import { DocumentMetadata } from '@/lib/types'
@@ -14,16 +15,25 @@ import { FileCard } from './file-card'
 import { SHEET_DOCUMENT_TYPES, documentDownloadName, documentTypeLabel } from '@/lib/file-types'
 import { FilePreviewDrawer } from './file-preview-drawer'
 import { cn } from '@/lib/utils'
-import { FILTER_CONSONANTS, chosungSearch, matchesChosung } from '@/lib/korean'
+import { chosungSearch, getFirstChosung } from '@/lib/korean'
 import { useDataChanged } from '@/lib/data-events'
 import { useAuth } from '@/components/auth/auth-context'
 import { toast } from 'sonner'
 import { searchText } from '@/lib/product-name'
-import { Level, docNavYear, SortField, SortDir, FilterField, ListHeader } from '@/components/explorer/explorer-parts'
+import { Level, docNavYear, SortField, SortDir, ListHeader } from '@/components/explorer/explorer-parts'
 
 interface ExplorerViewProps {
   initialCompany?: string
   initialDocType?: string
+}
+
+/** 필터 종류별 색. 버튼은 글자색만, 아래 고른 값 태그는 연한 배경까지 쓴다. */
+const FILTER_COLORS = {
+  company: { text: 'text-blue-700 dark:text-blue-300', tag: 'bg-blue-100 dark:bg-blue-400/15' },
+  product: { text: 'text-emerald-700 dark:text-emerald-300', tag: 'bg-emerald-100 dark:bg-emerald-400/15' },
+  material: { text: 'text-violet-700 dark:text-violet-300', tag: 'bg-violet-100 dark:bg-violet-400/15' },
+  spec: { text: 'text-amber-700 dark:text-amber-300', tag: 'bg-amber-100 dark:bg-amber-400/15' },
+  date: { text: 'text-rose-700 dark:text-rose-300', tag: 'bg-rose-100 dark:bg-rose-400/15' },
 }
 
 export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewProps = {}) {
@@ -31,7 +41,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
   const canDelete = user?.role === 'editor' || user?.role === 'admin'
   const [allDocs, setAllDocs] = useState<DocumentMetadata[]>([])
   const [companies, setCompanies] = useState<string[]>([])
-  const [docTypes, setDocTypes] = useState<string[]>([])
 
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -39,7 +48,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
   const [sidebarOpen, setSidebarOpen] = useState(true)
 
   // Sidebar state
-  const [consonant, setConsonant] = useState<string | null>(null)
 
 
   // Navigation — 세 상태를 하나의 객체로 관리하여 항상 원자적으로 업데이트
@@ -74,7 +82,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
 
   // Search
   const [query, setQuery] = useState('')
-  const [filtersOpen, setFiltersOpen] = useState(false)
 
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([])
   const [selectedDocTypes, setSelectedDocTypes] = useState<string[]>([])
@@ -84,7 +91,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
 
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
-  const [lotNumber, setLotNumber] = useState('')
   
   const [selectedDocs, setSelectedDocs] = useState<string[]>([])
   const [downloading, setDownloading] = useState(false)
@@ -93,14 +99,12 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
 
   const loadData = useCallback(async () => {
     setLoading(true)
-    const [docsRes, compRes, dtRes] = await Promise.all([
+    const [docsRes, compRes] = await Promise.all([
       fetch('/api/documents', { cache: 'no-store' }).then(r => r.json()),
       fetch('/api/config?name=companies', { cache: 'no-store' }).then(r => r.json()),
-      fetch('/api/config?name=document-types', { cache: 'no-store' }).then(r => r.json()),
     ])
     setAllDocs(docsRes.data || [])
     setCompanies(compRes.data || [])
-    setDocTypes(dtRes.data || [])
     setLoading(false)
   }, [])
 
@@ -132,16 +136,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
   }, [initialCompany, initialDocType])
 
   // --- Sidebar: filtered companies ---
-  const activeConsonants = useMemo(() => {
-    return new Set(FILTER_CONSONANTS.filter(fc => companies.some(c => matchesChosung(c, fc))))
-  }, [companies])
-
-  const filteredCompanies = useMemo(() => {
-    return companies.filter(c =>
-      consonant ? matchesChosung(c, consonant) : true
-    )
-  }, [companies, consonant])
-
   // --- Content level ---
   const level: Level | null = selectedCompany
     ? selectedDocType
@@ -166,12 +160,12 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
   const docTypesForCompany = useMemo(() => {
     if (!selectedCompany) return []
     const docs = allDocs.filter(d => d.company === selectedCompany)
-    // 수입검사성적서·이력카드·출하성적서는 설정값에 아직 없어도 항상 폴더로 보이고(문서가 있으면), 그 뒤에 나머지 유형이 온다.
-    const types = [...new Set([...SHEET_DOCUMENT_TYPES, ...docTypes, ...docs.map(d => d.documentType)])]
+    // 수입검사성적서·이력카드·출하성적서 순서가 먼저이고, 그 뒤에 예전에 등록한 다른 유형이 온다.
+    const types = [...new Set([...SHEET_DOCUMENT_TYPES, ...docs.map(d => d.documentType)])]
     return types
       .filter(dt => docs.some(d => d.documentType === dt))
       .map(dt => ({ name: dt, count: docs.filter(d => d.documentType === dt).length }))
-  }, [allDocs, docTypes, selectedCompany])
+  }, [allDocs, selectedCompany])
 
   const yearsForDocType = useMemo(() => {
     if (!selectedCompany || !selectedDocType) return []
@@ -243,13 +237,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
         (
           !end ||
           issueDate <= end
-        )
-        &&
-        // LOT
-        (
-          !lotNumber ||
-          d.lotStart?.includes(lotNumber) ||
-          d.lotEnd?.includes(lotNumber)
         )
         &&
         // 통합 검색창
@@ -334,7 +321,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
    
     startDate,
     endDate,
-    lotNumber,
    
     sortField,
     sortDir,
@@ -346,7 +332,7 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
   // 검색·필터를 쓰는 중이면 폴더 없이 걸린 문서를 그대로 보여 준다.
   const [lotGroup, setLotGroup] = useState<string | null>(null)
   useEffect(() => { setLotGroup(null) }, [selectedCompany, selectedDocType, selectedYear])
-  const noFilters = !query.trim() && !startDate && !endDate && !lotNumber
+  const noFilters = !query.trim() && !startDate && !endDate
     && selectedCompanies.length === 0 && selectedDocTypes.length === 0 && selectedProducts.length === 0
     && selectedMaterials.length === 0 && selectedSpecifications.length === 0
   const groupingOn = !!selectedCompany && !!selectedDocType && !lotGroup && noFilters
@@ -371,8 +357,14 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
       return true
     }
 
+    // 보고 있는 업체·유형·연도 안에 있는 값만 선택지로 보여 준다
+    const inView = (doc: DocumentMetadata) =>
+      (!selectedCompany || doc.company === selectedCompany)
+      && (!selectedDocType || doc.documentType === selectedDocType)
+      && (!selectedYear || selectedYear === 'ALL' || docNavYear(doc) === selectedYear)
+
     const values = (excluded: Parameters<typeof matches>[1], field: keyof DocumentMetadata) =>
-      [...new Set(allDocs.filter(doc => matches(doc, excluded)).map(doc => String(doc[field] ?? '')).filter(Boolean))]
+      [...new Set(allDocs.filter(doc => inView(doc) && matches(doc, excluded)).map(doc => String(doc[field] ?? '')).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }))
 
     return {
@@ -382,7 +374,15 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
       materials: values('material', 'material'),
       specifications: values('specification', 'specification'),
     }
-  }, [allDocs, selectedCompanies, selectedDocTypes, selectedProducts, selectedMaterials, selectedSpecifications])
+  }, [allDocs, selectedCompany, selectedDocType, selectedYear, selectedCompanies, selectedDocTypes, selectedProducts, selectedMaterials, selectedSpecifications])
+
+  // 다른 업체로 옮기면 전에 고른 필터는 맞지 않으므로 비운다
+  useEffect(() => {
+    setSelectedCompanies([])
+    setSelectedProducts([])
+    setSelectedMaterials([])
+    setSelectedSpecifications([])
+  }, [selectedCompany])
 
   const handleDeleteDoc = (id: string) => {
 
@@ -557,11 +557,11 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
 
   const visibleCompanies = useMemo(() => {
     const keyword = companySearch.trim()
-    if (!keyword) return filteredCompanies
-    return filteredCompanies.filter(company =>
+    const matched = !keyword ? companies : companies.filter(company =>
       company.toLowerCase().includes(keyword.toLowerCase()) || chosungSearch(company, keyword)
     )
-  }, [filteredCompanies, companySearch])
+    return [...matched].sort((a, b) => a.localeCompare(b, 'ko'))
+  }, [companies, companySearch])
 
   const monthCount = useMemo(() => {
     const now = new Date()
@@ -577,12 +577,11 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
   }, [allDocs, selectedCompany])
 
   const filterChips = [
-    ...selectedCompanies.map(value => ({ key: `company-${value}`, label: `업체 ${value}`, clear: () => setSelectedCompanies(prev => prev.filter(v => v !== value)) })),
-    ...selectedProducts.map(value => ({ key: `product-${value}`, label: `품목 ${value}`, clear: () => setSelectedProducts(prev => prev.filter(v => v !== value)) })),
-    ...selectedMaterials.map(value => ({ key: `material-${value}`, label: `재질 ${value}`, clear: () => setSelectedMaterials(prev => prev.filter(v => v !== value)) })),
-    ...selectedSpecifications.map(value => ({ key: `spec-${value}`, label: `규격 ${value}`, clear: () => setSelectedSpecifications(prev => prev.filter(v => v !== value)) })),
-    ...(startDate || endDate ? [{ key: 'date', label: `발행일 ${startDate || '처음'} ~ ${endDate || '오늘'}`, clear: () => { setStartDate(''); setEndDate('') } }] : []),
-    ...(lotNumber ? [{ key: 'lot', label: `LOT ${lotNumber}`, clear: () => setLotNumber('') }] : []),
+    ...selectedCompanies.map(value => ({ color: cn(FILTER_COLORS.company.tag, FILTER_COLORS.company.text), key: `company-${value}`, label: value, clear: () => setSelectedCompanies(prev => prev.filter(v => v !== value)) })),
+    ...selectedProducts.map(value => ({ color: cn(FILTER_COLORS.product.tag, FILTER_COLORS.product.text), key: `product-${value}`, label: value, clear: () => setSelectedProducts(prev => prev.filter(v => v !== value)) })),
+    ...selectedMaterials.map(value => ({ color: cn(FILTER_COLORS.material.tag, FILTER_COLORS.material.text), key: `material-${value}`, label: value, clear: () => setSelectedMaterials(prev => prev.filter(v => v !== value)) })),
+    ...selectedSpecifications.map(value => ({ color: cn(FILTER_COLORS.spec.tag, FILTER_COLORS.spec.text), key: `spec-${value}`, label: value, clear: () => setSelectedSpecifications(prev => prev.filter(v => v !== value)) })),
+    ...(startDate || endDate ? [{ color: cn(FILTER_COLORS.date.tag, FILTER_COLORS.date.text), key: 'date', label: `${startDate || '처음'} ~ ${endDate || '오늘'}`, clear: () => { setStartDate(''); setEndDate('') } }] : []),
   ]
   const activeFilterCount = filterChips.length
 
@@ -594,7 +593,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
     setSelectedSpecifications([])
     setStartDate('')
     setEndDate('')
-    setLotNumber('')
   }
 
   // 업체 안에서 유형 칩을 누르면 그 폴더로 바로 간다 (연도는 전체로 열어 문서가 바로 보이게 한다)
@@ -649,7 +647,7 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
       ))}
     </div>
   ) : (
-    <div className="min-w-[880px] overflow-clip rounded-xl border border-border bg-card">
+    <div className="min-w-[880px] space-y-2">
       <ListHeader
         handleListSort={handleListSort}
         sortField={sortField}
@@ -678,7 +676,7 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
         tone="teal"
         icon={FileText}
         eyebrow="DOCUMENTS · 문서관리"
-        title="문서탐색기"
+        title="문서관리"
         stat={{
           label: '전체 문서',
           value: allDocs.length.toLocaleString(),
@@ -700,7 +698,7 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
             sidebarOpen ? 'w-64' : 'w-12'
           )}
         >
-          <div className={cn('flex items-center gap-2 border-b border-border px-3 py-2.5', !sidebarOpen && 'justify-center px-0')}>
+          <div className={cn('flex items-center gap-2 h-[63px] shrink-0 border-b border-border px-3', !sidebarOpen && 'justify-center px-0')}>
             {sidebarOpen && (
               <p className="flex-1 text-sm font-bold text-foreground">
                 업체 <span className="ml-1 font-medium text-muted-foreground">{visibleCompanies.length}</span>
@@ -718,7 +716,7 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
           </div>
 
           {sidebarOpen && (
-            <div className="space-y-2 border-b border-border px-3 py-2.5">
+            <div className="border-b border-border px-3 py-2.5">
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -728,23 +726,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
                   className="h-8 pl-8 text-sm"
                 />
               </div>
-              <div className="flex flex-wrap gap-1">
-                {FILTER_CONSONANTS.filter(fc => activeConsonants.has(fc)).map(fc => (
-                  <button
-                    key={fc}
-                    type="button"
-                    onClick={() => setConsonant(prev => prev === fc ? null : fc)}
-                    className={cn(
-                      'h-6 min-w-6 rounded-md px-1.5 text-xs font-semibold transition-colors',
-                      consonant === fc
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
-                    )}
-                  >
-                    {fc}
-                  </button>
-                ))}
-              </div>
             </div>
           )}
 
@@ -752,13 +733,12 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
             <div className="flex-1 overflow-y-auto p-1.5">
               <button
                 type="button"
-                onClick={() => { setConsonant(null); goHome() }}
+                onClick={goHome}
                 className={cn(
-                  'mb-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
-                  !selectedCompany ? 'bg-primary/10 font-bold text-primary' : 'font-semibold text-foreground hover:bg-accent'
+                  'relative flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+                  !selectedCompany ? 'bg-primary/10 font-bold text-primary before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary' : 'font-semibold text-foreground hover:bg-accent'
                 )}
               >
-                <Files className="h-4 w-4 shrink-0" />
                 <span className="flex-1">전체 문서</span>
                 <span className="text-xs tabular-nums text-muted-foreground">{allDocs.length}</span>
               </button>
@@ -771,32 +751,31 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
               ) : visibleCompanies.length === 0 ? (
                 <p className="px-3 py-8 text-center text-xs text-muted-foreground">검색 결과 없음</p>
               ) : (
-                visibleCompanies.map(c => {
+                visibleCompanies.map((c, i) => {
                   const isSelected = c === selectedCompany
                   const count = docCount[c] || 0
+                  // 가나다순 목록에서 첫 초성이 바뀌는 곳에 묶음 제목을 둔다 (겹자음은 홑자음에 합친다)
+                  const head = (name: string) => {
+                    const first = getFirstChosung(name).toUpperCase()
+                    return ({ ㄲ: 'ㄱ', ㄸ: 'ㄷ', ㅃ: 'ㅂ', ㅆ: 'ㅅ', ㅉ: 'ㅈ' } as Record<string, string>)[first] ?? first
+                  }
                   return (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => handleSelectCompany(c)}
-                      className={cn(
-                        'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
-                        isSelected ? 'bg-primary/10 font-bold text-primary' : 'text-foreground hover:bg-accent'
+                    <Fragment key={c}>
+                      {(i === 0 || head(visibleCompanies[i - 1]) !== head(c)) && (
+                        <p className="flex items-center gap-2 px-1.5 pb-1 pt-3 after:h-px after:flex-1 after:bg-border"><span className="flex size-6 items-center justify-center rounded-md bg-slate-600 text-[13px] font-bold text-white dark:bg-slate-300 dark:text-slate-900">{head(c)}</span></p>
                       )}
-                    >
-                      {isSelected
-                        ? <FolderOpen className="h-4 w-4 shrink-0 text-primary" />
-                        : <Folder className="h-4 w-4 shrink-0 text-amber-500" />}
-                      <span className="flex-1 truncate font-medium">{c}</span>
-                      {count > 0 && (
-                        <span className={cn(
-                          'rounded-full px-1.5 text-[11px] tabular-nums',
-                          isSelected ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'
-                        )}>
-                          {count}
-                        </span>
-                      )}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCompany(c)}
+                        className={cn(
+                          'relative flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm transition-colors',
+                          isSelected ? 'bg-primary/10 font-bold text-primary before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary' : 'text-foreground hover:bg-accent'
+                        )}
+                      >
+                        <span className="flex-1 truncate font-medium">{c}</span>
+                        {count > 0 && <span className="text-xs tabular-nums text-muted-foreground">{count}</span>}
+                      </button>
+                    </Fragment>
                   )
                 })
               )}
@@ -806,8 +785,8 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
 
         {/* ──── 본문 ──── */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex shrink-0 flex-col gap-2.5 border-b border-border px-4 py-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="shrink-0 border-b border-border">
+            <div className="flex min-h-[63px] flex-wrap items-center gap-2 border-b border-border px-4 py-3">
               <nav className="flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap text-sm">
                 <button
                   type="button"
@@ -846,17 +825,6 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
                   )}
                 </div>
                 <Button
-                  variant={filtersOpen || activeFilterCount > 0 ? 'secondary' : 'outline'}
-                  className="h-9 gap-1.5 px-3"
-                  onClick={() => setFiltersOpen(prev => !prev)}
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                  필터
-                  {activeFilterCount > 0 && (
-                    <span className="rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground">{activeFilterCount}</span>
-                  )}
-                </Button>
-                <Button
                   variant="outline"
                   size="icon"
                   className="h-9 w-9"
@@ -889,34 +857,45 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
               </div>
             </div>
 
-            {filtersOpen && (
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-                <FilterField label="업체명">
-                  <MultiSelect options={cascadingOptions.companies} value={selectedCompanies} onChange={setSelectedCompanies} />
-                </FilterField>
-                <FilterField label="품목">
-                  <MultiSelect options={cascadingOptions.products} value={selectedProducts} onChange={setSelectedProducts} />
-                </FilterField>
-                <FilterField label="재질">
-                  <MultiSelect options={cascadingOptions.materials} value={selectedMaterials} onChange={setSelectedMaterials} />
-                </FilterField>
-                <FilterField label="규격">
-                  <MultiSelect options={cascadingOptions.specifications} value={selectedSpecifications} onChange={setSelectedSpecifications} />
-                </FilterField>
-                <FilterField label="발행일 시작">
-                  <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
-                </FilterField>
-                <FilterField label="발행일 종료">
-                  <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
-                </FilterField>
-                <FilterField label="LOT 번호">
-                  <Input placeholder="LOT 검색" value={lotNumber} onChange={e => setLotNumber(e.target.value)} />
-                </FilterField>
+            <div className="flex min-h-[52px] flex-wrap items-center gap-1 px-2.5 py-2.5">
+              {!selectedCompany && <MultiSelect label="업체" activeClassName={FILTER_COLORS.company.text} icon={<Building2 className="h-4 w-4 shrink-0" />} options={cascadingOptions.companies} value={selectedCompanies} onChange={setSelectedCompanies} />}
+              <MultiSelect label="품목" activeClassName={FILTER_COLORS.product.text} icon={<Package className="h-4 w-4 shrink-0" />} options={cascadingOptions.products} value={selectedProducts} onChange={setSelectedProducts} />
+              <MultiSelect label="재질" activeClassName={FILTER_COLORS.material.text} icon={<Layers className="h-4 w-4 shrink-0" />} options={cascadingOptions.materials} value={selectedMaterials} onChange={setSelectedMaterials} />
+              <MultiSelect label="규격" activeClassName={FILTER_COLORS.spec.text} icon={<Tag className="h-4 w-4 shrink-0" />} options={cascadingOptions.specifications} value={selectedSpecifications} onChange={setSelectedSpecifications} />
+              <Popover>
+                <PopoverTrigger className={`flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold transition-colors hover:bg-muted ${startDate || endDate ? FILTER_COLORS.date.text : 'text-muted-foreground hover:text-foreground'}`}>
+                  <Calendar className="h-4 w-4" />발행일<ChevronDown className="h-4 w-4 opacity-50" />
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-auto p-3">
+                  <div className="flex items-center gap-2">
+                    <Input type="date" aria-label="발행일 시작" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-40" />
+                    <span className="text-muted-foreground">~</span>
+                    <Input type="date" aria-label="발행일 종료" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-40" />
+                  </div>
+                </PopoverContent>
+              </Popover>
+              {filterChips.length > 0 && (
+                <Button variant="outline" size="sm" className="ml-auto h-8 gap-1.5" onClick={clearFilters}>
+                  <RotateCcw className="h-3.5 w-3.5" /> 필터 지우기
+                </Button>
+              )}
+            </div>
+
+            {filterChips.length > 0 && (
+              <div className="flex max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto px-4 pb-2.5">
+                {filterChips.map(chip => (
+                  <span key={chip.key} className={cn('inline-flex h-7 items-center gap-1 rounded-full pl-3 pr-1.5 text-xs font-semibold', chip.color)}>
+                    {chip.label}
+                    <button type="button" onClick={chip.clear} className="rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/15" aria-label={`${chip.label} 지우기`}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
               </div>
             )}
 
             {selectedCompany && (
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-4 py-2.5">
                 <button
                   type="button"
                   onClick={() => goNav({ company: selectedCompany, docType: null, year: 'ALL' })}
@@ -947,25 +926,11 @@ export function ExplorerView({ initialCompany, initialDocType }: ExplorerViewPro
                     </button>
                   )
                 })}
-                {filterChips.length > 0 && <span className="mx-1 h-4 w-px bg-border" />}
-                {filterChips.map(chip => (
-                  <span key={chip.key} className="inline-flex h-7 items-center gap-1 rounded-full bg-primary/10 pl-3 pr-1.5 text-xs font-semibold text-primary">
-                    {chip.label}
-                    <button type="button" onClick={chip.clear} className="rounded-full p-0.5 hover:bg-primary/15" aria-label={`${chip.label} 지우기`}>
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-                {filterChips.length > 0 && (
-                  <button type="button" onClick={clearFilters} className="px-1.5 text-xs text-muted-foreground hover:text-foreground">
-                    모두 지우기
-                  </button>
-                )}
               </div>
             )}
 
             {showDocs && selectedDocs.length > 0 && (
-              <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-1.5">
+              <div className="mx-4 mb-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-1.5">
                 <span className="text-sm font-bold text-primary">{selectedDocs.length}개 선택됨</span>
                 <Button size="sm" className="h-8 gap-1.5" disabled={downloading} onClick={() => downloadDocuments(selectedDocuments)}>
                   <Download className="h-4 w-4" />

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { House, X } from 'lucide-react'
+import { House, ListX, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /** 현재 라우트 화면(children)을 나타내는 탭 id */
@@ -23,6 +23,7 @@ type TabsValue = {
   openTab: (href: string, title: string) => void
   activate: (id: string) => void
   close: (id: string) => void
+  closeAll: () => void
   /** 드래그로 탭 순서 바꾸기: fromId 탭을 toId 탭 자리로 옮긴다. pinMain 이면 현재 화면 탭은 맨 앞에 둔다. */
   move: (fromId: string, toId: string, pinMain?: boolean) => void
   /** 현재 화면 탭을 frames 로 내리고(자리 유지) 첫 자리로 보낸다. 대시보드로 갈 때 쓴다. */
@@ -76,6 +77,12 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     setActiveId((current) => (current === id ? MAIN_TAB : current))
   }, [frames, mainPos])
 
+  const closeAll = useCallback(() => {
+    setFrames([])
+    setMainPos(0)
+    setActiveId(MAIN_TAB)
+  }, [])
+
   const move = useCallback((fromId: string, toId: string, pinMain = false) => {
     if (fromId === toId) return
     const order = frames.map((frame) => frame.id)
@@ -100,8 +107,8 @@ export function TabsProvider({ children }: { children: ReactNode }) {
   }, [frames, mainPos])
 
   const value = useMemo(
-    () => ({ frames, mainPos, activeId, openTab, activate, close, move, stashMain }),
-    [frames, mainPos, activeId, openTab, activate, close, move, stashMain],
+    () => ({ frames, mainPos, activeId, openTab, activate, close, closeAll, move, stashMain }),
+    [frames, mainPos, activeId, openTab, activate, close, closeAll, move, stashMain],
   )
   return <TabsContext.Provider value={value}>{children}</TabsContext.Provider>
 }
@@ -129,7 +136,7 @@ const TAB_IDLE =
 
 /** 상단 탭 줄. 첫 탭은 현재 화면, 그 뒤는 메뉴에서 연 화면들이다. */
 export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mainHome?: boolean }) {
-  const { frames, mainPos, activeId, activate, close, move, stashMain } = useTabs()
+  const { frames, mainPos, activeId, activate, close, closeAll, move, stashMain } = useTabs()
   const router = useRouter()
   const dragId = useRef<string | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
@@ -187,6 +194,13 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
     stashMain(here, mainLabel)
     router.push('/')
     activate(MAIN_TAB)
+  }
+
+  // 닫을 탭이 두 개 이상일 때만 '전체 닫기'를 보여 준다. 닫고 나면 대시보드만 남는다.
+  const closableCount = frames.length + (mainHome ? 0 : 1)
+  function closeEverything() {
+    closeAll()
+    if (!mainHome) router.push('/')
   }
 
   return (
@@ -247,6 +261,18 @@ export function TabBar({ mainLabel, mainHome = false }: { mainLabel: string; mai
           </div>
         )
       })}
+      {closableCount >= 2 && (
+        // 탭이 많아 옆으로 넘쳐도 오른쪽 끝에 남는다
+        <button
+          type="button"
+          onClick={closeEverything}
+          title="전체 닫기"
+          aria-label="전체 닫기"
+          className="sticky right-0 z-20 mb-1 ml-auto flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <ListX className="h-4 w-4" />
+        </button>
+      )}
     </div>
   )
 }

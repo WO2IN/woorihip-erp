@@ -9,6 +9,7 @@ import {
 import { removeDocumentFile } from '@/lib/object-storage'
 import { getStoredFile, removeStoredFileObject, softDeleteStoredFile } from '@/lib/stored-files'
 
+import { canOperateFloor } from '@/lib/access'
 import { apiError, authorize } from '@/lib/api-helpers'
 
 const CONFIG_FIELDS = {
@@ -59,6 +60,9 @@ export async function DELETE(
   const existing = (await readMetadata()).find((doc) => doc.id === id)
   if (!existing) {
     return apiError('문서를 찾을 수 없습니다.', 404)
+  }
+  if (!canOperateFloor(requestUser, existing.floor)) {
+    return apiError('다른 층 문서는 삭제할 수 없습니다.', 403)
   }
 
   try {

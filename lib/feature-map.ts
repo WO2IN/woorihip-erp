@@ -36,6 +36,7 @@ const DATA_LABELS: Record<string, string> = {
   'config:products': '품목 목록',
   'config:document-types': '서류 종류',
   'config:materials': '재질 목록',
+  'config:defect-types': '불량유형 목록',
   'config:specifications': '규격 목록',
   'config:risk': '위험성평가 기준',
   'customer-audits': '고객 심사',

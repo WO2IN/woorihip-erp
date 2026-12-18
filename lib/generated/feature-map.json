@@ -5,16 +5,20 @@
    "label": "대시보드"
   },
   {
-   "id": "management-review",
-   "label": "경영검토보고서"
-  },
-  {
    "id": "process",
    "label": "공정관리"
   },
   {
-   "id": "customer",
-   "label": "고객관리"
+   "id": "process-layout",
+   "label": "공정 레이아웃"
+  },
+  {
+   "id": "shipment",
+   "label": "재고 관리"
+  },
+  {
+   "id": "equipment",
+   "label": "설비관리"
   },
   {
    "id": "quality",
@@ -29,16 +33,20 @@
    "label": "위험성평가"
   },
   {
+   "id": "customer",
+   "label": "고객관리"
+  },
+  {
+   "id": "customer-satisfaction",
+   "label": "고객만족관리"
+  },
+  {
    "id": "kpi",
    "label": "KPI 관리"
   },
   {
-   "id": "shipment",
-   "label": "재고 관리"
-  },
-  {
-   "id": "equipment",
-   "label": "설비관리"
+   "id": "management-review",
+   "label": "경영검토보고서"
   },
   {
    "id": "documents",
@@ -89,14 +97,6 @@
    ]
   },
   {
-   "id": "/management-review",
-   "label": "경영검토보고서",
-   "group": "management-review",
-   "status": "soon",
-   "reads": [],
-   "writes": []
-  },
-  {
    "id": "/checksheets",
    "label": "공정관리",
    "group": "process",
@@ -104,6 +104,10 @@
     "equipment",
     "fiveSSheets",
     "fiveSTargets",
+    "liquidAnalysisItems",
+    "liquidAnalysisLines",
+    "liquidAnalysisResults",
+    "liquidAnalysisSigns",
     "processChecks",
     "processTemplates",
     "tempHumiditySheets",
@@ -218,22 +222,231 @@
    ]
   },
   {
-   "id": "/customer/audit-status",
-   "label": "고객심사현황",
-   "group": "customer",
+   "id": "/process-check/layout",
+   "label": "공정 LAY-OUT",
+   "group": "process-layout",
+   "status": "testing",
    "reads": [
-    "customer-audits",
-    "organization"
+    "process-layout-plans",
+    "processPlanVersions",
+    "processTemplates"
    ],
    "writes": [
     "auditLogs",
-    "customer-audits"
+    "process-layout-plans"
    ]
   },
   {
-   "id": "/customer/qsa-qpa",
-   "label": "QSA · QPA",
-   "group": "customer",
+   "id": "/process-check",
+   "label": "공정 점검",
+   "group": "process-layout",
+   "reads": [
+    "organization",
+    "processChecks",
+    "processTemplates"
+   ],
+   "writes": [
+    "auditLogs",
+    "notifications",
+    "processChecks",
+    "processHiddenLines",
+    "processTemplates"
+   ]
+  },
+  {
+   "id": "/shipment",
+   "label": "재고 관리",
+   "group": "shipment",
+   "status": "testing",
+   "reads": [
+    "config:companies",
+    "config:specifications",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processChecks",
+    "processNonconformities",
+    "processTemplates",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "notifications",
+    "outgoing-reports",
+    "trace-barcodes"
+   ]
+  },
+  {
+   "id": "/shipment/doc-flow",
+   "label": "입고 · 이력 · 출하 현황",
+   "group": "shipment",
+   "reads": [
+    "incoming-inspections",
+    "inventory",
+    "lot-cards",
+    "outgoing-reports",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "lot-cards",
+    "outgoing-reports"
+   ]
+  },
+  {
+   "id": "/shipment/incoming-inspection",
+   "label": "수입검사 성적서",
+   "group": "shipment",
+   "reads": [
+    "config:companies",
+    "config:products",
+    "config:specifications",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "organization",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "config:companies",
+    "config:products",
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "id": "/shipment/lot-card",
+   "label": "LOT 이력카드",
+   "group": "shipment",
+   "reads": [
+    "config:companies",
+    "config:products",
+    "config:specifications",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "organization",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "config:companies",
+    "config:products",
+    "customerNonconformities",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "lot-cards",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "processNonconformities"
+   ]
+  },
+  {
+   "id": "/shipment/outgoing-report",
+   "label": "출하성적서",
+   "group": "shipment",
+   "reads": [
+    "approvals",
+    "config:companies",
+    "config:products",
+    "config:specifications",
+    "customerNonconformities",
+    "floor3WorkLogs",
+    "hanbitDrawings",
+    "incoming-inspections",
+    "incomingNonconformities",
+    "inventory",
+    "lot-cards",
+    "metadata",
+    "organization",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities",
+    "trace-barcodes"
+   ],
+   "writes": [
+    "auditLogs",
+    "config:companies",
+    "config:products",
+    "config:specifications",
+    "customerNonconformities",
+    "hanbitDrawings",
+    "incomingNonconformities",
+    "metadata",
+    "outgoing-reports",
+    "outgoingNonconformities",
+    "platingInfoCsv",
+    "processNonconformities"
+   ]
+  },
+  {
+   "id": "/equipment/mtbf-mttr",
+   "label": "MTBF · MTTR 현황",
+   "group": "equipment",
+   "status": "testing",
+   "reads": [
+    "equipment-reliability-targets"
+   ],
+   "writes": []
+  },
+  {
+   "id": "/equipment/gauges",
+   "label": "계측기 이력관리",
+   "group": "equipment",
+   "status": "testing",
+   "reads": [
+    "gauge-internal-check-signs",
+    "gauge-internal-checks",
+    "gaugeInternalCheckSetup",
+    "gauges"
+   ],
+   "writes": [
+    "auditLogs",
+    "gauge-internal-check-signs",
+    "gauge-internal-checks",
+    "gaugeInternalCheckSetup",
+    "gauges"
+   ]
+  },
+  {
+   "id": "/equipment/consumables",
+   "label": "소모품 (설비재고)",
+   "group": "equipment",
    "status": "soon",
    "reads": [],
    "writes": []
@@ -268,6 +481,7 @@
    "group": "quality",
    "status": "testing",
    "reads": [
+    "config:specifications",
     "organization",
     "quality-scrap"
    ],
@@ -364,6 +578,7 @@
    "status": "testing",
    "reads": [
     "config:companies",
+    "config:specifications",
     "customerNonconformities",
     "drawings",
     "floor3WorkLogs",
@@ -388,8 +603,46 @@
     "risk-assessments"
    ],
    "writes": [
+    "auditLogs",
     "config:risk",
     "risk-assessments"
+   ]
+  },
+  {
+   "id": "/customer/audit-status",
+   "label": "고객심사현황",
+   "group": "customer",
+   "reads": [
+    "customer-audits",
+    "organization"
+   ],
+   "writes": [
+    "auditLogs",
+    "customer-audits"
+   ]
+  },
+  {
+   "id": "/customer/qsa-qpa",
+   "label": "QSA · QPA",
+   "group": "customer",
+   "status": "soon",
+   "reads": [],
+   "writes": []
+  },
+  {
+   "id": "/customer/satisfaction",
+   "label": "고객만족관리",
+   "group": "customer-satisfaction",
+   "reads": [
+    "config:companies",
+    "customerNonconformities",
+    "customerSatisfaction",
+    "development-change-requests",
+    "metadata",
+    "outgoingNonconformities"
+   ],
+   "writes": [
+    "auditLogs"
    ]
   },
   {
@@ -488,235 +741,22 @@
    ]
   },
   {
-   "id": "/shipment",
-   "label": "재고 관리",
-   "group": "shipment",
-   "status": "testing",
-   "reads": [
-    "config:companies",
-    "customerNonconformities",
-    "floor3WorkLogs",
-    "incoming-inspections",
-    "incomingNonconformities",
-    "inventory",
-    "lot-cards",
-    "metadata",
-    "outgoing-reports",
-    "outgoingNonconformities",
-    "platingInfoCsv",
-    "processChecks",
-    "processNonconformities",
-    "processTemplates",
-    "trace-barcodes"
-   ],
-   "writes": [
-    "auditLogs",
-    "floor3WorkLogs",
-    "incoming-inspections",
-    "inventory",
-    "lot-cards",
-    "metadata",
-    "notifications",
-    "outgoing-reports",
-    "trace-barcodes"
-   ]
-  },
-  {
-   "id": "/shipment/doc-flow",
-   "label": "입고 · 이력 · 출하 현황",
-   "group": "shipment",
-   "reads": [
-    "incoming-inspections",
-    "inventory",
-    "lot-cards",
-    "outgoing-reports",
-    "trace-barcodes"
-   ],
-   "writes": [
-    "lot-cards",
-    "outgoing-reports"
-   ]
-  },
-  {
-   "id": "/shipment/incoming-inspection",
-   "label": "수입검사 성적서",
-   "group": "shipment",
-   "reads": [
-    "config:companies",
-    "config:document-types",
-    "config:products",
-    "customerNonconformities",
-    "floor3WorkLogs",
-    "incoming-inspections",
-    "incomingNonconformities",
-    "inventory",
-    "lot-cards",
-    "metadata",
-    "organization",
-    "outgoing-reports",
-    "outgoingNonconformities",
-    "platingInfoCsv",
-    "processNonconformities",
-    "trace-barcodes"
-   ],
-   "writes": [
-    "auditLogs",
-    "config:companies",
-    "config:document-types",
-    "config:products",
-    "customerNonconformities",
-    "incoming-inspections",
-    "incomingNonconformities",
-    "lot-cards",
-    "metadata",
-    "outgoingNonconformities",
-    "processNonconformities"
-   ]
-  },
-  {
-   "id": "/shipment/lot-card",
-   "label": "LOT 이력카드",
-   "group": "shipment",
-   "reads": [
-    "config:companies",
-    "config:document-types",
-    "config:products",
-    "customerNonconformities",
-    "floor3WorkLogs",
-    "incoming-inspections",
-    "incomingNonconformities",
-    "inventory",
-    "lot-cards",
-    "metadata",
-    "organization",
-    "outgoing-reports",
-    "outgoingNonconformities",
-    "platingInfoCsv",
-    "processNonconformities",
-    "trace-barcodes"
-   ],
-   "writes": [
-    "auditLogs",
-    "config:companies",
-    "config:document-types",
-    "config:products",
-    "customerNonconformities",
-    "incoming-inspections",
-    "incomingNonconformities",
-    "lot-cards",
-    "metadata",
-    "outgoing-reports",
-    "outgoingNonconformities",
-    "processNonconformities"
-   ]
-  },
-  {
-   "id": "/shipment/outgoing-report",
-   "label": "출하성적서",
-   "group": "shipment",
-   "reads": [
-    "approvals",
-    "config:companies",
-    "config:document-types",
-    "config:products",
-    "customerNonconformities",
-    "floor3WorkLogs",
-    "hanbitDrawings",
-    "incoming-inspections",
-    "incomingNonconformities",
-    "inventory",
-    "lot-cards",
-    "metadata",
-    "organization",
-    "outgoing-reports",
-    "outgoingNonconformities",
-    "platingInfoCsv",
-    "processNonconformities",
-    "trace-barcodes"
-   ],
-   "writes": [
-    "auditLogs",
-    "config:companies",
-    "config:document-types",
-    "config:products",
-    "customerNonconformities",
-    "hanbitDrawings",
-    "incomingNonconformities",
-    "metadata",
-    "outgoing-reports",
-    "outgoingNonconformities",
-    "platingInfoCsv",
-    "processNonconformities"
-   ]
-  },
-  {
-   "id": "/equipment/mtbf-mttr",
-   "label": "MTBF · MTTR 현황",
-   "group": "equipment",
-   "status": "testing",
-   "reads": [
-    "equipment-reliability-targets"
-   ],
-   "writes": [
-    "auditLogs"
-   ]
-  },
-  {
-   "id": "/equipment/gauges",
-   "label": "계측기 이력관리",
-   "group": "equipment",
-   "status": "testing",
-   "reads": [
-    "gauge-internal-check-signs",
-    "gauge-internal-checks",
-    "gaugeInternalCheckSetup",
-    "gauges"
-   ],
-   "writes": [
-    "auditLogs",
-    "gauge-internal-check-signs",
-    "gauge-internal-checks",
-    "gaugeInternalCheckSetup",
-    "gauges"
-   ]
-  },
-  {
-   "id": "/equipment/consumables",
-   "label": "소모품 (설비재고)",
-   "group": "equipment",
+   "id": "/management-review",
+   "label": "경영검토보고서",
+   "group": "management-review",
    "status": "soon",
    "reads": [],
    "writes": []
   },
   {
    "id": "/explorer",
-   "label": "문서탐색기",
+   "label": "문서관리",
    "group": "documents",
    "reads": [
     "metadata"
    ],
    "writes": [
     "auditLogs",
-    "metadata"
-   ]
-  },
-  {
-   "id": "/upload",
-   "label": "문서등록",
-   "group": "documents",
-   "reads": [
-    "config:companies",
-    "config:document-types",
-    "config:materials",
-    "config:products",
-    "config:specifications",
-    "metadata"
-   ],
-   "writes": [
-    "auditLogs",
-    "config:companies",
-    "config:document-types",
-    "config:products",
     "metadata"
    ]
   },
@@ -736,7 +776,9 @@
    "id": "/admin/users",
    "label": "사용자 관리",
    "group": "organization",
-   "reads": [],
+   "reads": [
+    "organization"
+   ],
    "writes": [
     "auditLogs"
    ]
@@ -746,10 +788,12 @@
    "label": "설정",
    "group": "system",
    "reads": [
+    "config:specifications",
     "metadata"
    ],
    "writes": [
     "auditLogs",
+    "config:specifications",
     "platingInfoCsv"
    ]
   },
@@ -805,20 +849,21 @@
    ]
   },
   {
-   "id": "/process-check",
-   "label": "공정 점검",
+   "id": "/upload",
+   "label": "문서 등록",
    "group": "etc",
    "reads": [
-    "organization",
-    "processChecks",
-    "processTemplates"
+    "config:companies",
+    "config:materials",
+    "config:products",
+    "config:specifications",
+    "metadata"
    ],
    "writes": [
     "auditLogs",
-    "notifications",
-    "processChecks",
-    "processHiddenLines",
-    "processTemplates"
+    "config:companies",
+    "config:products",
+    "metadata"
    ]
   },
   {
@@ -916,6 +961,13 @@
    "to": "/process-check",
    "data": [
     "processChecks",
+    "processTemplates"
+   ]
+  },
+  {
+   "from": "/checksheets",
+   "to": "/process-check/layout",
+   "data": [
     "processTemplates"
    ]
   },
@@ -1049,6 +1101,13 @@
   {
    "from": "/explorer",
    "to": "/",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/explorer",
+   "to": "/customer/satisfaction",
    "data": [
     "metadata"
    ]
@@ -1285,6 +1344,13 @@
   },
   {
    "from": "/organization",
+   "to": "/admin/users",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
    "to": "/approvals",
    "data": [
     "organization"
@@ -1399,6 +1465,13 @@
   },
   {
    "from": "/process-check",
+   "to": "/process-check/layout",
+   "data": [
+    "processTemplates"
+   ]
+  },
+  {
+   "from": "/process-check",
    "to": "/shipment",
    "data": [
     "processChecks",
@@ -1418,6 +1491,14 @@
    "data": [
     "customerNonconformities",
     "processNonconformities"
+   ]
+  },
+  {
+   "from": "/quality/nonconformity",
+   "to": "/customer/satisfaction",
+   "data": [
+    "customerNonconformities",
+    "outgoingNonconformities"
    ]
   },
   {
@@ -1626,6 +1707,13 @@
     "inventory",
     "metadata",
     "trace-barcodes"
+   ]
+  },
+  {
+   "from": "/shipment",
+   "to": "/customer/satisfaction",
+   "data": [
+    "metadata"
    ]
   },
   {
@@ -1851,6 +1939,15 @@
     "customerNonconformities",
     "metadata",
     "processNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/incoming-inspection",
+   "to": "/customer/satisfaction",
+   "data": [
+    "customerNonconformities",
+    "metadata",
+    "outgoingNonconformities"
    ]
   },
   {
@@ -2027,6 +2124,15 @@
   },
   {
    "from": "/shipment/lot-card",
+   "to": "/customer/satisfaction",
+   "data": [
+    "customerNonconformities",
+    "metadata",
+    "outgoingNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/lot-card",
    "to": "/development/drawings",
    "data": [
     "customerNonconformities",
@@ -2205,6 +2311,15 @@
   },
   {
    "from": "/shipment/outgoing-report",
+   "to": "/customer/satisfaction",
+   "data": [
+    "customerNonconformities",
+    "metadata",
+    "outgoingNonconformities"
+   ]
+  },
+  {
+   "from": "/shipment/outgoing-report",
    "to": "/development/drawings",
    "data": [
     "customerNonconformities",
@@ -2373,6 +2488,13 @@
   {
    "from": "/upload",
    "to": "/",
+   "data": [
+    "metadata"
+   ]
+  },
+  {
+   "from": "/upload",
+   "to": "/customer/satisfaction",
    "data": [
     "metadata"
    ]

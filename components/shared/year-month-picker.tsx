@@ -11,16 +11,11 @@ interface YearMonthPickerProps {
   month: number
 }
 
+/** 점검표 머리글용: 고른 년·월을 주소(?year=&month=)에 반영한다 */
 export function YearMonthPicker({ year, month }: YearMonthPickerProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const [open, setOpen] = useState(false)
-  const now = new Date()
-  const thisYear = now.getFullYear()
-  const thisMonth = now.getMonth() + 1
-  const years = Array.from({ length: 7 }, (_, index) => thisYear - 3 + index)
-  const months = Array.from({ length: 12 }, (_, index) => index + 1)
 
   function update(nextYear: number, nextMonth: number) {
     const params = new URLSearchParams(searchParams.toString())
@@ -29,27 +24,43 @@ export function YearMonthPicker({ year, month }: YearMonthPickerProps) {
     router.push(`${pathname}?${params.toString()}`)
   }
 
+  return <MonthPicker year={year} month={month} onChange={update} />
+}
+
+/** 입력 양식용 년·월 선택. 값이 아직 없으면 year·month 를 null 로 준다. 주소는 건드리지 않는다. */
+export function MonthPicker({ year: pickedYear, month: pickedMonth, onChange: update, fill = false }: { year: number | null; month: number | null; onChange: (year: number, month: number) => void; fill?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const now = new Date()
+  const thisYear = now.getFullYear()
+  const thisMonth = now.getMonth() + 1
+  const years = Array.from({ length: 7 }, (_, index) => thisYear - 3 + index)
+  const months = Array.from({ length: 12 }, (_, index) => index + 1)
+
+  // 값이 없으면 이번 달을 기준으로 펼친다
+  const year = pickedYear ?? thisYear
+  const month = pickedMonth ?? thisMonth
+
   function shiftMonth(delta: number) {
     const date = new Date(year, month - 1 + delta, 1)
     update(date.getFullYear(), date.getMonth() + 1)
   }
 
   return (
-    <div className="no-print inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-card p-1 shadow-sm dark:border-white/10">
+    <div className={cn('no-print items-center gap-1', fill ? 'flex h-9 w-full justify-between rounded-lg border border-input bg-white px-1 dark:bg-background' : 'inline-flex rounded-2xl border border-slate-200 bg-card p-1 shadow-sm dark:border-white/10')}>
       <button
         type="button"
         aria-label="이전 달"
         onClick={() => shiftMonth(-1)}
-        className="flex size-8 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white"
+        className={cn('flex items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white', fill ? 'size-7' : 'size-8')}
       >
         <ChevronLeft className="size-4" />
       </button>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
-          className="inline-flex h-8 items-center gap-2 rounded-xl px-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10"
+          className={cn('inline-flex items-center gap-2 rounded-xl px-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10', fill ? 'h-7 flex-1 justify-center' : 'h-8')}
         >
           <CalendarDays className="size-4 text-emerald-600" />
-          <span className="tabular-nums">{year}년 {month}월</span>
+          <span className="tabular-nums">{pickedYear === null ? '년월 선택' : `${year}년 ${month}월`}</span>
           <ChevronDown className={cn('size-3.5 text-slate-400 transition-transform', open && 'rotate-180')} />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[17.5rem] gap-3 p-3">
@@ -57,7 +68,7 @@ export function YearMonthPicker({ year, month }: YearMonthPickerProps) {
             <p className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground">연도</p>
             <div className="grid grid-cols-4 gap-1">
               {years.map((item) => {
-                const selected = item === year
+                const selected = pickedYear !== null && item === year
                 return (
                   <button
                     key={item}
@@ -81,7 +92,7 @@ export function YearMonthPicker({ year, month }: YearMonthPickerProps) {
             <p className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground">월</p>
             <div className="grid grid-cols-4 gap-1">
               {months.map((item) => {
-                const selected = item === month
+                const selected = pickedMonth !== null && item === month && year === pickedYear
                 const current = year === thisYear && item === thisMonth
                 return (
                   <button
@@ -111,7 +122,7 @@ export function YearMonthPicker({ year, month }: YearMonthPickerProps) {
         type="button"
         aria-label="다음 달"
         onClick={() => shiftMonth(1)}
-        className="flex size-8 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white"
+        className={cn('flex items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white', fill ? 'size-7' : 'size-8')}
       >
         <ChevronRight className="size-4" />
       </button>

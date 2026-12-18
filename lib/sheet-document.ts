@@ -291,7 +291,7 @@ async function uploadSheetPdf(pdf: Uint8Array, input: SheetMeta): Promise<SheetD
   }
 
   const response = await fetch('/api/upload', { method: 'POST', body: formData })
-  if (!response.ok) return { ok: false, error: await readError(response, `${label}를 문서탐색기에 저장하지 못했습니다.`) }
+  if (!response.ok) return { ok: false, error: await readError(response, `${label}를 문서관리에 저장하지 못했습니다.`) }
   notifyDataChanged('documents')
   notifyDataChanged('config')
   return { ok: true }
@@ -325,7 +325,7 @@ async function pageOf(canvas: HTMLCanvasElement): Promise<PdfPage> {
  */
 export async function saveSheetDocument(input: SheetDocumentInput): Promise<SheetDocumentResult> {
   const label = documentTypeLabel(input.documentType)
-  if (!input.company.trim()) return { ok: false, error: `업체명이 없어 ${label}를 문서탐색기에 저장하지 못했습니다.` }
+  if (!input.company.trim()) return { ok: false, error: `업체명이 없어 ${label}를 문서관리에 저장하지 못했습니다.` }
   try {
     const margin = input.documentType === LOT_CARD_TYPE ? LOT_CARD_PAGE_MARGIN_MM : 0
     const pages: PdfPage[] = []
@@ -333,7 +333,7 @@ export async function saveSheetDocument(input: SheetDocumentInput): Promise<Shee
     return await uploadSheetPdf(jpegsToPdf(pages), input)
   } catch (error) {
     console.error('서식 PDF 저장 실패:', error)
-    return { ok: false, error: `${label}를 문서탐색기에 저장하지 못했습니다.` }
+    return { ok: false, error: `${label}를 문서관리에 저장하지 못했습니다.` }
   }
 }
 

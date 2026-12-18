@@ -11,12 +11,12 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { lineName, linesOf } from '@/lib/production-lines'
 import type { Floor3WorkLog } from '@/lib/floor3-work-log'
 import { cn } from '@/lib/utils'
 import { InventoryForm, UNITS } from './model'
 import { ReturnedWorkLogPicker } from './returned-work-log-picker'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 export function InventoryFormDialog({
   open,
@@ -76,43 +76,27 @@ export function InventoryFormDialog({
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="층">
-              <Select
-                value={form.floor}
-                onValueChange={(value) => setForm({ ...form, floor: String(value ?? form.floor), line: value === form.floor ? form.line : '' })}
+              <FilterSelect
+                compact
+                label="층"
+                className="h-10 w-full rounded-md"
                 disabled={editFloor != null}
-              >
-                <SelectTrigger aria-label="층" className="h-10 w-full bg-background px-3 disabled:opacity-70">
-                  <span>{form.floor}층</span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {['1', '2', '3'].map((item) => (
-                      <SelectItem key={item} value={item} className="py-2">
-                        <span className="font-medium">{item}층</span>
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                value={form.floor}
+                options={['1', '2', '3']}
+                format={(item) => `${item}층`}
+                onChange={(floor) => setForm({ ...form, floor, line: floor === form.floor ? form.line : '' })}
+              />
             </Field>
             <Field label="라인 (선택)">
-              <Select value={form.line || 'none'} onValueChange={(value) => setForm({ ...form, line: !value || value === 'none' ? '' : String(value) })}>
-                <SelectTrigger aria-label="라인" className="h-10 w-full bg-background px-3">
-                  <span className={cn(!form.line && 'text-muted-foreground')}>
-                    {form.line ? lineName(Number(form.floor), Number(form.line)) : '라인 선택'}
-                  </span>
-                </SelectTrigger>
-                <SelectContent className="max-h-72">
-                  <SelectGroup>
-                    <SelectItem value="none" className="py-2 text-muted-foreground">선택 안 함</SelectItem>
-                    {linesOf(Number(form.floor)).map((item) => (
-                      <SelectItem key={item.no} value={String(item.no)} className="py-2">
-                        <span className="font-medium">{lineName(Number(form.floor), item.no)}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              <FilterSelect
+                compact
+                label="라인"
+                className="h-10 w-full rounded-md"
+                value={form.line}
+                options={['', ...linesOf(Number(form.floor)).map((item) => String(item.no))]}
+                format={(no) => (no ? lineName(Number(form.floor), Number(no)) : '선택 안 함')}
+                onChange={(line) => setForm({ ...form, line })}
+              />
             </Field>
           </div>
           <Field label="로트번호 (선택)">
@@ -121,20 +105,16 @@ export function InventoryFormDialog({
           <Field label="수량" required>
             <div className="flex gap-2">
               <Input type="number" min="0" step="any" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} required />
-              <Select value={form.quantityUnit} onValueChange={(value) => setForm({ ...form, quantityUnit: String(value ?? form.quantityUnit) })}>
-                <SelectTrigger aria-label="단위" className="h-10 w-24 shrink-0 bg-background px-3">
-                  <span>{form.quantityUnit}</span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {UNITS.map((unit) => (
-                      <SelectItem key={unit} value={unit} className="py-2">
-                        <span className="font-medium">{unit}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              <div className="w-24 shrink-0">
+                <FilterSelect
+                  compact
+                  label="단위"
+                  className="h-10 w-full rounded-md"
+                  value={form.quantityUnit}
+                  options={[...UNITS]}
+                  onChange={(quantityUnit) => setForm({ ...form, quantityUnit })}
+                />
+              </div>
             </div>
           </Field>
           {form.id && (() => {

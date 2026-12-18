@@ -6,6 +6,7 @@ import { Upload, X, CheckCircle, CloudUpload, Loader2, ScanText } from 'lucide-r
 import type { CertificateOcrFields } from '@/lib/ocr/certificate-parse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 import { toast } from 'sonner'
@@ -19,7 +20,6 @@ import {
   ACCEPT_ALL_FILES,
   ACCEPT_CERTIFICATE,
   CERTIFICATE_TYPE,
-  DEFAULT_OTHER_TYPE,
   SHEET_DOCUMENT_TYPES,
   documentTypeLabel,
   fileKind,
@@ -27,6 +27,7 @@ import {
   isSheetDocumentType,
   normalizeSheetDocumentType,
 } from '@/lib/file-types'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const saveConfigValue = async (
   name: string,
@@ -173,7 +174,6 @@ export function UploadForm() {
 
   // Config lists
   const [companies, setCompanies] = useState<string[]>([])
-  const [docTypes, setDocTypes] = useState<string[]>([])
   const [materials, setMaterials] = useState<string[]>([])
   const [specifications, setSpecifications] = useState<string[]>([])
   const [products, setProducts] = useState<string[]>([])
@@ -186,9 +186,8 @@ export function UploadForm() {
   const [recentCompanies, setRecentCompanies] = useState<string[]>([])
 
   const loadConfig = useCallback(async () => {
-    const [c, dt, m, s, p, scat] = await Promise.all([
+    const [c, m, s, p, scat] = await Promise.all([
       fetch('/api/config?name=companies', { cache: 'no-store' }).then(r => r.json()),
-      fetch('/api/config?name=document-types', { cache: 'no-store' }).then(r => r.json()),
       fetch('/api/config?name=materials', { cache: 'no-store' }).then(r => r.json()),
       fetch('/api/config?name=specifications', { cache: 'no-store' }).then(r => r.json()),
       fetch('/api/config?name=products', { cache: 'no-store' }).then(r => r.json()),
@@ -196,7 +195,6 @@ export function UploadForm() {
     ])
 
     setCompanies(c.data || [])
-    setDocTypes(dt.data || [])
     setMaterials(m.data || [])
     setSpecifications(s.data || [])
     setProducts(p.data || [])
@@ -399,14 +397,8 @@ export function UploadForm() {
     setSuccess(false)
   }
 
-  const docTypeOptions = [
-    // 출하성적서를 맨 앞에 둔다 (문서탐색기 순서는 그대로)
-    CERTIFICATE_TYPE,
-    ...SHEET_DOCUMENT_TYPES.filter(type => type !== CERTIFICATE_TYPE),
-    '도면',
-    ...docTypes.filter(type => !isSheetDocumentType(type) && type !== '도면' && type !== DEFAULT_OTHER_TYPE),
-    DEFAULT_OTHER_TYPE,
-  ]
+  // 출하성적서를 맨 앞에 둔다 (문서탐색기 순서는 그대로)
+  const docTypeOptions = [CERTIFICATE_TYPE, ...SHEET_DOCUMENT_TYPES.filter(type => type !== CERTIFICATE_TYPE)]
   const fileInfo = file ? fileKind(file.name) : null
 
   const selectDocumentType = (type: string) => {
@@ -441,11 +433,6 @@ export function UploadForm() {
 
     if (!company) {
       toast.error('업체명을 입력해주세요.')
-      return
-    }
-
-    if (!isSheetDocumentType(documentType)) {
-      toast.error('도면과 기타 문서는 테스트 중이라 아직 등록할 수 없습니다.')
       return
     }
 
@@ -525,7 +512,6 @@ export function UploadForm() {
         await saveConfigValue('specifications', specification)
       }
       await saveConfigValue('companies', company)
-      await saveConfigValue('document-types', documentType)
 
       notifyDataChanged('documents')
       notifyDataChanged('config')
@@ -577,70 +563,10 @@ export function UploadForm() {
   }
 
   return (
-    <div className="h-full min-h-0">
-      <div
-        className={cn(
-          'mx-auto h-full min-h-0 gap-6',
-          fileInfo?.preview
-            ? 'max-w-[1500px] grid grid-cols-[minmax(500px,768px)_minmax(550px,1fr)]'
-            : 'max-w-3xl'
-        )}
-      >
-        {/* ============================= */}
-        {/* 왼쪽: 업로드 + 입력 폼 */}
-        {/* ============================= */}
-        <div className="flex h-full min-h-0 flex-col gap-3">
-          {linkedMovementId && (
-            <div className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">
-              {company || '이 건'} · {product || '품목'} {linkedMovement ? `${linkedMovement} ` : ''}성적서를 기존 입출고에 붙입니다. 수량은 다시 더하지 않습니다.
-            </div>
-          )}
-
-          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 bg-card border border-border rounded-xl shadow-sm px-5 py-3">
-            <Label className="text-sm shrink-0">
-              문서유형 <span className="text-destructive">*</span>
-            </Label>
-            <div className="flex flex-wrap gap-2">
-              {docTypeOptions.map(type => {
-                const active = type === documentType
-                const planned = !isSheetDocumentType(type)
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    disabled={planned}
-                    title={planned ? '테스트 중이라 아직 등록할 수 없습니다.' : undefined}
-                    onClick={() => selectDocumentType(type)}
-                    className={cn(
-                      'h-8 rounded-lg border px-4 text-sm font-semibold transition-colors',
-                      planned
-                        ? 'cursor-not-allowed border-dashed text-muted-foreground'
-                        : active
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-border bg-background text-foreground hover:border-primary/40'
-                    )}
-                  >
-                    {documentTypeLabel(type)}
-                    {planned && <span className="ml-1.5 text-[10px] font-medium">예정</span>}
-                  </button>
-                )
-              })}
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              disabled={ocrStatus === 'running' || !isCertificate(documentType)}
-              title={isCertificate(documentType) ? undefined : '출하성적서 PDF만 자동 인식할 수 있습니다.'}
-              onClick={runOcr}
-              className="ml-auto h-8 gap-1.5"
-            >
-              {ocrStatus === 'running'
-                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                : <ScanText className="h-3.5 w-3.5" />}
-              {ocrStatus === 'running' ? '읽는 중' : '자동 인식'}
-            </Button>
-          </div>
-
+    <div className="h-full min-h-0 overflow-y-auto lg:overflow-hidden">
+      <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(420px,480px)] lg:grid-rows-[minmax(0,1fr)]">
+        {/* 왼쪽: 파일을 놓는 곳. 올리면 미리보기가 뜬다 */}
+        <div className="flex min-h-0 flex-col gap-3">
           {/* Drop zone */}
           <div
             onDragOver={handleDragOver}
@@ -648,13 +574,13 @@ export function UploadForm() {
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
             className={cn(
-              'shrink-0 border-2 border-dashed rounded-xl text-center cursor-pointer transition-all',
-              file ? 'px-4 py-2.5' : 'p-6',
+              'border border-dashed rounded-xl text-center cursor-pointer transition-all',
+              file ? 'shrink-0 px-4 py-2' : 'flex min-h-48 flex-1 flex-col items-center justify-center p-6',
               dragging
                 ? 'border-primary bg-accent'
                 : file
                   ? 'border-green-400 bg-green-50 dark:bg-green-950/20'
-                  : 'border-border hover:border-primary/60 hover:bg-accent/40'
+                  : 'border-primary/30 bg-primary/5 hover:border-primary/60 hover:bg-primary/10'
             )}
           >
             <input
@@ -691,27 +617,27 @@ export function UploadForm() {
                 </Button>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-2">
+              <div className="flex flex-col items-center gap-3">
                 <div
                   className={cn(
-                    'w-11 h-11 rounded-xl flex items-center justify-center transition-colors',
+                    'w-16 h-16 shrink-0 rounded-2xl flex items-center justify-center transition-colors',
                     dragging
                       ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted'
+                      : 'bg-card shadow-sm ring-1 ring-border'
                   )}
                 >
                   <CloudUpload
                     className={cn(
-                      'w-6 h-6',
+                      'w-8 h-8',
                       dragging
                         ? 'text-primary-foreground'
-                        : 'text-muted-foreground'
+                        : 'text-primary'
                     )}
                   />
                 </div>
 
                 <div>
-                  <p className="font-semibold text-foreground text-sm">
+                  <p className="font-bold text-foreground text-base">
                     {isCert ? 'PDF 파일' : '파일'}을 드래그하거나 클릭하여 선택
                   </p>
 
@@ -723,11 +649,64 @@ export function UploadForm() {
             )}
           </div>
 
-          {/* Form card */}
-          <div className="flex min-h-0 flex-1 flex-col bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+          {file && fileInfo?.preview && (
+            <div className="min-h-96 w-full flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-sm lg:min-h-0">
+              {fileInfo.preview === 'pdf'
+                ? <PdfDragPreview file={file} />
+                : <ImagePreview file={file} />}
+            </div>
+          )}
+        </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 [scrollbar-width:thin]">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
+        {/* 오른쪽: 문서유형 + 입력 + 등록 */}
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+            <div role="group" aria-label="문서유형" className="flex flex-wrap gap-0.5 rounded-lg bg-muted p-0.5">
+              {docTypeOptions.map(type => {
+                const active = type === documentType
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => selectDocumentType(type)}
+                    className={cn(
+                      'h-7 rounded-md px-3.5 text-[13px] font-semibold transition-colors',
+                      active
+                          ? 'bg-card text-primary shadow-sm ring-1 ring-border'
+                          : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {documentTypeLabel(type)}
+                  </button>
+                )
+              })}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              disabled={ocrStatus === 'running' || !isCertificate(documentType)}
+              title={isCertificate(documentType) ? undefined : '출하성적서 PDF만 자동 인식할 수 있습니다.'}
+              onClick={runOcr}
+              className="ml-auto h-8 gap-1.5"
+            >
+              {ocrStatus === 'running'
+                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                : <ScanText className="h-3.5 w-3.5" />}
+              {ocrStatus === 'running' ? '읽는 중' : '자동 인식'}
+            </Button>
+          </div>
+
+          {linkedMovementId && (
+            <div className="mx-4 mt-3 shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">
+              {company || '이 건'} · {product || '품목'} {linkedMovement ? `${linkedMovement} ` : ''}성적서를 기존 입출고에 붙입니다. 수량은 다시 더하지 않습니다.
+            </div>
+          )}
+
+          {/* Form card */}
+          <div className="flex min-h-0 flex-1 flex-col">
+
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-4 [scrollbar-width:thin]">
+              <div className={cn('grid shrink-0 grid-cols-1 gap-x-3 gap-y-3 sm:grid-cols-2 [&_label]:text-[13px] [&_label]:font-medium [&_label]:text-muted-foreground [&_input]:h-10 [&_[data-slot=popover-trigger]]:h-10')}>
                 <div className="space-y-1.5">
                   <Label className="text-sm">
                     업체명 <span className="text-destructive">*</span>
@@ -865,7 +844,7 @@ export function UploadForm() {
                 )}
 
                 {/* 도금 종류 / 층 */}
-                <div className="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label className="text-sm">도금 종류</Label>
                     <SearchableCombobox
@@ -896,7 +875,7 @@ options={shipmentCategories}
                 </div>
 
                 {/* 수량 */}
-                <div className="space-y-1.5">
+                <div className="col-span-full space-y-1.5">
                   <Label className="text-sm">수량<OcrMark show={ocrFilled.has('quantity')} /></Label>
                   <div className="flex gap-2">
                     <Input
@@ -906,41 +885,32 @@ options={shipmentCategories}
                       placeholder="예: 10,000"
                       className="h-10 min-w-0 flex-1"
                     />
-                    <select
-                      value={quantityUnit}
-                      onChange={e => setQuantityUnit(e.target.value as 'Kg' | 'EA' | 'R')}
-                      aria-label="수량 단위"
-                      className="h-10 w-20 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="Kg">Kg</option>
-                      <option value="EA">EA</option>
-                      <option value="R">R</option>
-                    </select>
+                    <div className="w-24 shrink-0">
+                      <FilterSelect compact label="수량 단위" className="h-10 w-full rounded-md" value={quantityUnit} options={['Kg', 'EA', 'R']} onChange={(value) => setQuantityUnit(value as 'Kg' | 'EA' | 'R')} />
+                    </div>
                   </div>
                 </div>
                 </>)}
+              </div>
 
-                {/* 비고 */}
-                <div className={cn('space-y-1.5', !isCert && 'sm:col-span-2')}>
-                  <Label className="text-sm">비고</Label>
-
-                  <Input
-                    value={note}
-                    onChange={e => setNote(e.target.value)}
-                    placeholder="추가 메모"
-                    className="h-10"
-                  />
-                </div>
+              <div className="mt-3 flex min-h-24 flex-1 flex-col gap-1.5">
+                <Label className="text-[13px] font-medium text-muted-foreground">비고</Label>
+                <Textarea
+                  value={note}
+                  onChange={e => setNote(e.target.value)}
+                  placeholder="추가 메모"
+                  className="min-h-0 flex-1 resize-none"
+                />
               </div>
             </div>
 
             {/* 액션 */}
-            <div className="flex shrink-0 gap-3 border-t border-border bg-muted/10 px-5 py-3">
+            <div className="flex shrink-0 flex-row-reverse gap-2 border-t border-border px-5 py-2.5">
               <Button
                 onClick={handleSubmit}
                 disabled={uploading}
                 size="default"
-                className="gap-2 min-w-[110px]"
+                className="h-9 min-w-28 gap-1.5"
               >
                 {uploading ? (
                   <>
@@ -961,7 +931,8 @@ options={shipmentCategories}
               </Button>
 
               <Button
-                variant="outline"
+                variant="ghost"
+                className="h-9 px-3 text-muted-foreground"
                 onClick={handleReset}
               >
                 초기화
@@ -969,19 +940,6 @@ options={shipmentCategories}
             </div>
           </div>
         </div>
-
-        {/* ============================= */}
-        {/* 오른쪽: PDF 미리보기 */}
-        {/* ============================= */}
-        {file && fileInfo?.preview && (
-          <div className="h-full min-h-0">
-            <div className="w-full h-full min-h-0 border border-border rounded-xl overflow-hidden bg-background shadow-md">
-              {fileInfo.preview === 'pdf'
-                ? <PdfDragPreview file={file} />
-                : <ImagePreview file={file} />}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   )

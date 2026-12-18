@@ -50,6 +50,7 @@ import {
 import { confirmModal } from '@/components/shared/confirm-modal'
 import { toast } from 'sonner'
 import { localIsoDate } from '@/lib/date-nav'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const PAGE_SIZE = 10
 
@@ -124,14 +125,28 @@ export function RiskImprove({
       </div>
       <Panel title="개선대책 목록" description={`${items.length}건 · 행을 누르면 대책·담당·예정일을 바로 고칩니다`} icon={ClipboardList}>
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-4 py-3">
-          <select className={cn(FIELD, 'w-auto min-w-44')} value={method} onChange={(event) => { setMethod(event.target.value as '' | RiskMethod); setPage(0) }}>
-            <option value="">전체 평가방법</option>
-            {METHOD_ORDER.map((key) => <option key={key} value={key}>{METHOD_NO[key]} {METHODS[key].name}</option>)}
-          </select>
-          <select className={cn(FIELD, 'w-auto max-w-xs min-w-44')} value={assessmentId} onChange={(event) => { setAssessmentId(event.target.value); setPage(0) }}>
-            <option value="">전체 평가</option>
-            {assessments.map((item) => <option key={item.id} value={item.id}>{item.area || item.title}</option>)}
-          </select>
+          <FilterSelect
+            compact
+            label="평가방법"
+            className="min-w-44"
+            value={method}
+            options={['', ...METHOD_ORDER]}
+            format={(key) => (key ? `${METHOD_NO[key as RiskMethod]} ${METHODS[key as RiskMethod].name}` : '전체 평가방법')}
+            onChange={(key) => { setMethod(key as '' | RiskMethod); setPage(0) }}
+          />
+          <FilterSelect
+            compact
+            search
+            label="평가"
+            className="max-w-xs min-w-44"
+            value={assessmentId}
+            options={['', ...assessments.map((item) => item.id)]}
+            format={(id) => {
+              const item = assessments.find((entry) => entry.id === id)
+              return item ? item.area || item.title : '전체 평가'
+            }}
+            onChange={(id) => { setAssessmentId(id); setPage(0) }}
+          />
           <div className="relative min-w-48 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <input className={cn(FIELD, 'pl-9')} value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="공정·요인·대책·담당 검색" />

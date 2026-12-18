@@ -1,17 +1,17 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, Download, FileText, Pencil, Plus, Recycle, RotateCcw, Search, Table2, Trash2 } from 'lucide-react'
+import { Download, FileText, Pencil, Plus, Recycle, RotateCcw, Search, Table2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAuth } from '@/components/auth/auth-context'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { SectionTabs } from '@/components/shared/section-tabs'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 import { localIsoDate } from '@/lib/date-nav'
@@ -154,6 +154,8 @@ export function ScrapView() {
   const [pendingDelete, setPendingDelete] = useState<ScrapItem | null>(null)
   const [form, setForm] = useState(() => emptyForm('원자재'))
   const [links, setLinks] = useState<CatalogLink[]>([])
+  // 업체명 칸에서 새로 추가해 둔 업체(설정의 업체 목록). 입고 자료에 아직 없어도 고를 수 있게 함께 보여 준다.
+  const [addedCompanies, setAddedCompanies] = useState<string[]>([])
   const [seats, setSeats] = useState<OrgSeat[]>([])
 
   useEffect(() => {
@@ -178,8 +180,10 @@ export function ScrapView() {
     Promise.all([
       fetch('/api/plating-info', { cache: 'no-store' }).then((response) => response.json()).catch(() => null),
       fetch('/api/organization', { cache: 'no-store' }).then((response) => response.json()).catch(() => null),
-    ]).then(([plating, organization]) => {
+      fetch('/api/config?name=companies', { cache: 'no-store' }).then((response) => response.json()).catch(() => null),
+    ]).then(([plating, organization, companyConfig]) => {
       if (stop) return
+      setAddedCompanies(Array.isArray(companyConfig?.data) ? companyConfig.data : [])
       const rows = Array.isArray(plating?.rows) ? plating.rows as Partial<CatalogLink>[] : []
       setLinks(rows.flatMap((row) => {
         const company = row.company?.trim() || ''
@@ -194,9 +198,9 @@ export function ScrapView() {
   const companies = useMemo(() => {
     const names = form.name
       ? links.filter((row) => row.product === form.name).map((row) => row.company)
-      : links.map((row) => row.company)
+      : [...links.map((row) => row.company), ...addedCompanies]
     return uniqueSorted(names)
-  }, [links, form.name])
+  }, [links, addedCompanies, form.name])
   const products = useMemo(() => {
     const names = form.company
       ? links.filter((row) => row.company === form.company).map((row) => row.product)
@@ -386,11 +390,26 @@ export function ScrapView() {
           </label>
           <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-500">
             발생부서
-            <PrettySelect value={department} options={['전체', ...departments]} onChange={setDepartment} />
+            <FilterSelect
+              compact
+              search
+              label="발생부서"
+              className="w-full"
+              value={department}
+              options={['전체', ...departments]}
+              onChange={setDepartment}
+            />
           </label>
           <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-500">
             관리상태
-            <PrettySelect value={status} options={['전체', ...STATUSES]} onChange={(value) => setStatus(value as Status | '전체')} />
+            <FilterSelect
+              compact
+              label="관리상태"
+              className="w-full"
+              value={status}
+              options={['전체', ...STATUSES]}
+              onChange={(value) => setStatus(value as Status | '전체')}
+            />
           </label>
           <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-500">
             통합 검색
@@ -453,12 +472,16 @@ export function ScrapView() {
                   <td className="max-w-48 truncate px-3 py-3">{row.reason}</td>
                   <td className="px-3 py-3">{row.location || '—'}</td>
                   <td className="px-3 py-3">
-                    <PrettySelect
-                      value={row.status}
-                      options={STATUSES}
-                      onChange={(value) => { void persist(rows.map((item) => item.id === row.id ? { ...item, status: value as Status } : item)) }}
-                      className={cn('h-7 w-auto rounded-full border-0 px-2.5 text-xs font-semibold', STATUS_TONE[row.status])}
-                    />
+                    <span className="inline-block">
+                      <FilterSelect
+                        compact
+                        label="관리상태"
+                        className={cn('h-7 w-auto gap-1 rounded-full border-0 px-2.5 text-xs [&>span]:font-semibold', STATUS_TONE[row.status])}
+                        value={row.status}
+                        options={[...STATUSES]}
+                        onChange={(value) => { void persist(rows.map((item) => item.id === row.id ? { ...item, status: value as Status } : item)) }}
+                      />
+                    </span>
                   </td>
                   <td className="no-print px-2 py-2 whitespace-nowrap">
                     <div className="flex items-center">
@@ -535,8 +558,8 @@ export function ScrapView() {
                 appearance="form"
                 configName="companies"
                 options={companies}
+                onOptionsChange={setAddedCompanies}
                 listAll
-                creatable={false}
                 clearable
                 value={form.company}
                 onChange={(company) => {
@@ -544,7 +567,7 @@ export function ScrapView() {
                   setForm((current) => ({
                     ...current,
                     company,
-                    name: !company || owned.includes(current.name) ? current.name : owned.length === 1 ? owned[0] : '',
+                    name: !company || !owned.length || owned.includes(current.name) ? current.name : owned.length === 1 ? owned[0] : '',
                   }))
                 }}
                 placeholder={companies.length ? '업체 선택' : '등록된 업체가 없습니다'}
@@ -635,7 +658,14 @@ export function ScrapView() {
             </label>
             <div className="flex flex-col gap-1.5 text-sm font-medium">
               관리상태
-              <PrettySelect value={form.status} options={STATUSES} onChange={(value) => setForm((current) => ({ ...current, status: value as Status }))} />
+              <FilterSelect
+                compact
+                label="관리상태"
+                className="w-full"
+                value={form.status}
+                options={[...STATUSES]}
+                onChange={(value) => setForm((current) => ({ ...current, status: value as Status }))}
+              />
             </div>
           </div>
           <DialogFooter>
@@ -678,48 +708,6 @@ function KindBadge({ kind }: { kind: Kind }) {
     <span className={cn('inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap', KIND_TONE[kind].chip)}>
       {kind}
     </span>
-  )
-}
-
-function PrettySelect({ value, options, onChange, className }: { value: string; options: readonly string[]; onChange: (value: string) => void; className?: string }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        className={cn(
-          'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 text-left text-sm text-slate-800 outline-none hover:border-slate-300',
-          open && 'border-emerald-600 ring-2 ring-emerald-600/15',
-          className,
-        )}
-      >
-        <span className="truncate">{value}</span>
-        <ChevronDown className={cn('size-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} />
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-[var(--anchor-width)] min-w-[9.5rem] gap-0 overflow-hidden rounded-xl border border-slate-200 p-1 shadow-lg">
-        <div className="max-h-64 overflow-y-auto">
-          {options.map((option) => {
-            const selected = option === value
-            return (
-              <button
-                key={option}
-                type="button"
-                onClick={() => {
-                  onChange(option)
-                  setOpen(false)
-                }}
-                className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm',
-                  selected ? 'bg-emerald-50 font-semibold text-emerald-800' : 'text-slate-700 hover:bg-slate-50',
-                )}
-              >
-                <span className="truncate">{option}</span>
-                {selected ? <Check className="size-3.5 shrink-0 text-emerald-700" /> : <span className="size-3.5 shrink-0" />}
-              </button>
-            )
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
   )
 }
 

@@ -40,8 +40,14 @@ interface UserRow {
   has_signature: boolean
   last_seen_at: Date | null
   job_title: string | null
-  duty: string | null
+  department: string | null
+  is_system: boolean | null
   created_at: Date
+}
+
+/** 품질관리부가 아닌 부서는 작업 화면을 쓴다. 관리자와 부서 미지정 계정은 제외. */
+function isWorkerDepartment(role: UserRole, department: string | null) {
+  return role !== 'admin' && role !== 'guest' && Boolean(department) && department !== '품질관리부'
 }
 
 function fromRow(row: UserRow): User {
@@ -53,7 +59,9 @@ function fromRow(row: UserRow): User {
     passwordHash: row.password_hash,
     role: row.role,
     ...(row.job_title?.trim() ? { jobTitle: row.job_title.trim() } : {}),
-    ...(row.duty === 'worker' ? { duty: 'worker' as const } : {}),
+    ...(isWorkerDepartment(row.role, row.department) ? { duty: 'worker' as const } : {}),
+    ...(row.department ? { department: row.department } : {}),
+    ...(row.is_system && row.role === 'admin' ? { isSystem: true } : {}),
     ...(row.floor ? { floor: row.floor as 1 | 2 | 3 } : {}),
     ...(row.status ? { status: row.status } : {}),
     ...(navOrder ? { navOrder } : {}),
@@ -83,7 +91,7 @@ async function usersReady() {
         username      text NOT NULL,
         display_name  text NOT NULL,
         password_hash text NOT NULL,
-        role          text NOT NULL CHECK (role IN ('viewer', 'editor', 'admin')),
+        role          text NOT NULL CHECK (role IN ('guest', 'viewer', 'editor', 'admin')),
         floor         smallint CHECK (floor IN (1, 2, 3)),
         status        text CHECK (status IN ('pending')),
         created_at    timestamptz NOT NULL DEFAULT now()
@@ -104,13 +112,20 @@ async function usersReady() {
   await ensureSetup('users-job-title', async (client) => {
     await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title text')
   })
-  await ensureSetup('users-duty', async (client) => {
-    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS duty text')
+  await ensureSetup('users-system', async (client) => {
+    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_system boolean')
+  })
+  await ensureSetup('users-role-guest', async (client) => {
+    await client.query('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check')
+    await client.query("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('guest', 'viewer', 'editor', 'admin'))")
+  })
+  await ensureSetup('users-department', async (client) => {
+    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS department text')
   })
 }
 
 const USER_COLUMNS =
-  'id, username, display_name, password_hash, role, floor, status, nav_order, (signature IS NOT NULL) AS has_signature, last_seen_at, job_title, duty, created_at'
+  'id, username, display_name, password_hash, role, floor, status, nav_order, (signature IS NOT NULL) AS has_signature, last_seen_at, job_title, department, is_system, created_at'
 
 const lastSeenTouchAt = new Map<string, number>()
 const LAST_SEEN_TOUCH_INTERVAL_MS = 60_000
@@ -155,8 +170,8 @@ export async function isUsernameTaken(username: string) {
 export async function insertUser(user: User): Promise<boolean> {
   await usersReady()
   const rows = await query(
-    `INSERT INTO users (id, username, display_name, password_hash, role, floor, status, job_title, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `INSERT INTO users (id, username, display_name, password_hash, role, floor, status, job_title, department, is_system, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      ON CONFLICT DO NOTHING
      RETURNING id`,
     [
@@ -168,6 +183,8 @@ export async function insertUser(user: User): Promise<boolean> {
       user.floor ?? null,
       user.status ?? null,
       user.jobTitle?.trim() || null,
+      user.department?.trim() || null,
+      user.isSystem ?? false,
       user.createdAt,
     ],
   )
@@ -182,7 +199,8 @@ export interface UserPatch {
   status?: 'pending' | null
   navOrder?: string[] | null
   jobTitle?: string | null
-  duty?: 'worker' | null
+  department?: string | null
+  isSystem?: boolean
 }
 
 const PATCH_COLUMNS: Record<keyof UserPatch, string> = {
@@ -193,7 +211,8 @@ const PATCH_COLUMNS: Record<keyof UserPatch, string> = {
   status: 'status',
   navOrder: 'nav_order',
   jobTitle: 'job_title',
-  duty: 'duty',
+  department: 'department',
+  isSystem: 'is_system',
 }
 
 export async function updateUser(id: string, patch: UserPatch): Promise<User | null> {
@@ -256,6 +275,8 @@ export function toPublicUser(user: User) {
     hasSignature: Boolean(user.hasSignature),
     ...(user.jobTitle ? { jobTitle: user.jobTitle } : {}),
     ...(user.duty ? { duty: user.duty } : {}),
+    ...(user.isSystem ? { isSystem: true } : {}),
+    ...(user.department ? { department: user.department } : {}),
   }
 }
 
@@ -369,6 +390,7 @@ function readCookie(cookieHeader: string | null, name: string) {
 // ─── Permission helpers ──────────────────────────────────────────────────────
 
 const ROLE_LEVEL: Record<UserRole, number> = {
+  guest: 0,
   viewer: 1,
   editor: 2,
   admin: 3,
@@ -378,7 +400,7 @@ export function hasPermission(userRole: UserRole, required: UserRole): boolean {
   return ROLE_LEVEL[userRole] >= ROLE_LEVEL[required]
 }
 
-/** 작업자(현장 담당)는 입고·바코드를 고치거나 지울 수 없다. 작업 시작·완료는 된다. */
+/** 작업자(품질관리부 외 부서)는 입고·바코드를 고치거나 지울 수 없다. 작업 시작·완료는 된다. */
 export function isWorkerUser(user: { duty?: 'worker' } | null | undefined) {
   return user?.duty === 'worker'
 }
@@ -406,6 +428,8 @@ export async function getUserFromHeaders(headers: Headers): Promise<{
   floor?: 1 | 2 | 3
   jobTitle?: string
   duty?: 'worker'
+  isSystem?: boolean
+  department?: string
 } | null> {
   const user = await verifySessionToken(readCookie(headers.get('cookie'), SESSION_COOKIE))
   if (!user) return null
@@ -418,5 +442,7 @@ export async function getUserFromHeaders(headers: Headers): Promise<{
     floor: user.floor,
     ...(user.jobTitle ? { jobTitle: user.jobTitle } : {}),
     ...(user.duty ? { duty: user.duty } : {}),
+    ...(user.isSystem ? { isSystem: true } : {}),
+    ...(user.department ? { department: user.department } : {}),
   }
 }

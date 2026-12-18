@@ -20,6 +20,11 @@ import {
 } from '@/lib/gauge-internal-check'
 import type { Gauge } from '@/lib/gauges'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
+
+/** 표의 세로 구분선: 묶음(시편사양 | 관리범위 | 두께결과 | 판정) 사이는 진하게, 묶음 안 칸 사이는 연하게 */
+const GROUP_LINE = 'border-l border-slate-300 dark:border-white/20'
+const CELL_LINE = 'border-l border-slate-200 dark:border-white/10'
 
 const blankReadings = () => Array.from({ length: READING_COUNT }, () => '')
 const fmt = (value: number) => (Number.isFinite(value) ? String(Math.round(value * 10000) / 10000) : '')
@@ -274,14 +279,14 @@ export function GaugeInternalCheckPanel({ editable }: { editable: boolean }) {
             <tr>
               <th rowSpan={2} className="border-b px-2 py-2">일자</th>
               <th rowSpan={2} className="border-b px-2">시편사양 (㎛)</th>
-              <th colSpan={2} className="border-b px-2 py-1">관리범위</th>
-              <th colSpan={READING_COUNT + 3} className="border-b px-2 py-1">두께결과 (㎛)</th>
-              <th rowSpan={2} className="border-b px-2">판정</th>
-              <th rowSpan={2} className="border-b px-2">비고</th>
+              <th colSpan={2} className={cn(GROUP_LINE, 'border-b px-2 py-1')}>관리범위</th>
+              <th colSpan={READING_COUNT + 3} className={cn(GROUP_LINE, 'border-b px-2 py-1')}>두께결과 (㎛)</th>
+              <th rowSpan={2} className={cn(GROUP_LINE, 'border-b px-2')}>판정</th>
+              <th rowSpan={2} className={cn(CELL_LINE, 'border-b px-2')}>비고</th>
               {editable ? <th rowSpan={2} className="border-b px-1 print:hidden" /> : null}
             </tr>
             <tr>
-              {['Min', 'Max', ...Array.from({ length: READING_COUNT }, (_, index) => `#${index + 1}`), 'Min', 'Max', 'Avr.'].map((label, index) => <th key={index} className="border-b px-2 py-1">{label}</th>)}
+              {['Min', 'Max', ...Array.from({ length: READING_COUNT }, (_, index) => `#${index + 1}`), 'Min', 'Max', 'Avr.'].map((label, index) => <th key={index} className={cn(index === 0 || index === 2 ? GROUP_LINE : CELL_LINE, 'border-b px-2 py-1')}>{label}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -301,14 +306,14 @@ export function GaugeInternalCheckPanel({ editable }: { editable: boolean }) {
                 )}>
                   {firstOfDay ? <td rowSpan={span} className="border-r border-slate-300 px-2 py-1.5 font-semibold dark:border-white/15">{row.date.slice(5).replace('-', '/')}</td> : null}
                   <td className="px-2 font-semibold">{specimenLabel(row)}</td>
-                  <td className="px-2 text-muted-foreground">{fmt(result.min)}</td>
-                  <td className="px-2 text-muted-foreground">{fmt(result.max)}</td>
-                  {row.readings.map((value, i) => <td key={i} className={cn('px-2', (value < result.min || value > result.max) && 'font-bold text-red-600')}>{fmt(value)}</td>)}
-                  <td className="px-2">{fmt(result.low)}</td>
-                  <td className="px-2">{fmt(result.high)}</td>
-                  <td className="px-2 font-semibold">{fmt(result.avg)}</td>
-                  <td className="px-2"><JudgeBadge judge={result.judge} /></td>
-                  <td className="max-w-40 truncate px-2 text-left text-xs text-muted-foreground" title={row.note}>{row.note}</td>
+                  <td className={cn(GROUP_LINE, 'px-2 text-muted-foreground')}>{fmt(result.min)}</td>
+                  <td className={cn(CELL_LINE, 'px-2 text-muted-foreground')}>{fmt(result.max)}</td>
+                  {row.readings.map((value, i) => <td key={i} className={cn(i === 0 ? GROUP_LINE : CELL_LINE, 'px-2', (value < result.min || value > result.max) && 'font-bold text-red-600')}>{fmt(value)}</td>)}
+                  <td className={cn(CELL_LINE, 'px-2')}>{fmt(result.low)}</td>
+                  <td className={cn(CELL_LINE, 'px-2')}>{fmt(result.high)}</td>
+                  <td className={cn(CELL_LINE, 'px-2 font-semibold')}>{fmt(result.avg)}</td>
+                  <td className={cn(GROUP_LINE, 'px-2')}><JudgeBadge judge={result.judge} /></td>
+                  <td className={cn(CELL_LINE, 'max-w-40 truncate px-2 text-left text-xs text-muted-foreground')} title={row.note}>{row.note}</td>
                   {editable && firstOfDay ? (
                     <td rowSpan={span} className="border-l px-1 print:hidden">
                       <Button type="button" variant="ghost" size="icon" className="size-7 text-red-500 hover:bg-red-50 hover:text-red-600" aria-label={`${row.date.slice(5).replace('-', '/')} 기록 삭제`} title="이 날 기록 전체 삭제" onClick={() => setPendingDelete(rows.filter((item) => item.date === row.date))}><Trash2 className="size-3.5" /></Button>
@@ -400,10 +405,19 @@ function SetupDialog({ floor, value, setup, onClose, onSaved }: {
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm font-medium">
             계측기 (대장에서 고르기)
-            <select value={draft.gaugeNo} onChange={(event) => pickGauge(event.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
-              <option value="">선택 안 함</option>
-              {gauges.map((item) => <option key={item.id} value={item.no}>{item.no} · {item.spec.split('\n')[0]}</option>)}
-            </select>
+            <FilterSelect
+              compact
+              search
+              label="계측기"
+              className="h-9 w-full rounded-md"
+              value={draft.gaugeNo}
+              options={['', ...gauges.map((item) => item.no)]}
+              format={(no) => {
+                const item = gauges.find((gauge) => gauge.no === no)
+                return item ? `${item.no} · ${item.spec.split('\n')[0]}` : '선택 안 함'
+              }}
+              onChange={pickGauge}
+            />
           </label>
           {text('계측기명', 'gaugeName')}
           {text('사용장소', 'place')}

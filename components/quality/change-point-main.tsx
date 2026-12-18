@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { TARGET_OPTIONS, type ChangeRequest, type StampKey } from '@/lib/change-request'
 import { chosungSearch } from '@/lib/korean'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const API = '/api/development/change-requests'
 
@@ -110,7 +111,9 @@ export function ChangePointMain({ onRegister, onEdit }: { onRegister: () => void
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   // woorihip 을 입력하면 숨김 버튼이 나오고, 숨긴 항목도 함께 보인다. 다시 입력하면 원래대로 돌아간다.
-  const [secret] = useSecretToggle()
+  const [secret, setSecret] = useSecretToggle()
+  // 다른 화면에서 켜 둔 상태가 이어지지 않도록, 이 화면에 들어올 때는 항상 꺼진 상태로 시작한다.
+  useEffect(() => { setSecret(false) }, [setSecret])
   const { user } = useAuth()
   const showHide = secret && user?.role === 'admin'
 
@@ -320,16 +323,16 @@ export function ChangePointMain({ onRegister, onEdit }: { onRegister: () => void
             <span className="text-muted-foreground">~</span>
             <input type="date" value={filters.to} onChange={(event) => setFilter({ to: event.target.value })} className="w-[7.4rem] bg-transparent text-sm outline-none" aria-label="종료일" />
           </div>
-          <select
+          <FilterSelect
+            compact
+            search
+            label="고객사"
+            className="min-w-36 rounded-lg"
             value={filters.vendor}
-            onChange={(event) => setFilter({ vendor: event.target.value })}
-            className="h-9 rounded-lg border bg-background px-2.5 text-sm"
-            aria-label="고객사"
-          >
-            {vendors.map((name) => (
-              <option key={name} value={name}>{name === '전체' ? '고객사 전체' : name}</option>
-            ))}
-          </select>
+            options={vendors}
+            format={(name) => (name === '전체' ? '고객사 전체' : name)}
+            onChange={(vendor) => setFilter({ vendor })}
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 border-y bg-slate-50/70 px-5 py-2.5 dark:bg-white/[0.02]">
@@ -391,13 +394,13 @@ export function ChangePointMain({ onRegister, onEdit }: { onRegister: () => void
                 <tr>
                   <td colSpan={showHide ? 9 : 8} className="px-5 py-16">
                     <div className="flex flex-col items-center text-center">
-                      <span className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/5">
-                        <Inbox className="size-6" />
+                      <span className="flex size-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/5">
+                        <Inbox className="size-7" />
                       </span>
-                      <p className="mt-3 text-sm font-semibold">조건에 맞는 변경 이력이 없습니다</p>
-                      <p className="mt-1 text-xs text-muted-foreground">필터를 바꾸거나 새 4M 변경을 등록하세요.</p>
-                      <Button type="button" size="sm" className="mt-4 bg-emerald-600 text-white hover:bg-emerald-700" onClick={onRegister}>
-                        <Plus className="size-3.5" />4M 등록
+                      <p className="mt-3 text-lg font-bold">조건에 맞는 변경 이력이 없습니다</p>
+                      <p className="mt-1 text-sm text-muted-foreground">필터를 바꾸거나 새 4M 변경을 등록하세요.</p>
+                      <Button type="button" className="mt-4 h-9 gap-1.5 bg-emerald-600 px-4 text-sm text-white hover:bg-emerald-700" onClick={onRegister}>
+                        <Plus className="size-4" />4M 등록
                       </Button>
                     </div>
                   </td>

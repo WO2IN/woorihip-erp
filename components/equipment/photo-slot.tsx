@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuth } from '@/components/auth/auth-context'
 import { useRef, useState } from 'react'
 import { ImagePlusIcon, Loader2Icon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -35,6 +36,7 @@ export function PhotoSlot({
   const inputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const isAdmin = useAuth().user?.role === 'admin'
 
   async function handleFile(file: File) {
     setBusy(true)
@@ -100,7 +102,7 @@ export function PhotoSlot({
         )}
       </button>
       {photo && (
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className={cn('grid gap-1.5', isAdmin && 'grid-cols-2')}>
           <button
             type="button"
             disabled={busy}
@@ -110,21 +112,23 @@ export function PhotoSlot({
             <RefreshCwIcon className="size-3.5" aria-hidden="true" />
             교체
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleDelete}
-            onBlur={() => setConfirmDelete(false)}
-            className={cn(
-              'flex h-9 items-center justify-center gap-1 rounded-lg border text-xs font-medium',
-              confirmDelete
-                ? 'border-destructive bg-destructive text-white'
-                : 'border-border bg-card text-destructive hover:bg-destructive/10',
-            )}
-          >
-            <Trash2Icon className="size-3.5" aria-hidden="true" />
-            {confirmDelete ? '한번 더' : '삭제'}
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleDelete}
+              onBlur={() => setConfirmDelete(false)}
+              className={cn(
+                'flex h-9 items-center justify-center gap-1 rounded-lg border text-xs font-medium',
+                confirmDelete
+                  ? 'border-destructive bg-destructive text-white'
+                  : 'border-border bg-card text-destructive hover:bg-destructive/10',
+              )}
+            >
+              <Trash2Icon className="size-3.5" aria-hidden="true" />
+              {confirmDelete ? '한번 더' : '삭제'}
+            </button>
+          )}
         </div>
       )}
       <input

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { Check as CheckIcon, ChevronDown } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 /** 내부심사 화면 공통 조각 (대시보드 프로그램 스타일) */
 
@@ -108,8 +109,20 @@ export function Pick({ value, options, onChange, multi, placeholder = '선택', 
   const [open, setOpen] = useState(false)
   const picked = multi ? value.split('·').filter(Boolean) : value ? [value] : []
   const list = [...new Set([...options, ...picked])].filter(Boolean)
+  if (!multi) {
+    return (
+      <FilterSelect
+        compact
+        label={placeholder}
+        className={cn(INPUT, 'gap-1', !value && 'text-muted-foreground', className)}
+        value={value}
+        options={list}
+        format={(o) => o || placeholder}
+        onChange={onChange}
+      />
+    )
+  }
   const choose = (o: string) => {
-    if (!multi) { onChange(o); setOpen(false); return }
     const next = picked.includes(o) ? picked.filter((x) => x !== o) : list.filter((x) => x === o || picked.includes(x))
     onChange(next.join('·'))
   }

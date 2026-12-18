@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { confirmModal } from '@/components/shared/confirm-modal'
+import { FilterSelect } from '@/components/shared/list-filters'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -23,6 +24,7 @@ const PROCESSES = [
 ]
 const TANKS = ['', '1#', '2#', '3#', '4#']
 const UNITS = ['g/L', 'ml/L', '%', '']
+const NO_UNIT = '없음 (pH 등)'
 
 function splitName(name: string) {
   const match = name.match(/^(.*?)\s*\(([^)]*)\)\s*$/)
@@ -289,7 +291,7 @@ export function ProcessEditor({
                     <th className="px-3 py-2 text-left">약품명</th>
                     <th className="w-24 px-1 py-2">단위</th>
                     <th className="w-48 px-1 py-2">관리범위 (하한 ~ 상한)</th>
-                    <th className="w-24 px-1 py-2">보충기준</th>
+                    <th className="w-24 px-1 py-2">보충기준(내부기준)</th>
                     <th className="w-24 px-1 py-2">액용량 (L)</th>
                     <th className="w-10" />
                   </tr>
@@ -308,18 +310,14 @@ export function ProcessEditor({
                         />
                       </td>
                       <td className="px-1 py-1.5">
-                        <select
-                          aria-label="단위"
-                          value={row.unit}
-                          onChange={(event) => setRow(row.rowKey, { unit: event.target.value })}
-                          className="h-9 w-full rounded-md border bg-background px-1.5 text-sm"
-                        >
-                          {[...new Set([...UNITS, row.unit])].map((unit) => (
-                            <option key={unit || 'none'} value={unit}>
-                              {unit || '없음 (pH 등)'}
-                            </option>
-                          ))}
-                        </select>
+                        <FilterSelect
+                          compact
+                          label="단위"
+                          className="w-full px-1.5"
+                          value={row.unit || NO_UNIT}
+                          options={[...new Set([...UNITS, row.unit])].map((unit) => unit || NO_UNIT)}
+                          onChange={(unit) => setRow(row.rowKey, { unit: unit === NO_UNIT ? '' : unit })}
+                        />
                       </td>
                       <td className="px-1 py-1.5">
                         <span className="flex items-center gap-1">

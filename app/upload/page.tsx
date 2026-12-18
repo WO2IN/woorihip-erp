@@ -2,9 +2,10 @@
 
 import { Suspense } from 'react'
 import { Upload } from 'lucide-react'
-import { PAGE_SHELL } from '@/components/shared/page-header'
+import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { UploadForm } from '@/components/upload/upload-form'
 import { cn } from '@/lib/utils'
+import { BackButton } from '@/components/shared/back-button'
 import { useAuth } from '@/components/auth/auth-context'
 
 export default function UploadPage() {
@@ -27,7 +28,7 @@ export default function UploadPage() {
           </h1>
 
           <p className="mt-2 text-muted-foreground">
-            문서 등록은 편집자 및 관리자만 사용할 수 있습니다.
+            문서 등록은 담당자 및 관리자만 사용할 수 있습니다.
           </p>
         </div>
       </div>
@@ -35,18 +36,10 @@ export default function UploadPage() {
   }
 
   return (
-    <div className={cn(PAGE_SHELL, 'h-full min-h-0')}>
-      <div className="mb-4 shrink-0">
-        <div className="mb-2 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 dark:bg-green-950/30">
-            <Upload className="h-5 w-5 text-green-600" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-foreground">문서 등록</h1>
-            <p className="text-sm text-muted-foreground">성적서(PDF)를 등록합니다. 도면·기타는 준비 중입니다.</p>
-          </div>
-        </div>
-      </div>
+    <div className={cn(PAGE_SHELL, 'h-full min-h-0 -mb-8 pb-4 sm:pb-4')}>
+      <PageHeader className="shrink-0" tone="teal" icon={Upload} eyebrow="DOCUMENTS · 문서관리" title="문서 등록"
+        leading={<BackButton href="/explorer" label="문서관리로 돌아가기" />}
+      />
 
       <div className="min-h-0 flex-1">
         <Suspense fallback={null}>

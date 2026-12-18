@@ -5,7 +5,7 @@ import { Printer, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { Button } from '@/components/ui/button'
-import { SearchableCombobox } from '@/components/ui/searchable-combobox'
+import { FilterSelect as BaseFilterSelect } from '@/components/shared/list-filters'
 import { useAuth } from '@/components/auth/auth-context'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import type { ReliabilityPeriodStats } from '@/lib/equipment-reliability'
@@ -161,7 +161,6 @@ export function MtbfMttrView() {
         </FilterField>
         <FilterSelect
           label="라인"
-          configName="mtbf-line"
           options={LINE_OPTIONS}
           value={filterDraft.line}
           className="w-full min-w-[9rem] sm:w-auto lg:flex-1"
@@ -169,7 +168,6 @@ export function MtbfMttrView() {
         />
         <FilterSelect
           label="설비분류"
-          configName="mtbf-category"
           options={CATEGORY_OPTIONS}
           value={filterDraft.category}
           className="w-full min-w-[9rem] sm:w-auto lg:flex-1"
@@ -177,7 +175,6 @@ export function MtbfMttrView() {
         />
         <FilterSelect
           label="설비번호"
-          configName="mtbf-equipment"
           options={EQUIPMENT_NO_OPTIONS}
           value={filterDraft.equipmentNo}
           className="w-full min-w-[10rem] sm:w-auto lg:min-w-[11rem] lg:flex-[1.25]"
@@ -256,14 +253,12 @@ export function MtbfMttrView() {
 
 function FilterSelect({
   label,
-  configName,
   options,
   value,
   className,
   onChange,
 }: {
   label: string
-  configName: string
   options: readonly string[]
   value: string
   className?: string
@@ -271,16 +266,15 @@ function FilterSelect({
 }) {
   return (
     <FilterField label={label} className={className}>
-      <SearchableCombobox
-        appearance="form"
-        configName={configName}
-        options={[...options]}
-        listAll
-        creatable={false}
-        clearable={false}
+      <BaseFilterSelect
+        compact
+        search
+        label={label}
+        className="h-10 w-full bg-white dark:bg-background"
         value={value}
+        options={[...options]}
+        format={(option) => option || '전체'}
         onChange={onChange}
-        placeholder="전체"
       />
     </FilterField>
   )

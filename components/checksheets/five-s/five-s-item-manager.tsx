@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuth } from '@/components/auth/auth-context'
 import { useState, useTransition } from 'react'
 import { PlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -23,6 +24,7 @@ function CategorySection({
   category: string
   items: FiveSCheckItem[]
 }) {
+  const isAdmin = useAuth().user?.role === 'admin'
   const [draft, setDraft] = useState({ content: '', cycle: '일' })
   const [pending, startTransition] = useTransition()
 
@@ -90,7 +92,7 @@ function CategorySection({
             aria-label="주기"
             className={`${selectClass} w-16`}
           />
-          <ItemDeleteButton onConfirm={() => handleDelete(item)} disabled={pending} />
+          {isAdmin && <ItemDeleteButton onConfirm={() => handleDelete(item)} disabled={pending} />}
         </div>
       ))}
 

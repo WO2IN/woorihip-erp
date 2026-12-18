@@ -1,5 +1,6 @@
 'use client'
 
+import { FilterSelect } from '@/components/shared/list-filters'
 import { cn } from '@/lib/utils'
 
 interface CellSelectProps {
@@ -12,6 +13,10 @@ interface CellSelectProps {
   disabled?: boolean
 }
 
+/**
+ * 점검표 칸·항목 편집줄 안에 넣는 작은 선택칸. 기본 브라우저 목록 대신 FilterSelect 를 쓴다.
+ * className 이 없으면 표 칸 안의 테두리 없는 글자만 보이고, 있으면(항목 편집줄) 그 모양을 따른다.
+ */
 export function CellSelect({
   value,
   options,
@@ -21,25 +26,22 @@ export function CellSelect({
   'aria-label': ariaLabel,
   disabled = false,
 }: CellSelectProps) {
-  const choices = value && !(options as readonly string[]).includes(value) ? [value, ...options] : options
+  const choices = value && !options.includes(value) ? [value, ...options] : [...options]
 
   return (
-    <select
-      aria-label={ariaLabel}
-      value={value}
+    <FilterSelect
+      compact
+      label={ariaLabel ?? placeholder}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
+      value={value}
+      options={choices}
+      format={(option) => option || placeholder}
+      onChange={onChange}
       className={cn(
-        'print-compact-select h-8 w-full rounded-none border-0 bg-transparent px-0.5 text-center text-xs shadow-none outline-none focus-visible:ring-0',
+        'print-compact-select h-8 w-full',
+        !className && 'justify-center gap-0 rounded-none border-0 bg-transparent px-0.5 text-xs shadow-none hover:bg-muted/40 disabled:opacity-100 [&>svg]:hidden [&>span]:text-center [&>span]:font-semibold',
         className,
       )}
-    >
-      {!value && <option value="">{placeholder}</option>}
-      {choices.map((option) => (
-        <option key={option} value={option}>
-          {option}
-        </option>
-      ))}
-    </select>
+    />
   )
 }

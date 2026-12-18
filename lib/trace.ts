@@ -52,7 +52,15 @@ export interface TraceBarcodeOption extends TraceBarcode {
 }
 
 /** 바코드 하나로 모은 이력 (입고 → 이력카드들 → 출하성적서들 + 성적서 문서). */
+/** 같은 입고에서 아직 바코드(이력카드)를 만들지 않은 롤 */
+export interface TracePendingRoll {
+  index: number
+  lot: string
+  weight: number
+}
+
 export interface TraceResult {
+  pendingRolls: TracePendingRoll[]
   barcode: string
   status: BarcodeStatus
   statusLog: StatusLogEntry[]

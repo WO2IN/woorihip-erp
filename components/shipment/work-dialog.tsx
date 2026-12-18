@@ -13,8 +13,6 @@ export type WorkDialogTarget = {
   inventory?: InventoryLots
   /** inventory 로 열 때의 입고 전체 상태 (없으면 입고) */
   status?: BarcodeStatus
-  /** inventory 의 모든 로트에 바코드가 이미 있으면 true */
-  barcodesIssued?: boolean
   company: string
   product: string
   floor: number
@@ -60,11 +58,11 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
 
   return (
     <Dialog open={!!target} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent className="max-h-[92vh] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-5xl [&>[data-slot=dialog-close]]:right-4 [&>[data-slot=dialog-close]]:top-4 [&>[data-slot=dialog-close]]:text-white [&>[data-slot=dialog-close]:hover]:bg-white/15">
+      <DialogContent className="max-h-[92dvh] grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-5xl [&>[data-slot=dialog-close]]:right-4 [&>[data-slot=dialog-close]]:top-4 [&>[data-slot=dialog-close]]:text-white [&>[data-slot=dialog-close]:hover]:bg-white/15">
         {target && (
-          <div className="flex max-h-[92vh] flex-col">
+          <div className="flex max-h-[92dvh] min-w-0 flex-col">
             {/* 머리: 층 · 제품 · 상태 · 정보 · 서류 진행 */}
-            <DialogHeader className="space-y-3 bg-gradient-to-br from-slate-800 to-blue-900 px-6 pb-4 pt-5 text-left text-white">
+            <DialogHeader className="space-y-3 bg-gradient-to-br from-slate-800 to-blue-900 px-4 pb-4 pt-5 text-left text-white sm:px-6">
               <div className="flex items-start gap-3 pr-8">
                 <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-white text-slate-900 shadow-sm">
                   <span className="text-lg font-extrabold leading-none">{target.floor}</span>
@@ -83,9 +81,7 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
                       <span className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-mono font-bold tracking-wider text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-slate-100">
                         <Barcode className="h-3 w-3" />{target.barcode}
                       </span>
-                    ) : !target.barcodesIssued && (
-                      <span className="inline-flex items-center gap-1 font-semibold text-white/80"><Barcode className="h-3 w-3" />로트마다 바코드를 만듭니다</span>
-                    )}
+                    ) : null}
                     {target.lotStart && <span className="inline-flex items-center gap-1"><Layers className="h-3.5 w-3.5" />LOT <b className="font-semibold text-white">{target.lotStart}</b></span>}
                     {target.inboundQuantity && <span className="inline-flex items-center gap-1"><Package className="h-3.5 w-3.5" />입고 <b className="font-semibold text-white">{target.inboundQuantity}</b></span>}
                   </DialogDescription>
@@ -93,14 +89,14 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
               </div>
 
               {target.steps && (
-                <ol className="flex flex-wrap items-center gap-y-2 rounded-xl border bg-white px-3 py-2 dark:bg-white/5">
+                <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-white px-3 py-2 dark:bg-white/5 sm:gap-x-0">
                   <span className="mr-3 text-[11px] font-bold text-muted-foreground">서류 진행</span>
                   {target.steps.map((step, index) => {
                     const Icon = step.state === 'done' ? CheckCircle2 : STEP_ICON[index] ?? FileCheck
                     const prevDone = index > 0 && target.steps?.[index - 1]?.state === 'done'
                     return (
                       <li key={step.label} className="flex items-center">
-                        {index > 0 && <span className={cn('mx-2 h-0.5 w-6 rounded-full', prevDone ? 'bg-emerald-400' : 'bg-slate-200 dark:bg-white/10')} />}
+                        {index > 0 && <span className={cn('mx-2 hidden h-0.5 w-6 rounded-full sm:block', prevDone ? 'bg-emerald-400' : 'bg-slate-200 dark:bg-white/10')} />}
                         <span className="flex items-center gap-1.5">
                           <span className={cn(
                             'flex h-6 w-6 items-center justify-center rounded-full ring-2',
@@ -127,7 +123,7 @@ export function WorkDialog({ target, onClose, onChanged }: { target: WorkDialogT
             </DialogHeader>
 
             {/* 몸통: 진행률 + 롤 목록 (길면 여기만 스크롤) */}
-            <div className="min-h-0 flex-1 overflow-y-auto bg-slate-100 px-4 py-4 dark:bg-background sm:px-6">
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-slate-100 px-2 py-3 dark:bg-background sm:px-6 sm:py-4">
               {status ? (
                 <WorkPanel
                   embedded

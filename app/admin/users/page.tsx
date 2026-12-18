@@ -9,15 +9,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { JSON_HEADERS } from '@/lib/auth-client'
-import { UserRole } from '@/lib/types'
+import { RoleChoice } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { isUserOnline } from '@/lib/user-presence'
-import { UserRow, formatJoined, formatJoinDateLong, DISPLAY_NAME_MAX, UserSortKey, UserSortDir, USER_SORT_OPTIONS, USER_SORT_LABEL, preferredSortDir, compareUsersForSort } from '@/app/admin/users/model'
-import { JobTitleLabel, JobTitleSelect, DutySelect, FloorSelect, RoleSelect, RoleBadge, UserAvatar, PresenceBadge, AccountStatusBadge } from '@/app/admin/users/fields'
+import { UserRow, formatJoinDateLong, DISPLAY_NAME_MAX, UserSortKey, UserSortDir, USER_SORT_OPTIONS, USER_SORT_LABEL, preferredSortDir, compareUsersForSort } from '@/app/admin/users/model'
+import { JobTitleLabel, JobTitleSelect, DepartmentSelect, FloorSelect, RoleSelect, RoleBadge, UserAvatar, PresenceBadge, AccountStatusBadge } from '@/app/admin/users/fields'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 export default function AdminUsersPage() {
   const { user } = useAuth()
@@ -34,8 +34,9 @@ export default function AdminUsersPage() {
     displayName: '',
     jobTitle: '',
     password: '',
-    role: 'viewer' as UserRole,
+    role: 'viewer' as RoleChoice,
     floor: '',
+    department: '',
   })
   const [creating, setCreating] = useState(false)
 
@@ -44,11 +45,12 @@ export default function AdminUsersPage() {
   const [editForm, setEditForm] = useState({
     displayName: '',
     jobTitle: '',
-    role: 'viewer' as UserRole,
+    role: 'viewer' as RoleChoice,
     password: '',
     floor: '',
-    duty: '' as '' | 'worker',
+    department: '',
   })
+  const [departments, setDepartments] = useState<string[]>([])
   const [editing, setEditing] = useState(false)
   const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
   const [signaturePickedPreview, setSignaturePickedPreview] = useState<string | null>(null)
@@ -86,6 +88,16 @@ export default function AdminUsersPage() {
   }, [])
 
   useEffect(() => { loadUsers() }, [loadUsers])
+
+  useEffect(() => {
+    fetch('/api/organization', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then(({ data }) => {
+        const list: { name?: unknown }[] = data?.departments ?? []
+        setDepartments(list.map((item) => String(item.name ?? '').trim()).filter(Boolean))
+      })
+      .catch(() => toast.error('부서 목록을 불러올 수 없습니다.'))
+  }, [])
 
   useEffect(() => {
     const id = window.setInterval(() => { loadUsers() }, 30_000)
@@ -221,7 +233,7 @@ export default function AdminUsersPage() {
       toast.success('사용자가 추가되었습니다.')
       setUsers(prev => [...prev, data.user])
       setCreateOpen(false)
-      setCreateForm({ username: '', displayName: '', jobTitle: '', password: '', role: 'viewer', floor: '' })
+      setCreateForm({ username: '', displayName: '', jobTitle: '', password: '', role: 'viewer', floor: '', department: '' })
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : '추가에 실패했습니다.')
     } finally {
@@ -239,7 +251,7 @@ export default function AdminUsersPage() {
       if (editForm.password) body.password = editForm.password
       body.floor = editForm.floor
       body.jobTitle = editForm.jobTitle.trim()
-      body.duty = editForm.duty
+      body.department = editForm.department
 
       const res = await fetch(`/api/users/${editTarget.id}`, {
         method: 'PATCH',
@@ -274,6 +286,8 @@ export default function AdminUsersPage() {
     }
   }
 
+  // System 계정의 이름·권한·비밀번호는 본인만 바꾼다.
+  const editLocked = Boolean(editTarget?.isSystem && editTarget.id !== user?.id)
   const pendingCount = users.filter(u => u.status === 'pending').length
   const onlineCount = users.filter(u => u.status !== 'pending' && isUserOnline(u.lastSeenAt)).length
   const sortedUsers = useMemo(
@@ -300,7 +314,9 @@ export default function AdminUsersPage() {
     }
   }
 
-  if (user && user.role !== 'admin') {
+  const canManage = user?.role === 'admin'
+
+  if (user && user.role !== 'admin' && user.role !== 'editor') {
     return (
       <div className="flex items-center justify-center h-[70vh]">
         <div className="text-center">
@@ -314,7 +330,7 @@ export default function AdminUsersPage() {
           </h1>
   
           <p className="text-muted-foreground">
-            사용자 관리는 관리자만 사용할 수 있습니다.
+            사용자 관리는 담당자 이상만 볼 수 있습니다.
           </p>
   
         </div>
@@ -331,7 +347,7 @@ export default function AdminUsersPage() {
         title="사용자 관리"
         description={
           <>
-            계정을 추가하거나 권한을 변경합니다.
+            {canManage ? '계정을 추가하거나 권한을 변경합니다.' : '계정 목록을 조회합니다.'}
             {pendingCount > 0 && (
               <span className="ml-2 rounded-full bg-[oklch(0.74_0.16_62)] px-2 py-0.5 text-xs font-bold text-white">승인 대기 {pendingCount}명</span>
             )}
@@ -379,34 +395,26 @@ export default function AdminUsersPage() {
             {loading ? '불러오는 중…' : `표시 ${sortedUsers.length}명`}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" className="h-8 gap-1.5 shadow-none" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-3.5 w-3.5" />
-            사용자 추가
-          </Button>
+          {canManage && (
+            <Button size="sm" className="h-8 gap-1.5 shadow-none" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              사용자 추가
+            </Button>
+          )}
           <div className="inline-flex overflow-hidden rounded-lg border border-input bg-background shadow-none">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                className="inline-flex h-8 items-center px-2.5 text-xs font-medium outline-none hover:bg-muted"
-                aria-label="목록 정렬 기준"
-              >
-                {USER_SORT_LABEL[userSort]}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" sideOffset={6} className="min-w-[9.5rem] rounded-xl p-1.5">
-                {USER_SORT_OPTIONS.map((key) => (
-                  <DropdownMenuItem
-                    key={key}
-                    className="flex cursor-pointer items-center justify-between gap-3 rounded-lg py-2 text-sm"
-                    onClick={() => {
-                      if (key !== userSort) setUserSortDir(preferredSortDir(key))
-                      setUserSort(key)
-                    }}
-                  >
-                    <span>{USER_SORT_LABEL[key]}</span>
-                    {userSort === key ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <FilterSelect
+              compact
+              label="목록 정렬 기준"
+              className="h-8 gap-1 rounded-none border-0 px-2.5 text-xs shadow-none"
+              value={userSort}
+              options={[...USER_SORT_OPTIONS]}
+              format={(key) => USER_SORT_LABEL[key as UserSortKey]}
+              onChange={(next) => {
+                const key = next as UserSortKey
+                if (key !== userSort) setUserSortDir(preferredSortDir(key))
+                setUserSort(key)
+              }}
+            />
             <button
               type="button"
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center border-l border-input hover:bg-muted"
@@ -454,57 +462,58 @@ export default function AdminUsersPage() {
                         ) : null}
                       </span>
                       <AccountStatusBadge pending={u.status === 'pending'} />
-                      {u.duty === 'worker' && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">작업자</span>
-                      )}
                       <PresenceBadge lastSeenAt={u.lastSeenAt} />
                     </div>
-                    <p className="mt-0.5 font-mono text-xs text-muted-foreground">@{u.username}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">가입 {formatJoined(u.createdAt)}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {u.department && <>{u.department}<span className="mx-1.5 text-muted-foreground/50" aria-hidden>·</span></>}
+                      <span className="font-mono">@{u.username}</span>
+                    </p>
                   </div>
                 </div>
 
                 <div className="flex items-center sm:justify-center">
-                  <RoleBadge role={u.role} />
+                  <RoleBadge role={u.isSystem ? 'system' : u.role} />
                 </div>
 
-                <div className="flex items-center justify-end gap-1">
-                  {u.status === 'pending' && (
-                    <Button variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => handleApprove(u)}>
-                      <UserCheck className="h-3.5 w-3.5" />
-                      승인
+                {canManage && (
+                  <div className="flex items-center justify-end gap-1">
+                    {u.status === 'pending' && (
+                      <Button variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => handleApprove(u)}>
+                        <UserCheck className="h-3.5 w-3.5" />
+                        승인
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                      onClick={() => {
+                        setEditTarget(u)
+                        setEditForm({
+                          displayName: u.displayName,
+                          jobTitle: u.jobTitle ?? '',
+                          role: u.isSystem ? 'system' : u.role,
+                          password: '',
+                          floor: u.floor ? String(u.floor) : '',
+                          department: u.department ?? '',
+                        })
+                      }}
+                      title="수정"
+                    >
+                      <Edit className="h-4 w-4" />
                     </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                    onClick={() => {
-                      setEditTarget(u)
-                      setEditForm({
-                        displayName: u.displayName,
-                        jobTitle: u.jobTitle ?? '',
-                        role: u.role,
-                        password: '',
-                        floor: u.floor ? String(u.floor) : '',
-                        duty: u.duty === 'worker' ? 'worker' : '',
-                      })
-                    }}
-                    title="수정"
-                  >
-                    <Edit className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                    onClick={() => setDeleteTarget(u)}
-                    disabled={u.id === user?.id}
-                    title="삭제"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                      onClick={() => setDeleteTarget(u)}
+                      disabled={u.id === user?.id || u.isSystem}
+                      title="삭제"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -533,7 +542,7 @@ export default function AdminUsersPage() {
           <div className="mx-6 mt-4 flex shrink-0 items-start gap-2.5 rounded-lg border border-[oklch(0.55_0.19_258/0.15)] bg-[oklch(0.55_0.19_258/0.06)] px-4 py-3 text-sm text-foreground dark:border-[oklch(0.55_0.19_258/0.25)] dark:bg-[oklch(0.55_0.19_258/0.1)]">
             <Info className="mt-0.5 h-5 w-5 shrink-0 text-[oklch(0.48_0.19_258)] dark:text-[oklch(0.72_0.16_258)]" />
             <p className="text-muted-foreground">
-              기본 권한은 <span className="font-medium text-foreground">뷰어</span>입니다.
+              기본 권한은 <span className="font-medium text-foreground">일반</span>입니다.
               <br />
               관리자가 추가한 계정은 별도 승인 없이 바로 로그인할 수 있습니다.
             </p>
@@ -614,6 +623,14 @@ export default function AdminUsersPage() {
                   />
                 </div>
                 <div className="grid gap-2">
+                  <Label className="text-sm font-medium">부서</Label>
+                  <DepartmentSelect
+                    value={createForm.department}
+                    departments={departments}
+                    onChange={(department) => setCreateForm((p) => ({ ...p, department }))}
+                  />
+                </div>
+                <div className="grid gap-2">
                   <Label className="text-sm font-medium">층 지정</Label>
                   <FloorSelect
                     value={createForm.floor}
@@ -665,7 +682,7 @@ export default function AdminUsersPage() {
             </div>
             <DialogHeader className="min-w-0 flex-1 space-y-1 text-left">
               <DialogTitle className="text-lg font-semibold leading-tight">사용자 수정</DialogTitle>
-              <p className="text-sm font-normal text-muted-foreground">사용자 정보를 수정할 수 있습니다.</p>
+              <p className="text-sm font-normal text-muted-foreground">{editLocked ? 'System 계정의 이름·권한·비밀번호는 본인만 바꿀 수 있습니다.' : '사용자 정보를 수정할 수 있습니다.'}</p>
             </DialogHeader>
           </div>
 
@@ -689,6 +706,7 @@ export default function AdminUsersPage() {
               <div className="relative">
                 <Input
                   id="edit-display"
+                  disabled={editLocked}
                   value={editForm.displayName}
                   maxLength={DISPLAY_NAME_MAX}
                   className="pr-14"
@@ -709,6 +727,14 @@ export default function AdminUsersPage() {
                 />
               </div>
               <div className="grid gap-2">
+                <Label className="text-sm font-medium">부서</Label>
+                <DepartmentSelect
+                  value={editForm.department}
+                  departments={departments}
+                  onChange={(department) => setEditForm((p) => ({ ...p, department }))}
+                />
+              </div>
+              <div className="grid gap-2">
                 <Label className="text-sm font-medium">층 지정</Label>
                 <FloorSelect
                   value={editForm.floor}
@@ -716,18 +742,15 @@ export default function AdminUsersPage() {
                 />
               </div>
               <div className="grid gap-2">
-                <Label className="text-sm font-medium">현장 담당</Label>
-                <DutySelect
-                  value={editForm.duty}
-                  onChange={(duty) => setEditForm((p) => ({ ...p, duty }))}
-                />
-              </div>
-              <div className="grid gap-2">
                 <Label className="text-sm font-medium">권한</Label>
-                <RoleSelect
-                  value={editForm.role}
-                  onChange={(role) => setEditForm((p) => ({ ...p, role }))}
-                />
+                {editLocked ? (
+                  <p className="flex h-9 items-center rounded-lg border border-input bg-muted/40 px-2.5 text-sm text-muted-foreground">System</p>
+                ) : (
+                  <RoleSelect
+                    value={editForm.role}
+                    onChange={(role) => setEditForm((p) => ({ ...p, role }))}
+                  />
+                )}
               </div>
             </div>
 
@@ -815,6 +838,7 @@ export default function AdminUsersPage() {
               <div className="relative">
                 <Input
                   id="edit-pw"
+                  disabled={editLocked}
                   type={showEditPassword ? 'text' : 'password'}
                   value={editForm.password}
                   className="pr-10"

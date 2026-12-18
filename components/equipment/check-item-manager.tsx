@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuth } from '@/components/auth/auth-context'
 import { useState, useTransition } from 'react'
 import { PlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ export interface CheckItem {
 const selectClass = 'h-10 rounded-lg border border-input bg-background px-2 text-sm'
 
 export function CheckItemManager({ equipmentId, items }: { equipmentId: number; items: CheckItem[] }) {
+  const isAdmin = useAuth().user?.role === 'admin'
   const [draft, setDraft] = useState({ content: '', method: '육안', cycle: '일' })
   const [pending, startTransition] = useTransition()
 
@@ -97,7 +99,7 @@ export function CheckItemManager({ equipmentId, items }: { equipmentId: number; 
             aria-label="주기"
             className={`${selectClass} w-20`}
           />
-          <ItemDeleteButton onConfirm={() => handleDelete(item)} disabled={pending} />
+          {isAdmin && <ItemDeleteButton onConfirm={() => handleDelete(item)} disabled={pending} />}
         </div>
       ))}
 

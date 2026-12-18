@@ -6,9 +6,10 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ClipboardCheck, ClipboardList, 
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { certificatesFor, lotText } from '@/lib/lot-link'
-import { ProcessAnswer, ProcessCheckRecord, ProcessFieldSpec, ProcessTemplate, answersForDisplay, displayProcessAnswer, fieldStandardText, isOutOfRange, processValuesRevealed, recordFloor, recordLineId, sectionsOf } from '@/lib/process-checklist'
+import { ProcessCheckRecord, ProcessTemplate, recordFloor, recordLineId } from '@/lib/process-checklist'
 import { compactDate, displayDate, inboundBatches, StockMovement } from '@/lib/stock'
-import { Floor3WorkLog } from '@/lib/floor3-work-log'
+import { Floor3WorkLog, defectTotal, sampleTotal } from '@/lib/floor3-work-log'
+import { ProcessCheckSheet } from '@/components/shipment/process-check-sheet'
 import { DocumentMetadata } from '@/lib/types'
 
 /** 출고일 이전 작업을 그 출고에 붙인다. 같은 날 출고가 여러 건이면 앞 출고부터 수량을 채운다. */
@@ -360,8 +361,9 @@ export function LotDetailPanel({
                     const inboundRow = item.row.kind === '입고'
                     const canOpen = item.logs.length > 0
                     const selected = item.row.source === anchor.source && item.row.id === anchor.id
-                    const defectSum = item.logs.reduce((sum, log) => sum + log.defectQuantity, 0)
-                    const sampleSum = item.logs.reduce((sum, log) => sum + log.sampleQuantity, 0)
+                    const defectSum = item.logs.reduce((sum, log) => sum + defectTotal(log), 0)
+                    const sampleSum = item.logs.reduce((sum, log) => sum + sampleTotal(log), 0)
+                    const testSum = item.logs.reduce((sum, log) => sum + (log.testQuantity ?? 0), 0)
                     return (
                       <li key={key} className="relative pl-8">
                         <span
@@ -419,7 +421,8 @@ export function LotDetailPanel({
                               {item.logs.length > 0 ? (
                                 <span className="flex flex-wrap gap-1">
                                   <LossChip label="불량" value={defectSum} tone="danger" />
-                                  <LossChip label="시료" value={sampleSum} tone="neutral" />
+                                  <LossChip label="검사시료" value={sampleSum} tone="neutral" />
+                                  <LossChip label="TEST시료" value={testSum} tone="neutral" />
                                 </span>
                               ) : (
                                 <span className="text-sm text-muted-foreground">- / -</span>
@@ -446,8 +449,9 @@ export function LotDetailPanel({
                                         작업 {countText(log.workQuantity)}
                                         {log.unit ? <span className="ml-1 text-xs font-medium text-muted-foreground">{log.unit}</span> : null}
                                       </span>
-                                      <LossChip label="불량" value={log.defectQuantity} tone="danger" />
-                                      <LossChip label="검사시료" value={log.sampleQuantity} tone="neutral" />
+                                      <LossChip label="불량" value={defectTotal(log)} tone="danger" />
+                                      <LossChip label="검사시료" value={sampleTotal(log)} tone="neutral" />
+                                      <LossChip label="TEST시료" value={log.testQuantity ?? 0} tone="neutral" />
                                       {dayChecks.length > 0 && (
                                         <button
                                           type="button"
@@ -655,7 +659,6 @@ function ProcessCheckSnapshot({
   const [secretReveal] = useSecretToggle()
   const record = records[Math.min(index, records.length - 1)]
   const template = templates.find((item) => item.id === recordLineId(record))
-  const sections = template ? sectionsOf(template) : []
   return (
     <div
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4"
@@ -668,7 +671,7 @@ function ProcessCheckSnapshot({
         role="dialog"
         aria-modal="true"
         aria-labelledby="process-check-snapshot-title"
-        className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-background text-foreground shadow-[0_8px_40px_oklch(0_0_0/0.18)]"
+        className="flex max-h-[94vh] w-full max-w-[960px] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-background text-foreground shadow-[0_8px_40px_oklch(0_0_0/0.18)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-4">
@@ -697,51 +700,10 @@ function ProcessCheckSnapshot({
             ))}
           </div>
         )}
-        <div className="space-y-4 overflow-y-auto px-6 pb-6">
-          {sections.length === 0 ? (
-            <p className="text-sm text-muted-foreground">점검 항목 구성을 찾지 못했습니다.</p>
-          ) : (() => {
-            const allFields = sections.flatMap((section) => section.fields)
-            const displayed = answersForDisplay(record, allFields, secretReveal)
-            return sections.map((section) => (
-            <section key={section.id} className="overflow-hidden rounded-2xl border border-slate-300 bg-card">
-              <h3 className="border-b border-slate-200 px-5 py-3 text-sm font-semibold">{section.title}</h3>
-              <ul className="divide-y divide-border">
-                {section.fields.map((field) => {
-                  const value = displayed[field.id]
-                  const raw = record.answers[field.id]
-                  const out = processValuesRevealed(record, secretReveal) && isOutOfRange(field, raw ?? '', true)
-                  return (
-                    <li key={field.id} className="flex items-start justify-between gap-4 px-5 py-3">
-                      <p className="min-w-0 text-sm">
-                        {field.label}
-                        {fieldStandardText(field) ? <span className="mt-0.5 block text-xs text-muted-foreground">기준 {fieldStandardText(field)}</span> : null}
-                        {out && typeof raw === 'number' ? (
-                          <span className="mt-0.5 block text-xs font-medium text-destructive">원본 {typeof raw === 'number' ? Math.round(raw) : raw}{field.unit ? ` ${field.unit}` : ''} · 이탈</span>
-                        ) : null}
-                      </p>
-                      <p className={cn('shrink-0 text-sm font-semibold tabular-nums', answerTone(value, out))}>
-                        {formatCheckAnswer(field, value)}
-                      </p>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-          ))
-          })()}
+        <div className="overflow-y-auto px-6 pb-6">
+          <ProcessCheckSheet record={record} template={template} secretReveal={secretReveal} />
         </div>
       </div>
     </div>
   )
-}
-
-function formatCheckAnswer(field: ProcessFieldSpec, value: ProcessAnswer | undefined) {
-  return displayProcessAnswer(field, value)
-}
-
-function answerTone(value: ProcessAnswer | undefined, out = false) {
-  if (value === 'yes') return 'text-emerald-600'
-  if (value === 'no' || out) return 'text-destructive'
-  return ''
 }

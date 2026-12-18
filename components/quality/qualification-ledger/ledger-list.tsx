@@ -1,9 +1,8 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlarmClock, ArrowUpDown, BookOpen, Calendar, List, Pencil, Users } from 'lucide-react'
+import { AlarmClock, BookOpen, Calendar, List, Pencil, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { deriveQualificationStatus, displayIsoDate, ledgerRenewalYears, qualificationLedgerBadgeClass, renewalCellText, type QualificationLedgerRow } from '@/lib/qualification-ledger'
 import { cn } from '@/lib/utils'
 import { LEDGER_ALL, daysUntilIso, renewalScheduleLabel, LEDGER_TH, LEDGER_TD, LEDGER_TD_NUM, LEDGER_TABLE_CLASS, LEDGER_ROW_WHITE, LEDGER_ROW_GRAY, LEDGER_TH_PLANNED, LEDGER_TD_PLANNED } from './model'
@@ -66,7 +65,6 @@ export function QualificationLedgerList({
       return left.localeCompare(right, 'ko', { numeric: true, sensitivity: 'base' }) * direction
     })
   }, [rows, sort])
-  const sortLabel = LEDGER_SORTS.find((item) => item.key === sort?.key)?.label
   const chooseSort = (key: LedgerSortKey) => {
     setSort((current) => {
       if (current?.key !== key) return { key, dir: 'asc' }
@@ -74,6 +72,20 @@ export function QualificationLedgerList({
       return null
     })
   }
+
+  // 머리글을 누르면 그 항목으로 정렬한다: 오름차순(↑) → 내림차순(↓) → 해제 순서
+  const sortable = (key: LedgerSortKey, label: string) => {
+    const active = sort?.key === key
+    return (
+      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => chooseSort(key)}>
+        {label}
+        <span aria-hidden="true" className={active ? 'text-foreground' : 'opacity-40'}>
+          {active ? (sort.dir === 'asc' ? '↑' : '↓') : '↕'}
+        </span>
+      </button>
+    )
+  }
+  const sortAttr = (key: LedgerSortKey) => ({ 'aria-sort': sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' }) as const
 
   return (
     <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-border dark:bg-card" aria-label="자격인증 등록 목록">
@@ -94,22 +106,6 @@ export function QualificationLedgerList({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-border dark:bg-card dark:text-slate-200 dark:hover:bg-muted"
-            >
-              <ArrowUpDown className="size-4" />
-              {sortLabel ? `${sortLabel} ${sort?.dir === 'asc' ? '↑' : '↓'}` : '정렬'}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
-              {LEDGER_SORTS.map((item) => (
-                <DropdownMenuItem key={item.key} onClick={() => chooseSort(item.key)}>
-                  <span className="flex-1">{item.label}</span>
-                  {sort?.key === item.key ? <span className="text-xs text-muted-foreground">{sort.dir === 'asc' ? '오름차순' : '내림차순'}</span> : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
           {registerAction}
         </div>
       </header>
@@ -152,17 +148,17 @@ export function QualificationLedgerList({
                 <th rowSpan={2} className={LEDGER_TH}>
                   No
                 </th>
-                <th rowSpan={2} className={LEDGER_TH}>
-                  인증번호
+                <th rowSpan={2} className={LEDGER_TH} {...sortAttr('certNo')}>
+                  {sortable('certNo', '인증번호')}
                 </th>
-                <th rowSpan={2} className={LEDGER_TH}>
-                  자격명
+                <th rowSpan={2} className={LEDGER_TH} {...sortAttr('qualification')}>
+                  {sortable('qualification', '자격명')}
                 </th>
                 <th colSpan={3} className={LEDGER_TH}>
                   인증취득자
                 </th>
-                <th rowSpan={2} className={LEDGER_TH}>
-                  입사일자
+                <th rowSpan={2} className={LEDGER_TH} {...sortAttr('joinDate')}>
+                  {sortable('joinDate', '입사일자')}
                 </th>
                 <th colSpan={3} className={cn(LEDGER_TH, 'bg-blue-50/80 dark:bg-blue-950/30')}>
                   갱신일
@@ -177,8 +173,8 @@ export function QualificationLedgerList({
                 ) : null}
               </tr>
               <tr>
-                <th className={LEDGER_TH}>성명</th>
-                <th className={LEDGER_TH}>소속</th>
+                <th className={LEDGER_TH} {...sortAttr('name')}>{sortable('name', '성명')}</th>
+                <th className={LEDGER_TH} {...sortAttr('department')}>{sortable('department', '소속')}</th>
                 <th className={LEDGER_TH}>직위</th>
                 <th className={LEDGER_TH}>{renewalPastA}</th>
                 <th className={LEDGER_TH}>{renewalPastB}</th>

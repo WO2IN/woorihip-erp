@@ -17,6 +17,7 @@ import { ChecksheetBackLink } from '@/components/checksheets/checksheet-back-lin
 import { PageHeader } from '@/components/shared/page-header'
 import { NextCheckLink } from '@/components/checksheets/next-check-link'
 import { YearMonthPicker } from '@/components/shared/year-month-picker'
+import { FloatingHeaderBar } from '@/components/shared/floating-header-bar'
 import { ApprovalBox } from '@/components/shared/approval-box'
 import { PrintButton } from '@/components/shared/print-button'
 import { DailyCheckGrid } from '@/components/checksheets/daily/daily-check-grid'
@@ -87,9 +88,13 @@ export default async function DailyCheckDetailPage({
             </>
           }
         />
+        <FloatingHeaderBar
+          left={<ChecksheetBackLink floor={equip.floor} name={equip.name} tab="daily" />}
+          right={<YearMonthPicker year={year} month={month} />}
+        />
         {!canManage && (
           <p className="no-print text-sm text-muted-foreground">
-            {actor?.role === 'viewer' ? '뷰어 계정은 점검 기록을 보기만 할 수 있습니다.' : '이 층 점검은 조회만 가능합니다.'}
+            {actor?.role === 'viewer' ? '일반 계정은 점검 기록을 보기만 할 수 있습니다.' : '이 층 점검은 조회만 가능합니다.'}
           </p>
         )}
 

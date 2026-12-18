@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '@/components/auth/auth-context'
+import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Award } from 'lucide-react'
 import { PAGE_SHELL_RELATIVE, PageHeader } from '@/components/shared/page-header'
@@ -42,7 +43,11 @@ export function QualificationsView() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const tabParam = searchParams.get('tab')
-  const [tab, setTabState] = useState<TabKey>(isTabKey(tabParam) ? tabParam : 'ledger')
+  // 관리자가 아니면 시험 탭만 보인다
+  const { user } = useAuth()
+  const allowed: readonly TabKey[] = user?.role === 'admin' ? TAB_KEYS : ['inspector', 'internal-audit']
+  const [picked, setTabState] = useState<TabKey>(isTabKey(tabParam) ? tabParam : 'ledger')
+  const tab = allowed.includes(picked) ? picked : allowed[0]
 
   useEffect(() => {
     if (isTabKey(tabParam)) setTabState(tabParam)
@@ -53,10 +58,7 @@ export function QualificationsView() {
     router.replace(`/quality/qualifications?tab=${key}`, { scroll: false })
   }
 
-  const tabButtons = useMemo(
-    () => TAB_KEYS.map((key) => ({ key, label: TAB_LABELS[key] })),
-    [],
-  )
+  const tabButtons = allowed.map((key) => ({ key, label: TAB_LABELS[key] }))
 
   return (
     <main className={PAGE_SHELL_RELATIVE}>

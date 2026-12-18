@@ -15,6 +15,7 @@ import {
   WrenchIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { LiquidLineList } from '@/components/checksheets/liquid-line-list'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
@@ -114,6 +115,8 @@ export function FloorHome({
 }) {
   const router = useRouter()
   const active = floorStats.find((stat) => stat.floor === selectedFloor)
+  // 열어 둔 점검 종류(카드). 머리글 제목에도 쓰려고 여기서 들고 있는다. 층이나 ?tab= 이 바뀌면 page.tsx 의 key 로 새로 시작한다.
+  const [activeTitle, setActiveTitle] = useState(() => (initialTabTitle && (initialTabTitle === LIQUID_TITLE || cards.some((item) => item.title === initialTabTitle)) ? initialTabTitle : cards[0]?.title))
   const totalCount = cards.reduce((sum, card) => sum + card.count, 0)
 
   if (!selectedFloor) {
@@ -173,10 +176,11 @@ export function FloorHome({
   return (
     <main className={PAGE_SHELL}>
       <PageHeader
+        className="no-print"
         tone="amber"
         icon={WrenchIcon}
         eyebrow="DAILY CHECK · 일일 점검"
-        title={`${active?.label ?? `${selectedFloor}층`} 점검`}
+        title={`${active?.label ?? `${selectedFloor}층`} ${activeTitle ? (activeTitle.endsWith('점검') ? activeTitle : `${activeTitle} 점검`) : '점검'}`}
         description={`${year}년 ${month}월 · 3정 5S, 설비 일상점검, 온/습도, 공정 점검`}
         stat={{
           label: '오늘 미점검',
@@ -191,7 +195,7 @@ export function FloorHome({
         role="tablist"
         aria-label="층 선택"
         className={cn(
-          'grid gap-2 rounded-2xl border border-border bg-muted/50 p-2',
+          'no-print grid gap-2 rounded-2xl border border-border bg-muted/50 p-2',
           floorStats.length > 3 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3',
         )}
       >
@@ -226,16 +230,28 @@ export function FloorHome({
       )}
 
       <FloorSheets
-        key={`${selectedFloor}-${initialTabTitle ?? ''}`}
         cards={cards}
+        activeTitle={activeTitle}
+        onActiveChange={setActiveTitle}
         todayLabel={todayLabel}
         floorLabel={active?.label ?? `${selectedFloor}층`}
         totalCount={totalCount}
         selectedFloor={selectedFloor}
-        initialTabTitle={initialTabTitle}
       />
     </main>
   )
+}
+
+/** 카드 제목 → 주소의 ?tab= 값 (app/checksheets/page.tsx 의 TAB_TO_CARD_TITLE 과 반대 방향) */
+/** 액분석은 점검 목록 카드가 아니라 화면을 통째로 끼워 넣는 카드다 */
+const LIQUID_TITLE = '액분석'
+
+const TAB_KEY_OF_CARD: Record<string, string> = {
+  [LIQUID_TITLE]: 'liquid',
+  '공정 점검': 'process',
+  '설비 일상점검': 'daily',
+  '3정 5S': '5s',
+  '온/습도': 'temp',
 }
 
 const DELETE_COPY: Record<SummaryCard['icon'], { title: string; detail: string }> = {
@@ -360,49 +376,57 @@ function FloorSheets({
   floorLabel,
   totalCount,
   selectedFloor,
-  initialTabTitle,
+  activeTitle,
+  onActiveChange,
 }: {
   cards: readonly SummaryCard[]
+  activeTitle?: string
+  onActiveChange: (title: string) => void
   todayLabel: string
   floorLabel: string
   totalCount: number
   selectedFloor: string
-  initialTabTitle?: string
 }) {
   const { user } = useAuth()
   const canAdd = canOperateFloor(user, selectedFloor)
   const lockedFloor = user && user.role !== 'admin' && user.floor ? String(user.floor) : undefined
   const defaultFloor = /^[123]$/.test(selectedFloor) ? selectedFloor : undefined
   const missingOf = (card: SummaryCard) => card.missingCount ?? card.items.filter((item) => item.status === 'missing').length
-  const tabPick = initialTabTitle ? cards.find((item) => item.title === initialTabTitle) : undefined
-  const firstOpen = tabPick ?? cards[0]
-  const [activeTitle, setActiveTitle] = useState(firstOpen?.title)
   const card = cards.find((item) => item.title === activeTitle) ?? cards[0]
   if (!card) return null
+  const liquidActive = activeTitle === LIQUID_TITLE && /^[123]$/.test(selectedFloor)
   const Icon = ICONS[card.icon]
   const items = [...card.items].sort((a, b) => Number(b.status === 'missing') - Number(a.status === 'missing'))
 
   return (
     <section aria-labelledby="floor-checksheets-heading" className="flex flex-col gap-3">
-      <div className="flex items-end justify-between gap-3 px-1">
+      <div className="no-print flex items-end justify-between gap-3 px-1">
         <div>
           <h2 id="floor-checksheets-heading" className="text-lg font-semibold">{floorLabel} 체크시트</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">{todayLabel} 기준 · 총 {totalCount}개</p>
         </div>
       </div>
 
-      <div role="tablist" aria-label="점검 종류" className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+      <div role="tablist" aria-label="점검 종류" className="no-print grid grid-cols-2 gap-2 lg:grid-cols-5">
         {cards.map((item) => {
           const TabIcon = ICONS[item.icon]
           const missing = missingOf(item)
-          const isActive = item.title === card.title
+          const isActive = !liquidActive && item.title === card.title
           return (
             <button
               key={item.title}
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => setActiveTitle(item.title)}
+              onClick={() => {
+                onActiveChange(item.title)
+                // 주소에 점검 종류를 남겨서, 새로고침·즐겨찾기로 열어도 이 카드가 열리게 한다 (서버를 다시 부르지 않는다)
+                const key = TAB_KEY_OF_CARD[item.title]
+                if (!key) return
+                const params = new URLSearchParams(window.location.search)
+                params.set('tab', key)
+                window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`)
+              }}
               className={cn(
                 'flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all active:scale-[0.99]',
                 isActive
@@ -431,23 +455,37 @@ function FloorSheets({
             </button>
           )
         })}
-        {/* 액분석은 점검 목록이 아니라 층별 기록시트 화면이라, 누르면 바로 이동한다. */}
+        {/* 액분석은 점검 목록 대신, 카드 아래에 액분석 화면을 통째로 보여 준다. */}
         {/^[123]$/.test(selectedFloor) && (
-          <Link
-            href={`/checksheets/liquid-analysis?floor=${selectedFloor}`}
-            className="flex items-center gap-3 rounded-xl border border-border bg-card/60 px-3.5 py-3 text-left transition-all hover:bg-card active:scale-[0.99]"
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liquidActive}
+            onClick={() => {
+              onActiveChange(LIQUID_TITLE)
+              const params = new URLSearchParams(window.location.search)
+              params.set('tab', TAB_KEY_OF_CARD[LIQUID_TITLE])
+              window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`)
+            }}
+            className={cn(
+              'flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all active:scale-[0.99]',
+              liquidActive ? 'border-primary/40 bg-card shadow-sm ring-2 ring-primary/15' : 'border-border bg-card/60 hover:bg-card',
+            )}
           >
             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-300">
               <FlaskConicalIcon className="size-[1.1rem]" aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-muted-foreground">액분석</span>
+              <span className={cn('block truncate text-sm font-semibold', !liquidActive && 'text-muted-foreground')}>{LIQUID_TITLE}</span>
               <span className="block text-xs text-muted-foreground">기록시트 열기</span>
             </span>
-          </Link>
+          </button>
         )}
       </div>
 
+      {liquidActive ? (
+        <LiquidLineList floor={Number(selectedFloor) as 1 | 2 | 3} />
+      ) : (
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
         <div className="flex items-center justify-between gap-3 border-b border-border/70 bg-muted/30 px-4 py-2.5">
           <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -456,14 +494,16 @@ function FloorSheets({
             </span>
             <span className="truncate">{card.description}</span>
           </p>
-          {canAdd ? (
-            <AddTarget
-              icon={card.icon}
-              selectedFloor={selectedFloor}
-              defaultFloor={defaultFloor}
-              lockedFloor={lockedFloor}
-            />
-          ) : null}
+          <div className="flex shrink-0 items-center gap-2">
+            {canAdd ? (
+              <AddTarget
+                icon={card.icon}
+                selectedFloor={selectedFloor}
+                defaultFloor={defaultFloor}
+                lockedFloor={lockedFloor}
+              />
+            ) : null}
+          </div>
         </div>
 
         {items.length > 0 ? (
@@ -482,7 +522,7 @@ function FloorSheets({
                 gap={item.gap}
                 todayLabel={todayLabel}
                 kind={KIND_OF[card.icon]}
-                trailing={canAdd ? <RowDelete icon={card.icon} id={item.id} name={item.name} /> : null}
+                trailing={canAdd && user?.role === 'admin' ? <RowDelete icon={card.icon} id={item.id} name={item.name} /> : null}
               />
             </Fragment>
           ))
@@ -500,6 +540,7 @@ function FloorSheets({
           </div>
         )}
       </div>
+      )}
     </section>
   )
 }

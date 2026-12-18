@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Camera, CalendarDays, Copy, FileSpreadsheet, Loader2, Flame, LayoutGrid, Pencil, Plus, Printer, Scale, Search, ShieldCheck, Trash2, Users, type LucideIcon } from 'lucide-react'
+import { AlertCircle, Camera, Copy, FileSpreadsheet, Loader2, Flame, LayoutGrid, Pencil, Plus, Printer, Scale, Search, ShieldCheck, Trash2, Users, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -11,9 +11,9 @@ import { Input } from '@/components/ui/input'
 import { JournalSheets, SHEET_CSS, sheetTitle } from '@/components/quality/education/journal-sheet'
 import { JournalEditor, draftOf, type Draft } from '@/components/quality/education/journal-editor'
 import { apiRequest } from '@/lib/auth-client'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { EDU_CATEGORIES, formatHours, type EduCategory, type EduJournal } from '@/lib/education'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 /** 2025-06-20 → 2025.06.20 (금) */
@@ -166,20 +166,15 @@ export function JournalTab({ journals, onChange }: { journals: EduJournal[] | nu
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Select value={year} onValueChange={(value) => setYear(value || 'all')}>
-          <SelectTrigger aria-label="연도" className="h-9 w-36 bg-background px-3">
-            <span className="flex items-center gap-2 font-semibold">
-              <CalendarDays className="size-4 text-muted-foreground" />
-              {year === 'all' ? '전체 연도' : `${year}년`}
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="all" className="py-2">전체 연도</SelectItem>
-              {years.map((item) => <SelectItem key={item} value={item} className="py-2">{item}년</SelectItem>)}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+        <FilterSelect
+          compact
+          label="연도"
+          className="h-9 w-36 bg-background px-3"
+          value={year}
+          options={['all', ...years.map(String)]}
+          format={(item) => (item === 'all' ? '전체 연도' : `${item}년`)}
+          onChange={setYear}
+        />
         <div className="relative ml-auto w-full sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="과목 · 강사 · 대상 검색" className="h-9 pl-9" />

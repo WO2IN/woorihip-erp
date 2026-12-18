@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { FormDoc, printDoc, wordDoc } from './form-doc'
 import { useIatf, type AuditTab } from './store'
 import { Pick, BTN, BTN_BLUE, BTN_DANGER, BTN_PRIMARY, BTN_SM, Card, Check, Chip, Empty, Field, INPUT, SubTitle, TABLE, TD, TEXTAREA, TH, Tag } from './ui'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const TABS: [AuditTab, string][] = [['info', '① 기본정보·심사팀'], ['target', '② 대상·일정'], ['eval', '③ 점검표 평가'], ['pa', '④ 공정·제품 심사'], ['find', '⑤ 부적합·CAR'], ['docs', '⑥ 서식 작성·인쇄']]
 
@@ -428,7 +429,6 @@ function TabFind({ a }: { a: Audit }) {
       extra={<button type="button" className={cn(BTN_SM, BTN_PRIMARY)} onClick={() => commit((state) => { a.finds.push(mkFind(a, { carNo: nextCarNo(a), dept: state.settings.depts[0] })) })}><Plus className="size-3.5" />수동 등록</button>}
     >
       <p className="text-[13px] text-muted-foreground">중부적합·경부적합은 CAR(WR-MP-1001-05)이 발행됩니다. 원인·대책·유효성은 ⑥ 서식의 CAR 양식에서 바로 작성할 수 있습니다.</p>
-      <datalist id="iatf-clauses">{CL.map((x) => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</datalist>
       {L.length ? (
         <div className="mt-3 overflow-x-auto">
           <table className={cn(TABLE, 'min-w-[1200px]')}>
@@ -445,7 +445,7 @@ function TabFind({ a }: { a: Audit }) {
                     <td className={cn(TD, 'w-28')}>
                       <Pick value={f.dept} options={S.settings.depts} onChange={(v) => set(`finds.${i}.dept`, v)} />
                     </td>
-                    <td className={cn(TD, 'w-28')}><input value={f.cl} list="iatf-clauses" onChange={(event) => set(`finds.${i}.cl`, event.target.value)} className={INPUT} /></td>
+                    <td className={cn(TD, 'w-28')}><FilterSelect compact search label="조항" className={cn(INPUT, 'gap-1')} value={f.cl} options={['', ...new Set([...CL.map((x) => x[0]), ...(f.cl ? [f.cl] : [])])]} format={(cl) => (cl ? [cl, CL.find((x) => x[0] === cl)?.[1]].filter(Boolean).join(' ') : '선택')} onChange={(cl) => set(`finds.${i}.cl`, cl)} /></td>
                     <td className={cn(TD, 'min-w-[300px]')}>
                       {f.proc && <div className="text-xs text-muted-foreground">{f.proc}</div>}
                       <div className="mt-1 text-xs font-semibold text-muted-foreground">요구사항</div>

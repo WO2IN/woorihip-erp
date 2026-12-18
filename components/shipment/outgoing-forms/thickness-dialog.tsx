@@ -5,13 +5,13 @@ import { ClipboardList, ImagePlus, Layers, Plus, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SearchableCombobox } from '@/components/ui/searchable-combobox'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import {
   THICKNESS_ELEMENTS, THICKNESS_LABELS, THICKNESS_MAX_LAYERS, THICKNESS_MAX_VALUES, baseFromMaterial, collimatorNumber, collimatorText, defaultThicknessLot, emptyThicknessSheet,
   layersFromSpec, outOfRange, thicknessJudge, thicknessStats, type ThicknessLayer, type ThicknessSheet,
 } from '@/lib/plating-thickness'
 import { cn } from '@/lib/utils'
 import type { Report } from './sheet-parts'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 const FIELD = 'h-10 w-full rounded-lg border border-slate-200 bg-slate-50/60 px-3 text-sm font-medium text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100'
 /** 카드 안 입력칸 이름표 */
@@ -235,16 +235,17 @@ export function ThicknessDialog({ report, onClose, onSave }: {
                     <div className="flex flex-1 flex-col divide-y divide-slate-300 rounded-lg border border-slate-200 bg-white">
                       {sheet.layers.map((layer, index) => (
                         <div key={index} className="flex flex-1 items-center gap-1 px-2 py-1">
-                          <Select value={layer.element} onValueChange={(value) => pickElement(index, String(value ?? ''))}>
-                            <SelectTrigger aria-label={`${index + 1}번째 도금`} className="h-8 flex-1 justify-center border-0 bg-transparent text-sm font-bold text-slate-900 shadow-none">
-                              <span>{layer.element || '선택'}</span>
-                            </SelectTrigger>
-                            <SelectContent className="min-w-28">
-                              <SelectGroup>
-                                {THICKNESS_ELEMENTS.map((name) => <SelectItem key={name} value={name} className="py-2 font-semibold">{name}</SelectItem>)}
-                              </SelectGroup>
-                            </SelectContent>
-                          </Select>
+                          <div className="min-w-0 flex-1">
+                            <FilterSelect
+                              compact
+                              label={`${index + 1}번째 도금`}
+                              className="h-8 w-full justify-center border-0 bg-transparent text-slate-900 shadow-none [&>span]:text-center [&>span]:font-bold"
+                              value={layer.element}
+                              options={[...THICKNESS_ELEMENTS]}
+                              format={(name) => name || '선택'}
+                              onChange={(value) => pickElement(index, value)}
+                            />
+                          </div>
                           {sheet.layers.length > 1 && (
                             <button type="button" aria-label="층 삭제" className="text-slate-300 hover:text-rose-600" onClick={() => update({ layers: sheet.layers.filter((_, i) => i !== index) })}>
                               <X className="size-3.5" />
@@ -290,30 +291,20 @@ export function ThicknessDialog({ report, onClose, onSave }: {
                   const fromSpec = !!specOf(layer.element)
                   return (
                     <div key={index} className="flex items-center gap-2.5 rounded-xl border border-slate-100 bg-slate-50/50 px-3 py-2">
-                      <Select
-                        value={layer.element}
-                        onValueChange={(value) => {
-                          const element = String(value ?? '')
-                          if (element && element !== layer.element) updateLayer(index, withSpec({ ...layer, element, min: '', max: '' }))
-                        }}
-                      >
-                        <SelectTrigger aria-label="도금 원소" className="h-10 w-24 rounded-lg border-slate-200 bg-white px-3 text-[15px] font-extrabold text-slate-900 focus-visible:border-blue-500 focus-visible:ring-4 focus-visible:ring-blue-100">
-                          <span className={cn(!layer.element && 'font-normal text-slate-400')}>{layer.element || '선택'}</span>
-                        </SelectTrigger>
-                        <SelectContent className="min-w-28">
-                          <SelectGroup>
-                            {THICKNESS_ELEMENTS.map((name) => {
-                              const used = name !== layer.element && sheet.layers.some((other) => other.element === name)
-                              return (
-                                <SelectItem key={name} value={name} disabled={used} className="py-2">
-                                  <span className="font-semibold">{name}</span>
-                                  {used && <span className="ml-auto pl-3 text-xs text-slate-400">사용 중</span>}
-                                </SelectItem>
-                              )
-                            })}
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
+                      <div className="w-24 shrink-0">
+                        <FilterSelect
+                          compact
+                          label="도금 원소"
+                          className="h-10 w-full rounded-lg border-slate-200 bg-white px-3 text-[15px] text-slate-900 [&>span]:font-extrabold"
+                          value={layer.element}
+                          options={[...THICKNESS_ELEMENTS]}
+                          format={(name) => name || '선택'}
+                          disabledOption={(name) => name !== layer.element && sheet.layers.some((other) => other.element === name)}
+                          onChange={(element) => {
+                            if (element && element !== layer.element) updateLayer(index, withSpec({ ...layer, element, min: '', max: '' }))
+                          }}
+                        />
+                      </div>
                       <input value={layer.min} readOnly={fromSpec} inputMode="decimal" onChange={(event) => updateLayer(index, { min: event.target.value })} className={cn(FIELD, 'w-28', fromSpec && 'bg-slate-50 text-slate-600')} placeholder="최소 ㎛" aria-label="관리범위 최소" />
                       <span className="text-slate-400">~</span>
                       <input value={layer.max} readOnly={fromSpec} inputMode="decimal" onChange={(event) => updateLayer(index, { max: event.target.value })} className={cn(FIELD, 'w-28', fromSpec && 'bg-slate-50 text-slate-600')} placeholder="최대 ㎛" aria-label="관리범위 최대" />

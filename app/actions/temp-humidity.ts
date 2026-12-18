@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { findOne, insertRow, removeWhere, selectWhere, updateById, selectAll, writeRows } from "@/lib/local-store"
 import { canonicalFloor } from "@/lib/floor"
-import { assertTempSheetFloor, assertTempTargetFloor, floorForNewTarget, requireActor, requireManager } from "@/lib/check-access"
+import { assertTempSheetFloor, assertTempTargetFloor, floorForNewTarget, requireAdmin, requireManager } from "@/lib/check-access"
 import { checkStamp } from "@/lib/check-stamp"
 import type { TempHumidityEntryRow } from "@/lib/checksheet-rows"
 import { getCheckerInitial, isWeekend } from "@/lib/date-utils"
@@ -73,6 +73,7 @@ export async function createTempHumidityTarget(data: {
 }
 
 export async function deleteTempHumidityTarget(id: number) {
+  await requireAdmin()
   const actor = await requireManager()
   await assertTempTargetFloor(actor, id)
   const sheets = await selectWhere("tempHumiditySheets", (s) => s.targetId === id)
@@ -139,7 +140,7 @@ export async function upsertTempHumidityEntry(
   day: number,
   fields: { temperature?: string | null; humidity?: string | null; checker?: string | null },
 ) {
-  const actor = await requireActor()
+  const actor = await requireManager()
   await assertTempSheetFloor(actor, sheetId)
   const existing = await findOne("tempHumidityEntries", (e) => e.sheetId === sheetId && e.day === day)
   const merged = { ...existing, ...fields }
@@ -170,7 +171,7 @@ export async function bulkUpsertTempHumidityEntries(
   sheetId: number,
   entries: { day: number; temperature: string; humidity: string; checker?: string | null }[],
 ) {
-  const actor = await requireActor()
+  const actor = await requireManager()
   await assertTempSheetFloor(actor, sheetId)
   const byDay = new Map<number, Omit<TempHumidityEntryRow, "id"> & { id?: number }>()
   for (const entry of await selectWhere("tempHumidityEntries", (e) => e.sheetId === sheetId)) {
@@ -347,6 +348,7 @@ export async function updateTempHumidityIssue(id: number, input: TempHumidityIss
 }
 
 export async function deleteTempHumidityIssue(id: number) {
+  await requireAdmin()
   const actor = await requireManager()
   const issue = await findOne("tempHumidityIssues", (i) => i.id === id)
   if (!issue) throw new Error("이탈 기록을 찾을 수 없습니다.")

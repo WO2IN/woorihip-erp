@@ -340,7 +340,7 @@ export default function LoginPage() {
                 <div className="mb-6">
                   <h1 className="text-xl font-semibold text-foreground">회원가입</h1>
                   <p className="text-sm text-muted-foreground mt-1">
-                    가입 후 기본 뷰어 권한이 부여됩니다
+                    가입 후 기본 일반 권한이 부여됩니다
                   </p>
                 </div>
 

@@ -3,12 +3,13 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Sun, Moon, Menu, Smartphone } from 'lucide-react'
+import { Sun, Moon, Menu, Smartphone, ClipboardList } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Image from "next/image"
 import { NotificationBell } from '@/components/layout/notification-bell'
 import { BarcodeScanButton } from '@/components/dashboard/barcode-scan'
 import { UserMenu } from '@/components/auth/user-menu'
+import { useAuth } from '@/components/auth/auth-context'
 
 interface HeaderProps {
   currentPage?: string
@@ -17,6 +18,7 @@ interface HeaderProps {
 
 export function Header({ currentPage, onMenuToggle }: HeaderProps) {
   const router = useRouter()
+  const { user } = useAuth()
   const [dark, setDark] = useState(false)
 
   useEffect(() => {
@@ -71,17 +73,32 @@ export function Header({ currentPage, onMenuToggle }: HeaderProps) {
       )}
 
       <div className="flex-1" />
-      <BarcodeScanButton variant="header" />
-      {/* 모바일 화면(/m)으로 바꾸기. /m 위쪽의 [PC] 로 다시 돌아온다. */}
-      <Link
-        href="/m"
-        title="모바일 화면으로 보기"
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      >
-        <Smartphone className="h-4 w-4" />
-        <span className="hidden sm:inline">모바일</span>
-      </Link>
-      <NotificationBell />
+      {/* 작업자는 바코드 스캔 대신 작업 목록(재고 관리의 진행현황)으로 간다. */}
+      {user?.role === 'guest' ? null : user?.duty === 'worker' ? (
+        // 휴대폰에서는 폰 화면(/m)의 목록으로, PC 에서는 진행현황으로 간다.
+        [['/m', 'inline-flex sm:hidden'], ['/shipment?tab=flow', 'hidden sm:inline-flex']].map(([href, show]) => (
+          <Link key={href} href={href} className={`${show} h-8 shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-amber-600`}>
+            <ClipboardList className="h-4 w-4" />
+            작업 목록
+          </Link>
+        ))
+      ) : (
+        <BarcodeScanButton variant="header" />
+      )}
+      {user?.role !== 'guest' && (
+        <>
+        {/* 모바일 화면(/m)으로 바꾸기. /m 위쪽의 [PC] 로 다시 돌아온다. */}
+        <Link
+          href="/m"
+          title="모바일 화면으로 보기"
+          className={`${user?.duty === 'worker' ? 'hidden sm:inline-flex' : 'inline-flex'} h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground`}
+        >
+          <Smartphone className="h-4 w-4" />
+          <span className="hidden sm:inline">모바일</span>
+        </Link>
+        <NotificationBell />
+        </>
+      )}
       {/* Dark mode toggle */}
       <Button
         variant="ghost"

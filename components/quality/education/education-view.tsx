@@ -1,19 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BookOpen, CalendarClock, CalendarDays, CheckCircle2, ChevronRight, Clock, Flame, GraduationCap, LayoutDashboard, Scale, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BookOpen, CalendarClock, CheckCircle2, ChevronRight, Clock, Flame, GraduationCap, LayoutDashboard, Scale, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import { PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { SectionTabs } from '@/components/shared/section-tabs'
 import { JournalTab } from '@/components/quality/education/journal-tab'
 import { PlanTab } from '@/components/quality/education/plan-tab'
 import { StandardTab } from '@/components/quality/education/standard-tab'
 import { useAuth } from '@/components/auth/auth-context'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/components/ui/select'
 import {
   ACT_DONE, ACT_ING, EDU_CATEGORIES, defaultPlanMeta, eduStats, formatHours,
   type EduCategory, type EduJournal, type EduPlanItem, type EduPlanMeta,
 } from '@/lib/education'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 type TabKey = 'dash' | EduCategory | 'journal' | 'standard'
 
@@ -146,16 +146,15 @@ export function EducationView() {
         eyebrow="QUALITY · 품질관리"
         title={`${year}년 교육관리`}
         actions={(
-          <Select value={String(year)} onValueChange={(value) => { if (value) setYear(Number(value)) }}>
-            <SelectTrigger aria-label="관리 연도" className="h-9 w-32 bg-background px-3">
-              <span className="flex items-center gap-2 font-semibold"><CalendarDays className="size-4 text-muted-foreground" />{year}년</span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {years.map((item) => <SelectItem key={item} value={String(item)} className="py-2">{item}년</SelectItem>)}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <FilterSelect
+            compact
+            label="관리 연도"
+            className="h-9 w-32 bg-background px-3"
+            value={String(year)}
+            options={years.map(String)}
+            format={(item) => `${item}년`}
+            onChange={(item) => setYear(Number(item))}
+          />
         )}
       />
       <SectionTabs label="교육관리 메뉴" items={tabs} value={tab} onChange={setTab} />

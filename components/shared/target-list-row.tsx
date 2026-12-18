@@ -1,18 +1,19 @@
 'use client'
 
 import Link from 'next/link'
-import { BuildingIcon, ChevronRightIcon, ClipboardCheckIcon, FactoryIcon, ThermometerIcon, WrenchIcon } from 'lucide-react'
+import { BuildingIcon, ChevronRightIcon, ClipboardCheckIcon, FactoryIcon, FlaskConicalIcon, ThermometerIcon, WrenchIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { TodayStatusBadge } from '@/components/shared/today-status-badge'
 import type { TodayStatus } from '@/lib/today-check'
 
-export type TargetKind = 'daily' | 'fiveS' | 'temp' | 'process'
+export type TargetKind = 'daily' | 'fiveS' | 'temp' | 'process' | 'liquid'
 
 const KIND = {
   daily: { icon: WrenchIcon, tile: 'bg-[oklch(0.70_0.16_58/0.16)] text-[oklch(0.52_0.15_50)] dark:text-[oklch(0.80_0.14_60)]' },
   fiveS: { icon: ClipboardCheckIcon, tile: 'bg-[oklch(0.62_0.12_230/0.16)] text-[oklch(0.48_0.13_235)] dark:text-[oklch(0.78_0.11_230)]' },
   temp: { icon: ThermometerIcon, tile: 'bg-[oklch(0.55_0.18_288/0.14)] text-[oklch(0.48_0.18_288)] dark:text-[oklch(0.76_0.14_288)]' },
   process: { icon: FactoryIcon, tile: 'bg-[oklch(0.62_0.15_162/0.16)] text-[oklch(0.45_0.13_165)] dark:text-[oklch(0.78_0.13_162)]' },
+  liquid: { icon: FlaskConicalIcon, tile: 'bg-rose-500/15 text-rose-700 dark:text-rose-300' },
 } as const
 
 const STRIPE: Record<TodayStatus, string> = {
@@ -24,6 +25,7 @@ const STRIPE: Record<TodayStatus, string> = {
 /** 목록 한 줄(층 홈과 각 점검 목록이 함께 씁니다). */
 export function TargetRow({
   href,
+  hidePerson,
   name,
   department,
   person,
@@ -35,6 +37,7 @@ export function TargetRow({
   trailing,
 }: {
   href: string
+  hidePerson?: boolean
   name: string
   department?: string | null
   person?: string | null
@@ -66,7 +69,7 @@ export function TargetRow({
               <BuildingIcon className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">{department || '부서 미지정'}</span>
             </span>
-            <span className="inline-flex min-w-0 items-center gap-1.5">
+            {!hidePerson && <span className="inline-flex min-w-0 items-center gap-1.5">
               <span
                 className={cn(
                   'flex size-[1.15rem] shrink-0 items-center justify-center rounded-full text-[10px] font-bold',
@@ -76,7 +79,7 @@ export function TargetRow({
                 {person ? person.trim().charAt(0) : '?'}
               </span>
               <span className={cn('truncate', person && 'font-medium text-foreground/80')}>{person || '점검자 미지정'}</span>
-            </span>
+            </span>}
           </span>
         </span>
         {gap && gap !== todayLabel ? (

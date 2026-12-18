@@ -6,6 +6,8 @@ const AUDIT_TARGET_LABELS: Record<string, string> = {
   user: '사용자',
   organization: '조직도',
   'process-template': '공정 점검표',
+  'process-layout': '공정 레이아웃',
+  'customer-satisfaction': '고객만족관리',
   'process-check': '공정 점검 기록',
   inventory: '입고',
   'floor3-work-log': '작업일보',

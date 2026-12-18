@@ -12,7 +12,8 @@ export async function GET(request: NextRequest) {
   }
 
   const limit = Math.min(Number(new URL(request.url).searchParams.get('limit')) || 200, 500)
-  return NextResponse.json({ data: (await readAuditLogs()).slice(0, limit) })
+  const logs = await readAuditLogs()
+  return NextResponse.json({ data: logs.slice(0, limit), total: logs.length })
 }
 
 export async function DELETE(request: NextRequest) {

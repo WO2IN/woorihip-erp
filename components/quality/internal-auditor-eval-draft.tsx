@@ -10,13 +10,13 @@ import { qualificationExamKind, type QualificationLedgerRow } from '@/lib/qualif
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { APPROVAL_STEPS, PAPERS, SET_OPERATION, type ApprovalStep, type ExamPaper, type InternalAuditorExamRecord } from '@/lib/internal-auditor-exam'
 import { INSPECTOR_PAPERS, INSPECTOR_PASS_SCORE, INSPECTOR_SET_OPERATION } from '@/lib/inspector-exam'
 import { ExamPrintSheet, waitForExamImages, type ExamPrintInput } from '@/components/quality/exam-print-sheet'
 import { QualificationStatCard } from '@/components/quality/qualification-stat-card'
 import { cn } from '@/lib/utils'
 import { localIsoDate } from '@/lib/date-nav'
+import { FilterSelect } from '@/components/shared/list-filters'
 
 type ExamDraftConfig = {
   papers: ExamPaper[]
@@ -252,7 +252,15 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
     }
   }, [config.kind])
 
-  const examineePerson = roster.find((person) => person.id === examineeId) ?? null
+  // 관리자가 아니면 본인 시험만 본다
+  const ownOnly = user?.role !== 'admin'
+  const choices = ownOnly ? roster.filter((person) => person.name === user?.displayName) : roster
+  const ownId = ownOnly ? choices[0]?.id ?? '' : ''
+  useEffect(() => {
+    if (ownOnly) setExamineeId(ownId)
+  }, [ownOnly, ownId, examineeId])
+
+  const examineePerson = choices.find((person) => person.id === examineeId) ?? null
   const examinee = examineePerson?.name ?? ''
 
   useEffect(() => {
@@ -526,30 +534,20 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
           </div>
           <label className="mt-3 block text-[13px] font-semibold text-slate-900 dark:text-slate-100">
             응시자
-            <Select value={examineeId} onValueChange={(value) => { if (value) setExamineeId(value) }}>
-              <SelectTrigger aria-label="응시자" className="mt-1 h-9 w-full bg-background px-2.5 text-[15px] font-semibold text-slate-900 dark:text-slate-100">
-                <SelectValue placeholder={roster.length ? '응시자 선택' : '대장 인원 없음'}>
-                  {examineePerson ? (
-                    <span className="flex min-w-0 items-baseline gap-1.5">
-                      <span className="truncate">{examineePerson.name}</span>
-                      {examineePerson.meta ? (
-                        <span className="truncate text-[13px] font-normal text-slate-500">{examineePerson.meta}</span>
-                      ) : null}
-                    </span>
-                  ) : null}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent side="top" align="start">
-                <SelectGroup>
-                  {roster.map((person) => (
-                    <SelectItem key={person.id} value={person.id} className="text-[15px] text-slate-900 dark:text-slate-100">
-                      {person.name}
-                      <span className="font-normal text-slate-600 dark:text-slate-400">{person.meta}</span>
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FilterSelect
+              compact
+              search
+              label="응시자"
+              className="mt-1 h-9 w-full bg-background px-2.5 text-[15px]"
+              value={examineeId}
+              options={choices.map((person) => person.id)}
+              format={(id) => {
+                const person = roster.find((item) => item.id === id)
+                if (!person) return choices.length ? '응시자 선택' : ownOnly ? '대장에 본인이 없습니다' : '대장 인원 없음'
+                return [person.name, person.meta].filter(Boolean).join(' ')
+              }}
+              onChange={setExamineeId}
+            />
           </label>
           <label className="mt-2 block text-[13px] font-semibold text-slate-900 dark:text-slate-100">
             시험일

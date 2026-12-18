@@ -24,6 +24,8 @@ import {
   type RiskSettings,
 } from '@/lib/risk/model'
 import { cn } from '@/lib/utils'
+import { FilterSelect } from '@/components/shared/list-filters'
+import { SearchableCombobox } from '@/components/ui/searchable-combobox'
 
 export function RiskEditor({
   assessment,
@@ -103,7 +105,7 @@ export function RiskEditor({
         {showInfo && (
           <div className="mt-4 grid gap-4 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-4">
             <label className={cn(LABEL, 'xl:col-span-2')}>평가명<input className={FIELD} disabled={!editable} value={assessment.title} onChange={(event) => patch({ title: event.target.value })} /></label>
-            <label className={LABEL}>구분<select className={FIELD} disabled={!editable} value={assessment.type} onChange={(event) => patch({ type: event.target.value as RiskAssessment['type'] })}>{EVAL_TYPES.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label className={LABEL}>구분<FilterSelect compact label="구분" className="w-full" disabled={!editable} value={assessment.type} options={[...EVAL_TYPES]} onChange={(type) => patch({ type: type as RiskAssessment['type'] })} /></label>
             <label className={LABEL}>구역<input className={FIELD} disabled={!editable} value={assessment.area} onChange={(event) => patch({ area: event.target.value })} /></label>
             <label className={LABEL}>시작<input className={FIELD} type="date" disabled={!editable} value={assessment.start} onChange={(event) => patch({ start: event.target.value })} /></label>
             <label className={LABEL}>종료<input className={FIELD} type="date" disabled={!editable} value={assessment.end} onChange={(event) => patch({ end: event.target.value })} /></label>
@@ -122,6 +124,7 @@ export function RiskEditor({
 
       {selected && (
         <EditPanel
+          processes={settings.processes}
           assessment={assessment}
           row={selected}
           index={assessment.rows.findIndex((item) => item.id === selected.id)}
@@ -142,7 +145,6 @@ export function RiskEditor({
         />
       )}
 
-      <datalist id="risk-processes">{settings.processes.map((process) => <option key={process} value={process} />)}</datalist>
       <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
           <Segmented
@@ -229,6 +231,7 @@ export function RiskEditor({
 }
 
 function EditPanel({
+  processes,
   assessment,
   row,
   index,
@@ -238,6 +241,7 @@ function EditPanel({
   onDuplicate,
   onDelete,
 }: {
+  processes: string[]
   assessment: RiskAssessment
   row: RiskRow
   index: number
@@ -281,16 +285,22 @@ function EditPanel({
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="grid gap-4 p-4 md:grid-cols-2">
-        <label className={LABEL}>공정<input className={FIELD} list="risk-processes" disabled={!editable} value={row.process} onChange={(event) => onChange({ process: event.target.value })} /></label>
+        <label className={LABEL}>공정<SearchableCombobox appearance="form" configName="risk-processes" options={processes} listAll clearable disabled={!editable} value={row.process} onChange={(process) => onChange({ process })} onCreate={async (name) => name} createDescription="이 평가 항목의 공정 이름으로 넣습니다." placeholder="공정 선택" /></label>
         <label className={LABEL}>위험분류
-          <select className={FIELD} disabled={!editable} value={row.cat} onChange={(event) => onChange({ cat: event.target.value })}>
-            <option value="">선택</option>
-            {KRAS.map((group) => (
-              <optgroup key={group[0]} label={`${group[0]}. ${group[1]}`}>
-                {group[2].map((item) => <option key={item[0]} value={item[0]}>{item[0]} {item[1]}</option>)}
-              </optgroup>
-            ))}
-          </select>
+          <FilterSelect
+            compact
+            search
+            label="위험분류"
+            className="w-full"
+            disabled={!editable}
+            value={row.cat}
+            options={['', ...KRAS.flatMap((group) => group[2].map((item) => item[0]))]}
+            format={(code) => {
+              const item = KRAS.flatMap((group) => group[2]).find((entry) => entry[0] === code)
+              return item ? `${item[0]} ${item[1]}` : code || '선택'
+            }}
+            onChange={(cat) => onChange({ cat })}
+          />
         </label>
         <label className={cn(LABEL, 'md:col-span-2')}>{assessment.method === 'CL' ? '점검항목' : '유해·위험요인'}
           <textarea className={AREA} rows={2} disabled={!editable} value={row.hazard} onChange={(event) => onChange({ hazard: event.target.value })} />
@@ -416,12 +426,16 @@ function ScoreSelect({
   return (
     <label className={LABEL}>
       {kind === 'p' ? '가능성' : '중대성'}
-      <select className={cn(FIELD, 'w-28')} disabled={disabled} value={value === '' ? '' : String(value)} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : '')}>
-        <option value="" />
-        {Array.from({ length: count }, (_, index) => (
-          <option key={index + 1} value={index + 1}>{index + 1} {labels[index]?.[0]}</option>
-        ))}
-      </select>
+      <FilterSelect
+        compact
+        label={kind === 'p' ? '가능성' : '중대성'}
+        className="w-28"
+        disabled={disabled}
+        value={value === '' ? '' : String(value)}
+        options={['', ...Array.from({ length: count }, (_, index) => String(index + 1))]}
+        format={(score) => (score ? `${score} ${labels[Number(score) - 1]?.[0] ?? ''}` : '-')}
+        onChange={(score) => onChange(score ? Number(score) : '')}
+      />
     </label>
   )
 }

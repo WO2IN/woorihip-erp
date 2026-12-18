@@ -17,7 +17,7 @@ export function BulkSaveDialog({ open, noun, total, done, current }: { open: boo
           <DialogTitle className="flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin text-teal-600" /> {noun} 저장 중
           </DialogTitle>
-          <DialogDescription>문서탐색기에 한 장씩 저장하고 있습니다. 끝날 때까지 창을 닫지 마세요.</DialogDescription>
+          <DialogDescription>문서관리에 한 장씩 저장하고 있습니다. 끝날 때까지 창을 닫지 마세요.</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
           <div className="h-3 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
