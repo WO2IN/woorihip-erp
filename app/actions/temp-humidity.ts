@@ -135,6 +135,13 @@ export async function getTempHumidityEntries(sheetId: number) {
   )
 }
 
+/** 이 시트 장소의 점검 담당자. 점검자 칸 기본값으로 쓴다(없으면 입력한 사람). */
+async function sheetManagerName(sheetId: number) {
+  const sheet = await findOne("tempHumiditySheets", (s) => s.id === sheetId)
+  const target = sheet ? await findOne("tempHumidityTargets", (t) => t.id === sheet.targetId) : null
+  return target?.manager?.trim() || ""
+}
+
 export async function upsertTempHumidityEntry(
   sheetId: number,
   day: number,
@@ -149,7 +156,7 @@ export async function upsertTempHumidityEntry(
   const checkerSource =
     fields.checker !== undefined
       ? fields.checker
-      : merged.checker || (fields.temperature || fields.humidity ? actor.displayName : null)
+      : merged.checker || (fields.temperature || fields.humidity ? (await sheetManagerName(sheetId)) || actor.displayName : null)
   const checker = getCheckerInitial(checkerSource || "") || null
   const patch = {
     ...fields,
@@ -173,6 +180,7 @@ export async function bulkUpsertTempHumidityEntries(
 ) {
   const actor = await requireManager()
   await assertTempSheetFloor(actor, sheetId)
+  const managerName = await sheetManagerName(sheetId)
   const byDay = new Map<number, Omit<TempHumidityEntryRow, "id"> & { id?: number }>()
   for (const entry of await selectWhere("tempHumidityEntries", (e) => e.sheetId === sheetId)) {
     if (!byDay.has(entry.day)) byDay.set(entry.day, entry)
@@ -199,7 +207,7 @@ export async function bulkUpsertTempHumidityEntries(
         day,
         temperature,
         humidity,
-        checker: getCheckerInitial(checker || actor.displayName),
+        checker: getCheckerInitial(checker || managerName || actor.displayName),
         ...stamp,
       }
       insert.push(row)

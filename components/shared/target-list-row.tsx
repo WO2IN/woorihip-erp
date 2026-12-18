@@ -35,6 +35,7 @@ export function TargetRow({
   todayLabel,
   kind = 'daily',
   trailing,
+  plain = false,
 }: {
   href: string
   hidePerson?: boolean
@@ -47,14 +48,16 @@ export function TargetRow({
   todayLabel?: string
   kind?: TargetKind
   trailing?: React.ReactNode
+  /** 줄 배경을 상태색으로 칠하지 않는다 (폰 화면) */
+  plain?: boolean
 }) {
   const { icon: Icon, tile } = KIND[kind]
   return (
     <div
       className={cn(
         'group relative flex items-center border-b border-border/70 transition-colors last:border-b-0 hover:bg-muted/50',
-        status === 'missing' && 'bg-rose-50/70 dark:bg-rose-500/[0.07]',
-        status === 'done' && 'bg-emerald-50/70 dark:bg-emerald-500/[0.07]',
+        !plain && status === 'missing' && 'bg-rose-50/70 dark:bg-rose-500/[0.07]',
+        !plain && status === 'done' && 'bg-emerald-50/70 dark:bg-emerald-500/[0.07]',
       )}
     >
       <span className={cn('absolute inset-y-0 left-0 w-1', STRIPE[status ?? 'off'])} aria-hidden="true" />

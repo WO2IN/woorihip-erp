@@ -2,25 +2,27 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight, Inbox, LayoutGrid, Loader2, LogOut, Monitor, RefreshCw, ScanBarcode, Wrench } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronDown, Inbox, Loader2, LogOut, Monitor, RefreshCw, ScanBarcode, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { BarcodeScanDialog } from '@/components/shared/barcode-scan-dialog'
 import { WorkDialog, type WorkDialogTarget } from '@/components/shipment/work-dialog'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { NotificationBell } from '@/components/layout/notification-bell'
 import { useAuth } from '@/components/auth/auth-context'
 import { inboundStatus, type BarcodeStatus, type StatusLogEntry, type TraceBarcodeOption } from '@/lib/trace'
 import { homeFloor } from '@/lib/access'
 import { lineName, linesOf } from '@/lib/production-lines'
 import { cleanBarcode } from '@/lib/inbound'
+import { suggestLines, type LineHistory } from '@/lib/line-suggest'
 import { cn } from '@/lib/utils'
 import { seoulIsoDate } from '@/lib/date-nav'
 
 /** 폰 화면의 4단계. 바코드 상태를 이렇게 묶는다. */
 const GROUPS = [
-  { key: 'in', label: '입고', statuses: ['received'], icon: ArrowDownToLine, tone: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-300' },
-  { key: 'work', label: '작업중', statuses: ['working', 'paused'], icon: Wrench, tone: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-300' },
-  { key: 'done', label: '작업완료', statuses: ['done', 'shipReady'], icon: CheckCircle2, tone: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-300' },
-  { key: 'out', label: '출고', statuses: ['shipped'], icon: ArrowUpFromLine, tone: 'bg-violet-500', text: 'text-violet-600 dark:text-violet-300' },
+  { key: 'in', label: '입고', statuses: ['received'], icon: ArrowDownToLine, tone: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-300', soft: 'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30' },
+  { key: 'work', label: '작업중', statuses: ['working', 'paused'], icon: Wrench, tone: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-300', soft: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30' },
+  { key: 'done', label: '작업완료', statuses: ['done', 'shipReady'], icon: CheckCircle2, tone: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-300', soft: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30' },
+  { key: 'out', label: '출고', statuses: ['shipped'], icon: ArrowUpFromLine, tone: 'bg-violet-500', text: 'text-violet-600 dark:text-violet-300', soft: 'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30' },
 ] as const
 type GroupKey = (typeof GROUPS)[number]['key']
 /** 전체 목록에서 단계 순서: 지금 손대는 작업중이 맨 위 */
@@ -34,6 +36,8 @@ const VIEWS = [
 ] as const
 type ViewKey = (typeof VIEWS)[number]['key']
 const REFRESH_MS = 30_000
+/** 화면 맨 위에서 이만큼(px) 당기면 새로고침 */
+const PULL_TRIGGER = 64
 /** 라인 버튼의 '미지정': 어느 롤에도 라인을 안 고른 입고 */
 const NO_LINE = -1
 /** 스캐너는 글자를 매우 빨리 친다. 이 간격(ms)보다 느리면 사람이 친 것으로 보고 모으던 글자를 버린다. */
@@ -64,7 +68,7 @@ function workTargetOf(row: TraceBarcodeOption): WorkDialogTarget {
 }
 
 type Inventory = { id: string; issueDate: string; quantity: number; quantityUnit: string; rollLots?: string[]; rollQuantities?: number[] }
-type LineCard = { inventoryId?: string; barcode?: string; workLine: number }
+type LineCard = LineHistory & { inventoryId?: string; barcode?: string }
 
 function groupOf(status: BarcodeStatus): GroupKey {
   return GROUPS.find((group) => (group.statuses as readonly string[]).includes(status))?.key ?? 'in'
@@ -110,6 +114,14 @@ export function MobileStatusBoard() {
   const [scanOpen, setScanOpen] = useState(false)
   const [openKey, setOpenKey] = useState('')
   const [view, setView] = useState<ViewKey>('today')
+  // 아래에서 올라오는 창: 층·라인 고르기, 내 메뉴(PC 화면 · 로그아웃)
+  const [placeOpen, setPlaceOpen] = useState(false)
+  // 업체 고르기: '' = 전체 업체
+  const [company, setCompany] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
+  // 맨 위에서 아래로 당겨 새로고침
+  const pullStart = useRef<number | null>(null)
+  const [pull, setPull] = useState(0)
 
   const load = useCallback(async () => {
     setRefreshing(true)
@@ -198,6 +210,7 @@ export function MobileStatusBoard() {
 
   // 입고 한 건 = 한 줄 = 한 단계. 롤 상태가 섞여 있어도 탭 하나에만 나온다:
   // 아무 롤도 시작 안 했으면 입고, 하나라도 시작했고 다 끝나지 않았으면 작업중, 모두 끝났으면 작업완료, 모두 나갔으면 출고.
+  const suggestFor = useMemo(() => suggestLines(lineCards), [lineCards])
   const allBundles = useMemo(() => {
     const groups = new Map<string, TraceBarcodeOption[]>()
     for (const row of rows ?? []) groups.set(inboundKey(row), [...(groups.get(inboundKey(row)) ?? []), row])
@@ -207,16 +220,19 @@ export function MobileStatusBoard() {
       const lines = [...new Set(lineCards
         .filter((card) => card.inventoryId === key || all.some((row) => row.barcode === card.barcode))
         .map((card) => card.workLine))].sort((a, b) => a - b)
+      // 라인을 아직 안 골랐으면, 같은 업체·품명이 전에 작업된 라인을 '예상'으로 본다.
+      const guess = lines.length === 0 ? suggestFor(all[0].floor, all[0].company, all[0].product) : 0
       return {
         key,
         all,
-        lines,
+        lines: guess ? [guess] : lines,
+        expected: guess > 0,
         total: Math.round(all.reduce((sum, row) => sum + (row.quantity || 0), 0) * 100) / 100,
         stage: groupOf(inboundStatus(all.map((row) => row.status))),
         updatedAt: all.map((row) => lastLog(row)?.at ?? row.createdAt).sort().at(-1) ?? '',
       }
     })
-  }, [rows, lineCards])
+  }, [rows, lineCards, suggestFor])
 
   // 보기별 목록 (층·라인을 고른 뒤). 완료 = 모든 롤 작업이 끝난 것(작업완료·출고).
   const byView = useMemo(() => {
@@ -235,18 +251,27 @@ export function MobileStatusBoard() {
   }, [allBundles, floor, line])
   const visible = byView[view]
 
+  // 지금 보기(층·라인·날짜 조건)에 들어 있는 업체와 건수. 고른 업체가 이 보기에 없으면 전체로 본다.
+  const companies = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const bundle of visible) map.set(bundle.all[0].company, (map.get(bundle.all[0].company) ?? 0) + 1)
+    return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'))
+  }, [visible])
+  const pickedCompany = companies.some(([name]) => name === company) ? company : ''
+  const inCompany = useMemo(() => (pickedCompany ? visible.filter((bundle) => bundle.all[0].company === pickedCompany) : visible), [visible, pickedCompany])
+
   const counts = useMemo(() => {
     const result = { in: 0, work: 0, done: 0, out: 0 } as Record<GroupKey, number>
-    for (const bundle of visible) result[bundle.stage] += 1
+    for (const bundle of inCompany) result[bundle.stage] += 1
     return result
-  }, [visible])
+  }, [inCompany])
 
   // 오늘·이전 미완료는 작업중 → 입고 → 작업완료 → 출고 순, 완료 이력은 최근에 끝난 것부터.
   const bundles = useMemo(
-    () => visible
+    () => inCompany
       .filter((bundle) => group === 'all' || bundle.stage === group)
       .sort((a, b) => (view === 'history' ? 0 : STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)) || b.updatedAt.localeCompare(a.updatedAt)),
-    [visible, group, view],
+    [inCompany, group, view],
   )
   const stageTabs = GROUPS.filter((item) => (VIEWS.find((entry) => entry.key === view)!.stages as readonly string[]).includes(item.key))
 
@@ -274,203 +299,214 @@ export function MobileStatusBoard() {
   const active = GROUPS.find((item) => item.key === group)
 
   const updatedText = updatedAt ? new Date(updatedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : ''
+  const placeText = floor === 'all' ? '전체 층' : `${floor}층 · ${line === NO_LINE ? '라인 미지정' : line ? lineName(Number(floor), line) : '전체 라인'}`
+  const chip = (selected: boolean) => cn(
+    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold transition-colors',
+    selected ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-white text-slate-600 ring-1 ring-slate-200 active:bg-slate-50 dark:bg-card dark:text-slate-300 dark:ring-white/10',
+  )
+  const choice = (selected: boolean) => cn(
+    'h-11 rounded-xl text-sm font-bold transition-colors',
+    selected ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 text-slate-600 active:bg-slate-200 dark:bg-white/5 dark:text-slate-300',
+  )
 
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-slate-100 dark:bg-background">
-      {/* 머리: 제목 · 알림/새로고침/로그아웃 */}
-      <header className="sticky top-0 z-10 bg-slate-900 px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] text-white sm:px-6 sm:pb-4">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="min-w-0 flex-1 sm:flex-none">
-            <p className="text-[11px] font-semibold tracking-[0.18em] text-white/50">WOORI-HIP</p>
-            <h1 className="text-lg font-extrabold leading-tight sm:text-xl">작업 현황</h1>
+    <div
+      className="flex min-h-dvh w-full flex-col bg-slate-50 dark:bg-background"
+      // 창(작업 창 · 고르기 창) 안에서 끄는 것은 새로고침으로 보지 않는다 (포털이라 화면 밖 DOM).
+      onTouchStart={(event) => { pullStart.current = window.scrollY <= 0 && event.currentTarget.contains(event.target as Node) ? event.touches[0].clientY : null }}
+      onTouchMove={(event) => { if (pullStart.current != null) setPull(Math.max(0, Math.min(96, (event.touches[0].clientY - pullStart.current) * 0.5))) }}
+      onTouchEnd={() => { if (pull >= PULL_TRIGGER) void load(); pullStart.current = null; setPull(0) }}
+    >
+      {/* 머리: 제목 · 스캔 · 알림 · 내 메뉴 */}
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-4 pb-2.5 pt-[max(env(safe-area-inset-top),0.625rem)] backdrop-blur dark:border-white/10 dark:bg-card/95 sm:px-6">
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-extrabold leading-tight text-slate-900 dark:text-white">작업 현황</h1>
+            <p className="flex items-center gap-1 text-xs tabular-nums text-slate-400">
+              {refreshing ? <><Loader2 className="h-3 w-3 animate-spin" />새로 읽는 중</> : updatedText ? `${updatedText} 기준 · 당겨서 새로고침` : ''}
+            </p>
           </div>
-          <div className="ml-auto flex items-center gap-1">
-            {updatedText && <span className="mr-1 hidden text-xs tabular-nums text-white/50 sm:inline">{updatedText} 기준</span>}
-            {/* 작업자는 아래 목록에서 고른다. 바코드 스캔은 검사원·관리자만. */}
-            {user?.duty !== 'worker' && (
-              <button
-                type="button"
-                onClick={() => setScanOpen(true)}
-                className="mr-1 inline-flex h-10 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-sm font-bold text-white shadow-sm active:bg-amber-600"
-              >
-                <ScanBarcode className="h-5 w-5" />
-                <span className="hidden sm:inline">바코드 스캔</span>
-              </button>
-            )}
-            {/* PC 화면(/)으로 바꾸기. PC 위쪽의 [모바일] 로 다시 온다. */}
-            <Link
-              href="/"
-              title="PC 화면으로 보기"
-              className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-white/80 active:bg-white/10"
-            >
-              <Monitor className="h-5 w-5" />
-              <span className="hidden sm:inline">PC</span>
-            </Link>
-            {/* 알림: 작업 시작·완료·취소가 생기면 소리 + 화면 알림 (앱을 켜 둔 동안) */}
-            <NotificationBell triggerClassName="h-10 w-10 rounded-full text-white/80 hover:bg-white/10 hover:text-white" />
-            <button type="button" onClick={() => void load()} aria-label="새로고침" className="flex h-10 w-10 items-center justify-center rounded-full text-white/80 active:bg-white/10">
-              <RefreshCw className={cn('h-5 w-5', refreshing && 'animate-spin')} />
+          {/* 작업자는 아래 목록에서 고른다. 바코드 스캔은 검사원·관리자만. */}
+          {user?.duty !== 'worker' && (
+            <button type="button" onClick={() => setScanOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-sm font-bold text-white shadow-sm active:bg-amber-600">
+              <ScanBarcode className="h-5 w-5" />
+              <span className="hidden sm:inline">바코드 스캔</span>
             </button>
-            <button type="button" onClick={logout} aria-label="로그아웃" className="flex h-10 w-10 items-center justify-center rounded-full text-white/80 active:bg-white/10">
-              <LogOut className="h-5 w-5" />
-            </button>
-          </div>
+          )}
+          {/* 알림: 작업 시작·완료·취소가 생기면 소리 + 화면 알림 (앱을 켜 둔 동안) */}
+          <NotificationBell triggerClassName="h-10 w-10 rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10" />
+          <button type="button" onClick={() => setMenuOpen(true)} aria-label="내 메뉴" className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white dark:bg-white dark:text-slate-900">
+            {user?.displayName?.slice(0, 1) ?? '나'}
+          </button>
         </div>
       </header>
 
-      {/* 단계 탭: 전체 · 입고 · 작업중 · 작업완료 · 출고 (숫자 = 입고 건수) */}
-      <nav className="mx-auto w-full max-w-6xl px-3 pt-3 sm:px-6 sm:pt-5">
-        <div className="mb-2 grid grid-cols-3 gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10" role="group" aria-label="보기">
-          {VIEWS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              aria-pressed={view === item.key}
-              onClick={() => { setView(item.key); setGroup('all') }}
-              className={cn(
-                'flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition-colors sm:text-base',
-                view === item.key ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/5',
-              )}
-            >
-              {item.label}
-              <span className={cn('min-w-[1.75rem] rounded-full px-1.5 text-sm tabular-nums', view === item.key ? 'bg-white/25' : 'bg-slate-100 dark:bg-white/10', view !== item.key && item.key === 'old' && byView.old.length > 0 && 'bg-rose-100 text-rose-600')}>
-                {rows ? byView[item.key].length : '–'}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="grid gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10" style={{ gridTemplateColumns: `repeat(${stageTabs.length + 1}, minmax(0, 1fr))` }}>
-          {([{ key: 'all', label: '전체', icon: LayoutGrid, text: 'text-slate-700 dark:text-slate-200' }, ...stageTabs] as const).map((item) => {
-            const Icon = item.icon
-            const selected = group === item.key
-            const count = item.key === 'all' ? visible.length : counts[item.key]
+      {/* 당겨서 새로고침 표시 */}
+      <div className="flex items-end justify-center overflow-hidden text-slate-400" style={{ height: pull }}>
+        <RefreshCw className="mb-2 h-5 w-5" style={{ transform: `rotate(${pull * 4}deg)`, opacity: pull / PULL_TRIGGER }} />
+      </div>
+
+      {/* 고르기: 보기 한 줄 + (층·라인, 단계) 한 줄 */}
+      <nav className="mx-auto w-full max-w-6xl space-y-2.5 px-4 pt-3 sm:px-6 sm:pt-5">
+        <div className="grid grid-cols-3 rounded-xl bg-slate-200/70 p-1 dark:bg-white/5" role="group" aria-label="보기">
+          {VIEWS.map((item) => {
+            const selected = view === item.key
+            const count = rows ? byView[item.key].length : null
             return (
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setGroup(item.key)}
                 aria-pressed={selected}
-                className={cn(
-                  'flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 transition-colors sm:flex-row sm:gap-2 sm:py-2.5',
-                  selected ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900' : 'text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/5',
-                )}
+                onClick={() => { setView(item.key); setGroup('all') }}
+                className={cn('flex h-9 items-center justify-center gap-1.5 rounded-lg text-sm font-bold transition-colors', selected ? 'bg-white text-slate-900 shadow-sm dark:bg-card dark:text-white' : 'text-slate-500 dark:text-slate-400')}
               >
-                <span className="flex items-center gap-1.5">
-                  <Icon className={cn('hidden h-4 w-4 shrink-0 sm:block', !selected && item.text)} />
-                  <span className="truncate text-xs font-bold sm:text-sm">{item.label}</span>
-                </span>
-                <span
-                  className={cn(
-                    'min-w-[1.75rem] rounded-full px-1.5 text-center text-sm font-extrabold tabular-nums sm:text-[13px]',
-                    selected ? 'bg-white/20 dark:bg-slate-900/10' : cn('bg-slate-100 dark:bg-white/10', count > 0 ? item.text : 'text-slate-400'),
-                  )}
-                >
-                  {rows ? count : '–'}
-                </span>
+                {item.label}
+                <span className={cn('tabular-nums', item.key === 'old' && (count ?? 0) > 0 ? 'text-rose-500' : selected ? 'text-slate-400' : 'text-slate-400/80')}>{count ?? '–'}</span>
               </button>
             )
           })}
         </div>
-        {/* 층 고르기: 단계 탭 바로 아래 */}
-        <div className="mt-2 flex gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10" role="group" aria-label="층 선택">
-          {(['all', '1', '2', '3'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={floor === item}
-              onClick={() => { setFloor(item); setLine(0) }}
-              className={cn(
-                'flex-1 rounded-xl py-2 text-sm font-bold transition-colors',
-                floor === item ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900' : 'text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/5',
-              )}
-            >
-              {item === 'all' ? '전체' : `${item}층`}
-            </button>
-          ))}
-        </div>
-        {floor !== 'all' && (
-          <div className="mt-2 flex flex-wrap gap-1 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10" role="group" aria-label="라인 선택">
-            {[{ no: 0, label: '' }, ...linesOf(Number(floor)), { no: NO_LINE, label: '' }].map((item) => (
-              <button
-                key={item.no}
-                type="button"
-                aria-pressed={line === item.no}
-                onClick={() => setLine(item.no)}
-                className={cn(
-                  'flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-bold tabular-nums transition-colors',
-                  line === item.no ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900' : 'text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/5',
-                )}
-              >
-                {item.no === NO_LINE ? '미지정' : item.no ? lineName(Number(floor), item.no) : '전체 라인'}
-              </button>
-            ))}
+        {/* 업체 탭: 지금 보기에 들어 있는 업체만, 건수 많은 순. 업체가 하나뿐이면 감춘다. */}
+        {companies.length > 1 && (
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:px-0" role="tablist" aria-label="업체">
+            {[['', visible.length] as const, ...companies].map(([name, count]) => {
+              const selected = pickedCompany === name
+              return (
+                <button
+                  key={name || 'all'}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setCompany(name)}
+                  className={cn(
+                    'inline-flex h-11 shrink-0 items-center gap-2 rounded-xl px-4 text-[15px] font-bold transition-colors',
+                    selected ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-700 ring-1 ring-slate-200 active:bg-slate-100 dark:bg-card dark:text-slate-200 dark:ring-white/10',
+                  )}
+                >
+                  {name || '전체 업체'}
+                  <span className={cn('rounded-full px-2 text-sm tabular-nums', selected ? 'bg-white/25' : 'bg-slate-100 text-slate-500 dark:bg-white/10')}>{count}</span>
+                </button>
+              )
+            })}
           </div>
         )}
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="층 · 단계">
+          <button type="button" onClick={() => setPlaceOpen(true)} className={cn(chip(floor !== 'all'), 'pr-2.5')}>
+            {placeText}
+            <ChevronDown className="h-4 w-4 opacity-60" />
+          </button>
+          <span className="my-1.5 w-px shrink-0 bg-slate-200 dark:bg-white/10" />
+          {([{ key: 'all', label: '전체', tone: '' }, ...stageTabs] as const).map((item) => {
+            const selected = group === item.key
+            const count = item.key === 'all' ? inCompany.length : counts[item.key]
+            return (
+              <button key={item.key} type="button" aria-pressed={selected} onClick={() => setGroup(item.key)} className={chip(selected)}>
+                {item.tone && <span className={cn('h-2 w-2 rounded-full', item.tone)} />}
+                {item.label}
+                <span className={cn('tabular-nums', selected ? 'opacity-70' : 'text-slate-400')}>{rows ? count : '–'}</span>
+              </button>
+            )
+          })}
+        </div>
       </nav>
 
       {/* 목록 */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-3 pb-24 pt-3 sm:px-6 sm:pt-4">
-        {updatedText && <p className="mb-2 px-1 text-right text-xs tabular-nums text-slate-400 sm:hidden">{updatedText} 기준</p>}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-3 sm:px-6 sm:pt-4">
         {rows === null ? (
           <div className="flex justify-center py-16 text-slate-400"><Loader2 className="h-6 w-6 animate-spin" /></div>
         ) : bundles.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 py-16 text-slate-400 dark:border-white/10">
             <Inbox className="h-8 w-8" />
-            <p className="text-sm font-semibold">{view === 'today' ? '오늘 입고된 ' : view === 'old' ? '이전 날짜의 ' : '완료된 '}{line === NO_LINE ? '라인 미지정 ' : line ? `${lineName(Number(floor), line)} ` : ''}{active ? `${active.label} ` : ''}제품이 없습니다.</p>
+            <p className="px-6 text-center text-sm font-semibold">{view === 'today' ? '오늘 입고된 ' : view === 'old' ? '이전 날짜의 ' : '완료된 '}{line === NO_LINE ? '라인 미지정 ' : line ? `${lineName(Number(floor), line)} ` : ''}{active ? `${active.label} ` : ''}제품이 없습니다.</p>
           </div>
         ) : (
-          <ul className="space-y-3">
-            {bundles.map(({ key, all, total, stage, lines }) => {
-              const stages = STAGE_ORDER.map((name) => ({ stage: GROUPS.find((item) => item.key === name)!, count: all.filter((row) => groupOf(row.status) === name).length })).filter((item) => item.count > 0)
+          <ul className="grid gap-2.5 lg:grid-cols-2">
+            {bundles.map(({ key, all, total, stage, lines, expected }) => {
+              const current = GROUPS.find((item) => item.key === stage)!
               const doneCount = all.filter((row) => groupOf(row.status) === 'done' || groupOf(row.status) === 'out').length
+              const meta = [
+                `${all[0].floor}층`,
+                ...lines.map((no) => `${lineName(Number(all[0].floor), no)}${expected ? ' (예상)' : ''}`),
+                dayText(all[0].receivedAt),
+                `${all.length}롤${total > 0 ? ` · ${total.toLocaleString('ko-KR')} ${all[0].quantityUnit}` : ''}`,
+              ]
               return (
                 <li key={key}>
                   <button
                     type="button"
                     onClick={() => setOpenKey(key)}
-                    className="relative grid w-full grid-cols-2 items-center gap-x-4 gap-y-3 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-4 text-left shadow-sm ring-1 ring-slate-300 transition hover:ring-blue-400 active:bg-slate-50 dark:bg-card dark:ring-white/10 lg:grid-cols-[3.5rem_minmax(0,1.2fr)_8rem_10rem_minmax(0,1fr)_1.5rem]"
+                    className="w-full rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-slate-200 transition active:scale-[0.99] active:bg-slate-50 dark:bg-card dark:ring-white/10"
                   >
-                    <span className={cn('absolute inset-y-0 left-0 w-1.5', GROUPS.find((item) => item.key === stage)?.tone)} />
-                    <span className="justify-self-start">
-                      <span className="inline-block rounded-lg bg-slate-900 px-2.5 py-1 text-sm font-bold text-white dark:bg-white dark:text-slate-900">{all[0].floor}층</span>
-                      {lines.map((no) => (
-                        <span key={no} className="mt-1 block text-xs font-bold text-blue-600 dark:text-blue-300">{lineName(Number(all[0].floor), no)}</span>
-                      ))}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-slate-500 dark:text-slate-400">{all[0].company}</span>
-                      <b className="block break-words text-xl font-extrabold leading-tight tabular-nums text-slate-900 dark:text-white sm:truncate sm:text-2xl">{all[0].product.replace(/\*/g, ' × ')}</b>
-                    </span>
-                    <span>
-                      <span className="block text-xs font-semibold text-slate-400">입고일</span>
-                      <b className="block text-base font-bold tabular-nums text-slate-800 dark:text-slate-100">{dayText(all[0].receivedAt)}</b>
-                    </span>
-                    <span>
-                      <span className="block text-xs font-semibold text-slate-400">수량</span>
-                      <b className="block text-base font-bold tabular-nums text-slate-800 dark:text-slate-100">{all.length}롤{total > 0 && ` · ${total.toLocaleString('ko-KR')} ${all[0].quantityUnit}`}</b>
-                    </span>
-                    <span className="col-span-2 min-w-0 lg:col-span-1">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        {stages.map(({ stage, count }) => (
-                          <span key={stage.key} className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums text-white', stage.tone)}>{stage.label} {count}</span>
-                        ))}
-                        <span className="ml-auto text-xs font-semibold tabular-nums text-slate-500">완료 {doneCount} / {all.length}</span>
+                    <span className="flex items-start gap-3">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-slate-500 dark:text-slate-400">{all[0].company}</span>
+                        <b className="block break-words text-lg font-extrabold leading-snug tabular-nums text-slate-900 dark:text-white">{all[0].product.replace(/\*/g, ' × ')}</b>
                       </span>
-                      <span className="mt-1.5 flex h-2 gap-1" aria-hidden>
+                      <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ring-1', current.soft)}>{current.label}</span>
+                    </span>
+                    <span className="mt-1 block text-[13px] tabular-nums text-slate-500 dark:text-slate-400">{meta.join(' · ')}</span>
+                    <span className="mt-3 flex items-center gap-2.5">
+                      <span className="flex h-1.5 flex-1 gap-0.5" aria-hidden>
                         {all.map((row) => (
                           <span key={row.id} className={cn('h-full flex-1 rounded-full', groupOf(row.status) === 'in' ? 'bg-slate-200 dark:bg-white/10' : GROUPS.find((item) => item.key === groupOf(row.status))?.tone)} />
                         ))}
                       </span>
+                      <span className="text-xs font-semibold tabular-nums text-slate-500">완료 {doneCount}/{all.length}</span>
                     </span>
-                    <ChevronRight className="hidden h-5 w-5 text-slate-400 lg:block" />
                   </button>
                 </li>
               )
             })}
           </ul>
         )}
-        {user && <p className="mt-8 text-center text-[11px] text-slate-400">{user.displayName} 로그인</p>}
       </main>
+
+      {/* 층 · 라인 고르기 */}
+      <Sheet open={placeOpen} onOpenChange={setPlaceOpen}>
+        <SheetContent side="bottom" className="rounded-t-2xl pb-[max(env(safe-area-inset-bottom),1rem)]">
+          <SheetHeader>
+            <SheetTitle>층 · 라인</SheetTitle>
+            <SheetDescription>보고 싶은 층과 라인을 고르세요.</SheetDescription>
+          </SheetHeader>
+          <div className="space-y-4 px-4">
+            <div className="grid grid-cols-4 gap-2">
+              {(['all', '1', '2', '3'] as const).map((item) => (
+                <button key={item} type="button" aria-pressed={floor === item} onClick={() => { setFloor(item); setLine(0); if (item === 'all') setPlaceOpen(false) }} className={choice(floor === item)}>
+                  {item === 'all' ? '전체' : `${item}층`}
+                </button>
+              ))}
+            </div>
+            {floor !== 'all' && (
+              <div>
+                <p className="mb-2 text-xs font-bold text-slate-500">라인</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {[{ no: 0 }, ...linesOf(Number(floor)), { no: NO_LINE }].map((item) => (
+                    <button key={item.no} type="button" aria-pressed={line === item.no} onClick={() => { setLine(item.no); setPlaceOpen(false) }} className={choice(line === item.no)}>
+                      {item.no === NO_LINE ? '미지정' : item.no ? lineName(Number(floor), item.no) : '전체 라인'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* 내 메뉴 */}
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="bottom" className="rounded-t-2xl pb-[max(env(safe-area-inset-bottom),1rem)]">
+          <SheetHeader>
+            <SheetTitle>{user?.displayName ?? '내 메뉴'}</SheetTitle>
+            <SheetDescription>{updatedText ? `${updatedText} 기준 현황` : 'WOORI-HIP'}</SheetDescription>
+          </SheetHeader>
+          <div className="grid gap-2 px-4">
+            <button type="button" onClick={() => { setMenuOpen(false); void load() }} className="flex h-12 items-center gap-3 rounded-xl bg-slate-100 px-4 text-sm font-bold text-slate-700 active:bg-slate-200 dark:bg-white/5 dark:text-slate-200"><RefreshCw className="h-5 w-5" />지금 새로고침</button>
+            {/* PC 화면(/)으로 바꾸기. PC 위쪽의 [모바일] 로 다시 온다. */}
+            <Link href="/" className="flex h-12 items-center gap-3 rounded-xl bg-slate-100 px-4 text-sm font-bold text-slate-700 active:bg-slate-200 dark:bg-white/5 dark:text-slate-200"><Monitor className="h-5 w-5" />PC 화면으로 보기</Link>
+            <button type="button" onClick={logout} className="flex h-12 items-center gap-3 rounded-xl bg-rose-50 px-4 text-sm font-bold text-rose-600 active:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-300"><LogOut className="h-5 w-5" />로그아웃</button>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <WorkDialog target={workTarget ?? bundleTarget} onClose={() => { setWorkTarget(null); setOpenKey(''); void load() }} onChanged={() => void load()} />
       <BarcodeScanDialog

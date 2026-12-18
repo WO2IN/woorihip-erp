@@ -31,7 +31,7 @@ export function PhotoSlot({
   equipmentId: number
   label: string
   photo?: EquipmentPhoto
-  size?: 'default' | 'large'
+  size?: 'default' | 'large' | 'compact'
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -72,6 +72,66 @@ export function PhotoSlot({
       setBusy(false)
       setConfirmDelete(false)
     }
+  }
+
+  if (size === 'compact') {
+    // 사진 보기 줄과 같은 높이의 작은 칸. 교체·삭제는 사진 위 아래쪽에 겹쳐 둔다.
+    return (
+      <div className="relative h-36 w-full overflow-hidden rounded-lg border bg-muted/30">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => inputRef.current?.click()}
+          className={cn('absolute inset-0 flex items-center justify-center', !photo && 'border-dashed text-muted-foreground hover:bg-muted/60')}
+        >
+          {photo ? (
+            <img src={photo.url} alt={label} className="size-full object-cover" />
+          ) : (
+            <span className="flex flex-col items-center gap-1 text-xs">
+              <ImagePlusIcon className="size-5" aria-hidden="true" />
+              추가
+            </span>
+          )}
+        </button>
+        <span className="pointer-events-none absolute left-0 top-0 min-w-6 rounded-br-lg bg-black/75 px-2 py-0.5 text-center text-xs font-bold text-white">{label === '전체 전경' ? '전경' : label}</span>
+        {photo && (
+          <div className="absolute inset-x-1 bottom-1 flex gap-1">
+            <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} className="flex h-7 flex-1 items-center justify-center gap-1 rounded-md bg-white/90 text-xs font-medium shadow hover:bg-white">
+              <RefreshCwIcon className="size-3" aria-hidden="true" />교체
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleDelete}
+                onBlur={() => setConfirmDelete(false)}
+                aria-label={confirmDelete ? '한번 더 눌러 삭제' : '삭제'}
+                className={cn('flex h-7 items-center justify-center rounded-md px-2 text-xs font-medium shadow', confirmDelete ? 'bg-destructive text-white' : 'bg-white/90 text-destructive hover:bg-white')}
+              >
+                <Trash2Icon className="size-3" aria-hidden="true" />{confirmDelete && <span className="ml-1">한번 더</span>}
+              </button>
+            )}
+          </div>
+        )}
+        {busy && (
+          <span className="absolute inset-0 flex items-center justify-center bg-background/70">
+            <Loader2Icon className="size-5 animate-spin" aria-hidden="true" />
+          </span>
+        )}
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) handleFile(file)
+            e.target.value = ''
+          }}
+        />
+      </div>
+    )
   }
 
   return (

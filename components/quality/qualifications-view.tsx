@@ -6,7 +6,9 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Award } from 'lucide-react'
 import { PAGE_SHELL_RELATIVE, PageHeader } from '@/components/shared/page-header'
 import { SectionTabs } from '@/components/shared/section-tabs'
-import { InspectorEvalDraft, InternalAuditorEvalDraft } from '@/components/quality/internal-auditor-eval-draft'
+import { InternalAuditorEvalDraft } from '@/components/quality/internal-auditor-eval-draft'
+import { InspectorEvalDraft } from '@/components/quality/inspector-eval-draft'
+import { MyExams } from '@/components/quality/my-exams'
 import { RecognitionCertificateDraft } from '@/components/quality/recognition-certificate-draft'
 import { QualificationPrintHub } from '@/components/quality/qualification-print-hub'
 import { RenewalCancelView } from '@/components/quality/renewal-cancel-view'
@@ -81,7 +83,7 @@ export function QualificationsView() {
       ) : tab === 'internal-audit' ? (
         <InternalAuditorEvalDraft />
       ) : tab === 'inspector' ? (
-        <InspectorEvalDraft />
+        user?.role === 'admin' ? <InspectorEvalDraft /> : <MyExams />
       ) : tab === 'renewal' ? (
         <RenewalCancelView />
       ) : (

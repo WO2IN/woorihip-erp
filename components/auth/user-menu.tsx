@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth/auth-context'
@@ -13,9 +14,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { ClipboardList, LogOut, User, ShieldCheck, Eye, Pencil, PenLine, Trash2, Upload, Globe, Wrench } from 'lucide-react'
+import { ChevronRight, ClipboardList, Layers, LogOut, User, ShieldCheck, Eye, Pencil, PenLine, Trash2, Upload, Globe, Wrench, X } from 'lucide-react'
 import { SessionUser, RoleChoice } from '@/lib/types'
 
 const ROLE_LABEL: Record<RoleChoice, string> = {
@@ -120,6 +121,7 @@ function AccountDialog({ user, open, onOpenChange, onSaved }: { user: SessionUse
   const [pickedPreview, setPickedPreview] = useState<string | null>(null)
   const [picked, setPicked] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -136,6 +138,7 @@ function AccountDialog({ user, open, onOpenChange, onSaved }: { user: SessionUse
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
       setSavedPreview(null)
+      setEditing(false)
       setPicked(null)
       setPickedPreview((current) => {
         if (current) URL.revokeObjectURL(current)
@@ -145,6 +148,11 @@ function AccountDialog({ user, open, onOpenChange, onSaved }: { user: SessionUse
   }, [open])
 
   const preview = pickedPreview || savedPreview
+  const facts = [
+    { label: '아이디', value: user.username, icon: User },
+    { label: '권한', value: ROLE_LABEL[user.isSystem ? 'system' : user.role], icon: ShieldCheck },
+    { label: '담당 층', value: user.floor ? `${user.floor}층` : '전체', icon: Layers },
+  ]
 
   const save = async () => {
     if (!picked) return
@@ -172,6 +180,7 @@ function AccountDialog({ user, open, onOpenChange, onSaved }: { user: SessionUse
           return url
         })
       }
+      setEditing(false)
       toast.success('서명을 저장했습니다. 흰 배경은 지우고 결재칸 크기에 맞춥니다.')
     } catch {
       toast.error('서명을 저장하지 못했습니다.')
@@ -214,88 +223,88 @@ function AccountDialog({ user, open, onOpenChange, onSaved }: { user: SessionUse
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-5 sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>내 정보</DialogTitle>
-          <DialogDescription>로그인한 계정과 결재에 쓰는 서명입니다.</DialogDescription>
-        </DialogHeader>
-
-        <div className="flex items-center gap-4 rounded-xl border bg-muted/30 p-4">
-          <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xl font-bold text-primary">
-            {user.displayName.slice(0, 1)}
+      <DialogContent showCloseButton={false} className="max-h-[92dvh] gap-0 overflow-y-auto overflow-x-hidden bg-[linear-gradient(115deg,#c3c9d1_0%,#eef1f4_32%,#cfd5dc_55%,#f4f6f8_78%,#bcc3cc_100%)] p-0 text-[#0f1b33] ring-black/15 sm:max-w-[560px]">
+        {/* 명함: 왼쪽 위 로고, 왼쪽 아래 이름, 오른쪽 아래 계정 정보. 서명 줄을 누르면 따로 창이 뜬다. */}
+        <div className="flex min-h-80 flex-col justify-between gap-8 p-7">
+          <div className="flex items-start justify-between">
+            <Image src="/new-logo.png" alt="WOORI" width={1621} height={970} className="-ml-3 -mt-3 h-20 w-auto object-contain" />
+            <DialogTitle className="sr-only">내 정보</DialogTitle>
+            <DialogClose aria-label="닫기" className="-mr-4 -mt-4 flex size-10 items-center justify-center rounded-lg text-slate-700 outline-none transition-colors hover:bg-black/10 hover:text-black focus-visible:ring-2 focus-visible:ring-[#0b4fd0]">
+              <X className="size-4" />
+            </DialogClose>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <p className="truncate text-lg font-semibold">{user.displayName}</p>
-              <span className={`inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] font-medium ${ROLE_COLOR[user.isSystem ? 'system' : user.role]}`}>
-                {ROLE_ICON[user.isSystem ? 'system' : user.role]}
-                {ROLE_LABEL[user.isSystem ? 'system' : user.role]}
-              </span>
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0 border-l-4 border-[#ff8a1c] pl-3">
+              <DialogDescription className="text-sm font-medium text-slate-700">{user.department || '부서 미지정'}</DialogDescription>
+              <p className="mt-1 flex items-baseline gap-2">
+                <span className="truncate text-3xl font-bold leading-tight">{user.displayName}</span>
+                {user.jobTitle && <span className="shrink-0 text-lg font-medium text-slate-700">{user.jobTitle}</span>}
+              </p>
             </div>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {user.username}
-              {user.floor ? ` · ${user.floor}층 담당` : ''}
-            </p>
+            <div className="w-full shrink-0 sm:w-48">
+              <dl className="space-y-1.5 text-sm">
+                {facts.map(({ label, value, icon: Icon }) => (
+                  <div key={label} className="flex items-center gap-2">
+                    <dt className="flex w-20 shrink-0 items-center gap-1.5 text-slate-600"><Icon className="size-3.5 text-[#0b4fd0]" />{label}</dt>
+                    <dd className="min-w-0 truncate font-semibold" title={value}>{value}</dd>
+                  </div>
+                ))}
+                <div className="flex items-center gap-2">
+                  <dt className="flex w-20 shrink-0 items-center gap-1.5 text-slate-600"><PenLine className="size-3.5 text-[#0b4fd0]" />서명</dt>
+                  <dd>
+                    <button type="button" title={user.hasSignature ? '서명 바꾸기' : '서명 올리기'} onClick={() => setEditing(true)}
+                      className="-mx-1.5 -my-1 flex items-center gap-0.5 rounded-md px-1.5 py-1 font-semibold text-[#0b4fd0] outline-none transition-colors hover:bg-black/10 focus-visible:bg-black/10">
+                      {user.hasSignature ? '등록됨' : '미등록'}
+                      <ChevronRight className="size-4" />
+                    </button>
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </div>
         </div>
 
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
+        {/* 서명 수정 창 (닫으면 고르던 그림은 버린다) */}
+        <Dialog open={editing} onOpenChange={(next) => { setEditing(next); if (!next) pick(null) }}>
+          <DialogContent className="gap-4 p-5 sm:max-w-md">
             <div>
-              <p className="text-sm font-semibold">서명</p>
-              <p className="text-xs text-muted-foreground">결재칸의 서명하기를 누르면 이 서명이 들어갑니다.</p>
+              <DialogTitle className="text-base font-bold">결재 서명</DialogTitle>
+              <DialogDescription className="mt-1.5">결재칸에 들어가는 서명입니다.</DialogDescription>
             </div>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${preview ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300' : 'bg-muted text-muted-foreground'}`}>
-              {picked ? '저장 전' : preview ? '등록됨' : '미등록'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-3">
-            <div
-              className="flex h-32 items-center justify-center rounded-lg border"
-              style={{ backgroundColor: '#ffffff', backgroundImage: 'linear-gradient(45deg, #f1f5f9 25%, transparent 25%), linear-gradient(-45deg, #f1f5f9 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f1f5f9 75%), linear-gradient(-45deg, transparent 75%, #f1f5f9 75%)', backgroundSize: '16px 16px', backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0' }}
-            >
-              {preview
-                ? <img src={preview} alt={`${user.displayName} 서명`} className="max-h-28 max-w-[90%] object-contain" />
-                : (
-                  <div className="flex flex-col items-center gap-1 text-muted-foreground">
-                    <PenLine className="size-5" />
-                    <p className="text-sm">아직 서명이 없습니다.</p>
-                  </div>
-                )}
-            </div>
-            <div className="flex flex-col overflow-hidden rounded-lg border bg-white text-black">
-              <span className="border-b py-1 text-center text-[10px] font-semibold text-slate-500">결재칸</span>
-              <div className="flex flex-1 items-center justify-center p-1.5">
+            {/* 서류의 서명란: 밑줄 위에 서명을 놓는다. 서명이 검은색이라 종이는 희게 둔다. */}
+            <div className="flex h-44 flex-col rounded-lg border bg-white px-5 pb-3 text-slate-500">
+              <div className="flex min-h-0 flex-1 items-end justify-center border-b border-slate-400">
                 {preview
-                  ? <img src={preview} alt="" className="max-h-full max-w-full object-contain" />
-                  : <span className="text-[10px] text-slate-400">미리보기</span>}
+                  ? <img src={preview} alt={`${user.displayName} 서명`} className="max-h-32 max-w-[90%] object-contain" />
+                  : <p className="pb-12 text-sm">아직 서명이 없습니다.</p>}
               </div>
+              <p className="mt-2 truncate text-center text-xs">{picked ? `${picked.name} (저장 전)` : [user.displayName, user.jobTitle].filter(Boolean).join(' ')}</p>
             </div>
-          </div>
-
-          <label className="relative flex cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-lg border border-dashed px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary">
-            <Upload className="size-4" />
-            <span className="truncate">{picked ? picked.name : preview ? '다른 서명으로 바꾸기' : '서명 그림 올리기'}</span>
-            <input
-              key={savedPreview ? 'saved' : 'empty'}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="absolute inset-0 cursor-pointer opacity-0"
-              onChange={(event) => pick(event.target.files?.[0] ?? null)}
-            />
-          </label>
-        </section>
-
-        <DialogFooter className="sm:justify-between">
-          {savedPreview
-            ? <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={remove} disabled={saving}><Trash2 className="size-4" />서명 삭제</Button>
-            : <span />}
-          <div className="flex gap-2">
-            {picked && <Button type="button" variant="outline" onClick={() => pick(null)} disabled={saving}>취소</Button>}
-            <Button type="button" onClick={save} disabled={!picked || saving}>{saving ? '저장 중' : '서명 저장'}</Button>
-          </div>
-        </DialogFooter>
+            <div className="flex justify-end gap-2">
+              {picked ? (
+                <>
+                  <Button type="button" variant="outline" className="h-10" onClick={() => pick(null)} disabled={saving}>취소</Button>
+                  <Button type="button" className="h-10" onClick={save} disabled={saving}>{saving ? '저장 중' : '서명 저장'}</Button>
+                </>
+              ) : (
+                <>
+                  {savedPreview && <Button type="button" variant="ghost" className="h-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={remove} disabled={saving}><Trash2 className="size-4" />서명 삭제</Button>}
+                  <label className="relative flex h-10 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors focus-within:ring-2 focus-within:ring-ring/50 hover:bg-primary/90">
+                    <Upload className="size-4" />
+                    {savedPreview ? '서명 바꾸기' : '서명 올리기'}
+                    <input
+                      key={savedPreview ? 'saved' : 'empty'}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="absolute inset-0 cursor-pointer opacity-0"
+                      onChange={(event) => pick(event.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   )

@@ -218,7 +218,6 @@
   animation: fadeInScale 0.2s ease-out both;
 }
 
-
 @media print {
   .app-shell,
   .app-shell-column,
@@ -1460,134 +1459,6 @@
     margin: 8mm;
   }
 
-  .temp-humidity-page main.print-page {
-    height: auto !important;
-    min-height: 0 !important;
-    gap: 4px !important;
-  }
-
-  .temp-humidity-page .print-banner {
-    padding: 8px 10px !important;
-    flex-shrink: 0 !important;
-  }
-
-  .temp-humidity-page .print-banner .print-logo {
-    width: 108px !important;
-  }
-
-  .temp-humidity-page .print-banner h1 {
-    font-size: 17px !important;
-    line-height: 1.25 !important;
-  }
-
-  .temp-humidity-page .print-banner p {
-    font-size: 10px !important;
-    line-height: 1.3 !important;
-  }
-
-  .temp-humidity-page .print-banner .print-compact-label {
-    font-size: 10px !important;
-    padding: 2px 6px !important;
-  }
-
-  .temp-humidity-page .print-banner .print-compact-input {
-    height: 26px !important;
-    width: 72px !important;
-    font-size: 10px !important;
-  }
-
-  .temp-humidity-page .print-sheet,
-  .temp-humidity-page .temp-humidity-chart {
-    break-inside: avoid;
-  }
-
-  .temp-humidity-page .temp-humidity-body {
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 0 0 auto !important;
-    min-height: 0 !important;
-    height: auto !important;
-    gap: 0 !important;
-  }
-
-  .temp-humidity-page table {
-    font-size: 10px !important;
-  }
-
-  .temp-humidity-page th,
-  .temp-humidity-page td {
-    padding: 3px 4px !important;
-  }
-
-  .temp-humidity-page input {
-    height: 20px !important;
-    min-height: 0 !important;
-    font-size: 10px !important;
-  }
-
-  .temp-humidity-page .temp-humidity-chart {
-    display: flex !important;
-    flex-direction: column !important;
-    height: auto !important;
-    min-height: 0 !important;
-    padding: 6px 8px 2px !important;
-    gap: 4px !important;
-    flex: 0 0 auto !important;
-  }
-
-  .temp-humidity-page .temp-humidity-chart h2 {
-    font-size: 11px !important;
-    margin: 0 !important;
-  }
-
-  .temp-humidity-page .temp-humidity-print-chart {
-    height: 46mm !important;
-    min-height: 46mm !important;
-    max-height: 46mm !important;
-    aspect-ratio: auto !important;
-    flex: 0 0 auto !important;
-  }
-
-  .temp-humidity-page .temp-humidity-print-chart>[data-slot="chart"],
-  .temp-humidity-page .temp-humidity-print-chart>div {
-    height: 100% !important;
-    min-height: 0 !important;
-    max-height: 46mm !important;
-    width: 100% !important;
-    aspect-ratio: auto !important;
-  }
-
-  .temp-humidity-page .temp-humidity-print-chart svg {
-    height: 100% !important;
-    max-height: 46mm !important;
-  }
-
-  .temp-humidity-page .temp-humidity-table-wrap {
-    min-height: 0 !important;
-    margin-top: 0 !important;
-    flex: 0 0 auto !important;
-  }
-
-  .temp-humidity-page .print-sheet {
-    overflow: visible !important;
-    min-height: 0 !important;
-    margin-top: 0 !important;
-  }
-
-  .temp-humidity-page .print-only {
-    display: table !important;
-  }
-
-  .temp-humidity-page .print-sheet table.print-only {
-    font-size: 10px !important;
-  }
-
-  .temp-humidity-page .print-only th,
-  .temp-humidity-page .print-only td {
-    padding: 5px 4px !important;
-    font-size: 10px !important;
-  }
-
   html,
   body {
     background: white !important;
@@ -1614,10 +1485,6 @@
     color: inherit !important;
   }
 
-  .monthly-cell {
-    background-color: #fde68a !important;
-  }
-
   .no-break {
     break-inside: avoid;
   }
@@ -1638,14 +1505,6 @@
     flex: 0 0 auto !important;
   }
 
-  .print-page>.print-sheet-wrapper {
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-  }
-
-  .print-sheet-wrapper>.print-sheet,
   .print-page>.print-sheet {
     flex: 1 1 0 !important;
     min-height: 0 !important;
@@ -1742,65 +1601,6 @@
     font-size: 9px !important;
   }
 
-  .print-photo-box {
-    flex: 0 0 auto !important;
-    max-height: none !important;
-    border: 1.5px solid #000 !important;
-    padding: 4px 6px !important;
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    align-items: flex-start !important;
-    gap: 4px !important;
-    overflow: hidden !important;
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-  }
-
-  .print-photo-box figure {
-    float: none !important;
-    margin: 0 !important;
-    min-width: 0 !important;
-  }
-
-  .print-photo-overview {
-    flex: 0 0 48mm !important;
-    width: 48mm !important;
-  }
-
-  .print-photo-parts {
-    display: flex !important;
-    flex: 1 1 0 !important;
-    flex-wrap: nowrap !important;
-    min-width: 0 !important;
-    gap: 2px !important;
-  }
-
-  .print-photo-parts figure {
-    flex: 0 1 28mm !important;
-    width: 28mm !important;
-    max-width: 28mm !important;
-  }
-
-  .print-photo-box figcaption {
-    font-size: 7px !important;
-    line-height: 1.2 !important;
-  }
-
-  .print-photo-box img {
-    height: auto !important;
-    width: 100% !important;
-    max-width: none !important;
-    object-fit: cover !important;
-  }
-
-  .print-photo-overview img {
-    aspect-ratio: 16 / 10 !important;
-  }
-
-  .print-photo-parts img {
-    aspect-ratio: 1 !important;
-  }
-
   .print-sheet {
     box-shadow: none !important;
     border: 1.5px solid #000 !important;
@@ -1821,19 +1621,20 @@
     text-align: center !important;
   }
 
-  .print-page table,
-  .print-page th,
-  .print-page td,
+  /* 점검표 새 양식(.checksheet-print-form)은 선 굵기·색을 직접 정하므로 빼 둔다 */
+  .print-page table:not(.checksheet-print-form table),
+  .print-page th:not(.checksheet-print-form th),
+  .print-page td:not(.checksheet-print-form td),
   .print-page .print-compact-box {
     border-color: #000 !important;
   }
 
-  .print-page table {
+  .print-page table:not(.checksheet-print-form table) {
     border: 1.5px solid #000 !important;
   }
 
-  .print-page th,
-  .print-page td {
+  .print-page th:not(.checksheet-print-form th),
+  .print-page td:not(.checksheet-print-form td) {
     border-width: 1.5px !important;
   }
 
@@ -1841,38 +1642,6 @@
     height: 15px !important;
     width: 16px !important;
     min-width: 16px !important;
-  }
-
-  .print-category-cell {
-    width: 58px !important;
-    min-width: 58px !important;
-    white-space: nowrap !important;
-  }
-
-.print-content-cell {
-  min-width: 0 !important;
-  width: 180px !important;
-  }
-
-  .print-content-cell input {
-  width: 100% !important;
-  min-width: 0 !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-  font-size: 7px !important;
-  letter-spacing: -0.25px !important;
-  }
-
-  .print-method-cell {
-    width: 64px !important;
-    min-width: 64px !important;
-    white-space: nowrap !important;
-  }
-
-  .print-cycle-cell {
-    width: 52px !important;
-    min-width: 52px !important;
-    white-space: nowrap !important;
   }
 
   .print-compact-select {
@@ -1886,192 +1655,9 @@
   }
 
   /* 온/습도 인쇄 — 공통 print 규칙보다 아래에서 다시 덮어씀 */
-  .temp-humidity-page main.print-page {
-    height: auto !important;
-    min-height: 0 !important;
-    gap: 3px !important;
-    padding: 0 !important;
-  }
-
-  .temp-humidity-page .print-compact-box.print-banner {
-    padding: 10px 12px !important;
-    gap: 8px !important;
-  }
-
-  .temp-humidity-page .print-banner .print-logo {
-    width: 120px !important;
-    height: auto !important;
-  }
-
-  .temp-humidity-page .print-banner h1 {
-    font-size: 18px !important;
-    line-height: 1.25 !important;
-  }
-
-  .temp-humidity-page .print-banner p {
-    font-size: 11px !important;
-    line-height: 1.35 !important;
-  }
-
-  .temp-humidity-page .print-banner .print-compact-label {
-    font-size: 10px !important;
-    padding: 2px 8px !important;
-  }
-
-  .temp-humidity-page .print-banner .print-compact-input {
-    height: 28px !important;
-    width: 76px !important;
-    font-size: 10px !important;
-  }
-
-  .temp-humidity-page .temp-humidity-body {
-    flex: none !important;
-    flex-grow: 0 !important;
-    min-height: 0 !important;
-    height: auto !important;
-    gap: 0 !important;
-  }
-
-  .temp-humidity-page .temp-humidity-chart {
-    flex: none !important;
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    padding: 6px 8px 0 !important;
-    gap: 0 !important;
-  }
-
-  .temp-humidity-page .temp-humidity-print-chart {
-    display: block !important;
-    flex: none !important;
-    height: 42mm !important;
-    max-height: 42mm !important;
-    min-height: 0 !important;
-    aspect-ratio: auto !important;
-  }
-
-  .temp-humidity-page .temp-humidity-print-chart .recharts-responsive-container,
-  .temp-humidity-page .temp-humidity-print-chart>div {
-    height: 42mm !important;
-    max-height: 42mm !important;
-    min-height: 0 !important;
-    width: 100% !important;
-  }
-
-  .temp-humidity-page .temp-humidity-print-chart svg {
-    max-height: 42mm !important;
-  }
-
-  .temp-humidity-page .temp-humidity-table-wrap {
-    flex: none !important;
-    margin-top: 0 !important;
-    padding-top: 0 !important;
-    gap: 0 !important;
-  }
-
-  .temp-humidity-page .temp-humidity-table-wrap .print-sheet {
-    flex: none !important;
-    height: auto !important;
-    min-height: 0 !important;
-    margin-top: 0 !important;
-  }
-
-  .temp-humidity-page .temp-humidity-table-wrap .print-sheet table {
-    height: auto !important;
-  }
 
   /* ID 선택자 — 공통 .print-page(100vh) / h1(13px) 보다 우선 */
-  #temp-humidity-print-sheet.print-page {
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    gap: 3px !important;
-    padding: 0 !important;
-  }
 
-  #temp-humidity-print-sheet .temp-humidity-body {
-    flex: none !important;
-    flex-grow: 0 !important;
-    min-height: 0 !important;
-    height: auto !important;
-    gap: 0 !important;
-  }
-
-  #temp-humidity-print-sheet .print-compact-box.print-banner {
-    padding: 3px 8px !important;
-    gap: 6px !important;
-    flex-shrink: 0 !important;
-  }
-
-  #temp-humidity-print-sheet .print-banner .print-logo {
-    width: 58px !important;
-    max-width: 58px !important;
-    height: auto !important;
-    max-height: 26px !important;
-  }
-
-  #temp-humidity-print-sheet .print-banner h1 {
-    font-size: 13px !important;
-    line-height: 1.15 !important;
-  }
-
-  #temp-humidity-print-sheet .print-banner p {
-    font-size: 8px !important;
-    line-height: 1.2 !important;
-  }
-
-  #temp-humidity-print-sheet .temp-humidity-chart {
-    flex: none !important;
-    flex-grow: 0 !important;
-    height: auto !important;
-    max-height: none !important;
-    min-height: 0 !important;
-    padding: 6px 8px 0 !important;
-    gap: 2px !important;
-    overflow: hidden !important;
-  }
-
-  #temp-humidity-print-sheet .temp-humidity-print-chart[data-slot='chart'] {
-    display: block !important;
-    flex: none !important;
-    aspect-ratio: unset !important;
-    height: 42mm !important;
-    max-height: 42mm !important;
-    min-height: 0 !important;
-    width: 100% !important;
-  }
-
-  #temp-humidity-print-sheet .temp-humidity-print-chart .recharts-responsive-container {
-    height: 42mm !important;
-    max-height: 42mm !important;
-    min-height: 0 !important;
-    width: 100% !important;
-  }
-
-  #temp-humidity-print-sheet .temp-humidity-print-chart svg.recharts-surface {
-    max-height: 42mm !important;
-  }
-
-  #temp-humidity-print-sheet .temp-humidity-table-wrap {
-    flex: none !important;
-    margin-top: 0 !important;
-    padding-top: 0 !important;
-  }
-
-  #temp-humidity-print-sheet .temp-humidity-table-wrap .print-sheet {
-    flex: none !important;
-    height: auto !important;
-    min-height: 0 !important;
-    margin-top: 0 !important;
-  }
-
-  #temp-humidity-print-sheet .temp-humidity-table-wrap .print-sheet table {
-    height: auto !important;
-  }
-
-  .temp-humidity-page {
-    min-height: 0 !important;
-  }
 }
 
 /* 입고분 상세와 같은 카드·표. 점검표(border-collapse)는 그대로 둔다. */
@@ -2107,7 +1693,6 @@ table:not(.border-collapse) thead th {
   size: A4 landscape;
   margin: 4mm;
 }
-
 
 /* 출력 시트가 화면에 떠 있을 때도 표가 남은 높이를 채운다 */
 body.kpi-close-print-delivery .app-shell-main {
@@ -2520,63 +2105,10 @@ body.kpi-close-print-delivery .kpi-close-report td {
     padding: 0 !important;
   }
 
-  .checksheet-print-page .print-grid,
-  .checksheet-print-page .print-sheet-wrapper {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    gap: 0 !important;
-  }
-
-  .checksheet-print-page .print-sheet {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-  }
-
-  .checksheet-print-page .print-sheet table {
-    height: 100% !important;
-    font-size: 9px !important;
-  }
-
-  .checksheet-print-page .print-day-cell {
-    height: auto !important;
-    font-size: 9px !important;
-  }
-
-  .checksheet-print-page .print-content-cell input {
-    font-size: 8.5px !important;
-  }
-
-  .checksheet-print-page .print-photo-box {
-    max-height: 62mm !important;
-    gap: 2mm !important;
-    padding: 2mm 3mm !important;
-  }
-
-  .checksheet-print-page .print-photo-overview {
-    flex: 0 0 76mm !important;
-    width: 76mm !important;
-  }
-
-  .checksheet-print-page .print-photo-parts {
-    gap: 1.5mm !important;
-  }
-
-  .checksheet-print-page .print-photo-parts figure {
-    flex: 1 1 0 !important;
-    width: auto !important;
-    max-width: 42mm !important;
-  }
-
-  .checksheet-print-page .print-photo-box figcaption {
-    font-size: 8px !important;
-  }
-
   /* 점검표(3정 5S · 설비 일상점검 · 온/습도)는 무조건 A4 가로 1장.
      앱 껍데기의 하단 여백(pb-10)이 인쇄에도 남아 빈 2장째가 생기던 문제를 막고,
      껍데기 높이를 한 장(210mm - 여백 8mm)에 고정해 넘치는 내용은 잘라낸다. */
-  body:has(.checksheet-print-page) .app-shell,
-  body:has(.temp-humidity-page) .app-shell {
+  body:has(.checksheet-print-page) .app-shell {
     height: 200mm !important;
     min-height: 0 !important;
     max-height: 200mm !important;
@@ -2586,9 +2118,7 @@ body.kpi-close-print-delivery .kpi-close-report td {
   }
 
   body:has(.checksheet-print-page) .app-shell-column,
-  body:has(.temp-humidity-page) .app-shell-column,
-  body:has(.checksheet-print-page) .app-shell-main,
-  body:has(.temp-humidity-page) .app-shell-main {
+  body:has(.checksheet-print-page) .app-shell-main {
     height: auto !important;
     min-height: 0 !important;
     max-height: 200mm !important;
@@ -2596,8 +2126,7 @@ body.kpi-close-print-delivery .kpi-close-report td {
     overflow: hidden !important;
   }
 
-  body:has(.checksheet-print-page),
-  body:has(.temp-humidity-page) {
+  body:has(.checksheet-print-page) {
     height: auto !important;
     max-height: 200mm !important;
     overflow: hidden !important;
@@ -3100,7 +2629,6 @@ html.embed-preview .outgoing-sheet-scroll {
   }
 }
 
-
 /* 계측기 사내 검교정 성적서: 인쇄할 때만 종이 양식(.gauge-check-sheet)을 보여 주고 화면의 나머지는 숨긴다 */
 .gauge-check-sheet {
   display: none;
@@ -3125,4 +2653,44 @@ html.embed-preview .outgoing-sheet-scroll {
   body.gauge-check-print .gauge-check-sheet {
     display: block;
   }
+}
+
+/* ── 검사원 평가: R&R 게이지 · 외관검사 서식 인쇄 ─────────────────────────────
+   서식(.skill-print-area)만 남기고 나머지 화면은 모두 숨긴다. 서식 쪽 이름표(data-page)로 용지를 정한다. */
+@page skill-rr { size: A4 landscape; margin: 8mm; }
+@page skill-visual { size: A4 portrait; margin: 8mm; }
+
+@media print {
+  body.skill-sheet-print {
+    margin: 0 !important;
+    background: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.skill-sheet-print *:not(:has(.skill-print-area)):not(.skill-print-area):not(.skill-print-area *) {
+    display: none !important;
+  }
+
+  body.skill-sheet-print *:has(.skill-print-area) {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+    transform: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+
+  body.skill-sheet-print .skill-print-area[data-page='rr'] { page: skill-rr; }
+  body.skill-sheet-print .skill-print-area[data-page='visual'] { page: skill-visual; }
+  body.skill-sheet-print .skill-print-area { box-shadow: none !important; overflow: visible !important; }
+  body.skill-sheet-print .skill-print-area .no-print { display: none !important; }
+  body.skill-sheet-print .skill-print-area .skill-break { break-before: page; page-break-before: always; }
+  body.skill-sheet-print .skill-print-area tr { break-inside: avoid; }
 }

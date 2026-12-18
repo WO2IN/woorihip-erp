@@ -19,8 +19,8 @@ const TAB_TO_CARD_TITLE: Record<string, string> = {
   liquid: '액분석',
 }
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ floor?: string; tab?: string }> }) {
-  const { floor: rawFloor, tab: rawTab } = await searchParams
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ floor?: string; tab?: string; m?: string }> }) {
+  const { floor: rawFloor, tab: rawTab, m } = await searchParams
   const initialTabTitle = rawTab ? TAB_TO_CARD_TITLE[rawTab] : undefined
   const actor = await currentActor()
   const home = actor?.floor && actor.role !== 'admin' ? String(actor.floor) : null
@@ -189,6 +189,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         month={month}
         todayLabel={`${today.month}월 ${today.day}일`}
         initialTabTitle={initialTabTitle}
+        phone={m === '1'}
       />
     </div>
   )

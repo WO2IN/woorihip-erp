@@ -24,9 +24,9 @@ interface EmergencyActionCardProps {
 export function EmergencyActionCard({ equipmentId, equipment, guides, histories, canManage = false }: EmergencyActionCardProps) {
   const [escalationNote, setEscalationNote] = useState(equipment.escalationNote ?? '')
 
-  async function handleAddGuide() {
+  async function handleAddGuide(fields: Record<string, string> = {}) {
     try {
-      await createEquipmentEmergencyGuide(equipmentId, { sortOrder: guides.length })
+      await createEquipmentEmergencyGuide(equipmentId, { ...fields, sortOrder: guides.length })
     } catch (error) {
       console.error('[v0] add emergency guide error:', error)
       toast.error('추가에 실패했습니다.')
@@ -41,9 +41,9 @@ export function EmergencyActionCard({ equipmentId, equipment, guides, histories,
     await deleteEquipmentEmergencyGuide(id, equipmentId)
   }
 
-  async function handleAddHistory() {
+  async function handleAddHistory(fields: Record<string, string> = {}) {
     try {
-      await createEquipmentEmergencyHistory(equipmentId, { sortOrder: histories.length })
+      await createEquipmentEmergencyHistory(equipmentId, { ...fields, sortOrder: histories.length })
     } catch (error) {
       console.error('[v0] add emergency history error:', error)
       toast.error('추가에 실패했습니다.')

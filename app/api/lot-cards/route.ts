@@ -22,8 +22,10 @@ export async function GET(req: NextRequest) {
   if ('response' in auth) return auth.response
   // ?lines=1: 라인을 고른 롤만, 라인 번호와 어느 입고·바코드인지만 보낸다 (작업 현황 화면의 라인별 보기).
   if (req.nextUrl.searchParams.get('lines')) {
-    const cards = await findRecords<LotCardRecord & { inventoryId?: string; barcode?: string; workLine?: number }>(COLLECTION, (row) => !!row.workLine)
-    return NextResponse.json({ data: cards.map(({ inventoryId, barcode, workLine }) => ({ inventoryId, barcode, workLine })) })
+    type LineRow = LotCardRecord & { inventoryId?: string; barcode?: string; workLine?: number; partner?: string; product?: string; spec?: string; workStartedAt?: string; createdAt?: string }
+    const cards = await findRecords<LineRow>(COLLECTION, (row) => !!row.workLine)
+    // partner·product·at: 같은 업체·품명이 전에 어느 라인에서 작업됐는지 알아내는 데 쓴다 (라인 자동 제안).
+    return NextResponse.json({ data: cards.map(({ inventoryId, barcode, workLine, floor, partner, product, spec, workStartedAt, createdAt }) => ({ inventoryId, barcode, workLine, floor, partner, product: product || spec, at: workStartedAt || createdAt || '' })) })
   }
   // ?barcode= 를 주면 그 바코드의 이력카드만 보낸다 (현장 작업 칸 등에서 전체 목록을 받지 않도록).
   const barcode = (req.nextUrl.searchParams.get('barcode') ?? '').trim().toUpperCase()

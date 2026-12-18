@@ -145,6 +145,8 @@ export const INSPECTOR_PAPERS: ExamPaper[] = [
 export const INSPECTOR_SET_OPERATION = [
   '신규 자격 : 1안 (교육 직후 이해도 확인)',
   '연 1회 재평가 : 2안 (검사 적용 능력 확인)',
+  '도금두께 측정 담당 : 3안 (R&R 게이지)',
+  '도금제품 외관 판정 담당 : 4안 (외관검사)',
   '불합격 시 다른 세트로 재시험',
 ] as const
 

@@ -161,7 +161,7 @@ export async function getDailyCheckItems(equipmentId: number) {
 
 export async function createDailyCheckItem(
   equipmentId: number,
-  data: { itemNo: number; content: string; area?: string; method?: string; cycle?: string; sortOrder?: number },
+  data: { itemNo: number; content: string; area?: string; method?: string; cycle?: string; valueInput?: boolean; sortOrder?: number },
 ) {
   await manageEquipment(equipmentId)
   const created = await insertRow("dailyCheckItems", {
@@ -171,6 +171,7 @@ export async function createDailyCheckItem(
     area: data.area?.trim() || "",
     method: data.method?.trim() || "육안",
     cycle: data.cycle?.trim() || "일",
+    valueInput: data.valueInput === true,
     sortOrder: data.sortOrder ?? data.itemNo,
   })
   revalidatePath(`/checksheets/daily/${equipmentId}`)
@@ -180,7 +181,7 @@ export async function createDailyCheckItem(
 export async function updateDailyCheckItem(
   id: number,
   equipmentId: number,
-  data: { itemNo?: number; content?: string; area?: string; method?: string; cycle?: string },
+  data: { itemNo?: number; content?: string; area?: string; method?: string; cycle?: string; valueInput?: boolean },
 ) {
   await manageEquipment(equipmentId)
   await updateById("dailyCheckItems", id, {
@@ -189,6 +190,7 @@ export async function updateDailyCheckItem(
     ...(data.area !== undefined ? { area: data.area.trim() } : {}),
     ...(data.method !== undefined ? { method: data.method?.trim() || "육안" } : {}),
     ...(data.cycle !== undefined ? { cycle: data.cycle?.trim() || "일" } : {}),
+    ...(data.valueInput !== undefined ? { valueInput: data.valueInput } : {}),
   })
   revalidatePath(`/checksheets/daily/${equipmentId}`)
 }

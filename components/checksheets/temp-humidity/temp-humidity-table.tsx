@@ -20,6 +20,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { DayHead, headCell } from '@/components/checksheets/sheet-parts'
 import { scrollToTodayColumn } from '@/components/checksheets/scroll-to-today'
 
 interface TempHumidityEntry {
@@ -37,6 +38,7 @@ interface TempHumidityTableProps {
   month: number
   entries: TempHumidityEntry[]
   manager?: string
+  limits: Record<'temperature' | 'humidity', { lower: number; upper: number }>
   holidays?: number[]
   workdays?: number[]
   onToggleHoliday?: (day: number) => void
@@ -44,7 +46,7 @@ interface TempHumidityTableProps {
 }
 
 const numberInputClassName =
-  'h-8 rounded-none border-0 px-1 text-center text-xs shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:bg-muted/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
+  'h-10 rounded-none border-0 px-0 text-center text-sm shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:bg-muted/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
 
 function randomInRange(min: number, max: number): string {
   if (min > max) [min, max] = [max, min]
@@ -66,6 +68,7 @@ export function TempHumidityTable({
   month,
   entries,
   manager = '',
+  limits,
   holidays = [],
   workdays = [],
   onToggleHoliday,
@@ -89,6 +92,10 @@ export function TempHumidityTable({
 
   const [rangeStart, setRangeStart] = useState('1')
   const [rangeEnd, setRangeEnd] = useState(String(defaultRangeEnd))
+
+  function outOfLimit(field: 'temperature' | 'humidity', value?: string | null) {
+    return filledValue(value) && (Number(value) > limits[field].upper || Number(value) < limits[field].lower)
+  }
 
   function isDayOff(day: number) {
     return isDayOffDate(year, month, day, holidays, workdays)
@@ -198,8 +205,8 @@ export function TempHumidityTable({
   }
 
   return (
-    <div className="temp-humidity-table-wrap flex flex-col gap-2 print:mt-0 print:gap-0">
-      <div className="no-print flex flex-col gap-2 border border-border bg-card p-2">
+    <div className="flex flex-col gap-2">
+      <div className="no-print flex flex-col gap-2 rounded-xl border border-border bg-card p-2 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
           {adminOpen && (
             <Popover open={fillOpen} onOpenChange={setFillOpen}>
@@ -304,36 +311,17 @@ export function TempHumidityTable({
 
       {isCurrentMonth && (
         <p className="no-print px-1 text-xs text-muted-foreground">
-          오늘({todayDay}일) 온도, 습도, 점검자 중 비어 있는 칸은 노란색으로 표시됩니다.
+          오늘({todayDay}일) 온도, 습도, 점검자 중 비어 있는 칸은 노란색, 관리기준을 벗어난 값은 빨간색으로 표시됩니다.
         </p>
       )}
 
-      <div ref={scrollToTodayColumn} className="print-sheet overflow-x-auto border border-border">
-        <table className="checksheet-table no-print min-w-[900px] w-full border-collapse text-xs">
-          <thead>
-            <tr>
-              <th className="w-20 border-r border-b border-border bg-muted p-1.5 text-left text-xs font-medium">구분</th>
-              {days.map((day) => {
-                const dayOff = isDayOff(day)
-                return (
-                  <th
-                    key={day}
-                    className={cn(
-                      'min-w-7 border-r border-b border-border bg-muted p-1 text-center text-xs font-medium',
-                      dayOff && 'weekend-cell',
-                      isCurrentMonth && day === todayDay && 'today-col',
-                    )}
-                  >
-                    {day}
-                  </th>
-                )
-              })}
-            </tr>
-          </thead>
+      <div ref={scrollToTodayColumn} className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
+        <table className="checksheet-table min-w-[900px] w-full border-collapse text-xs">
+          <DayHead year={year} month={month} days={days} isDayOff={isDayOff} todayDay={isCurrentMonth ? todayDay : null} leading={<th rowSpan={2} className={cn(headCell, 'w-24')}>구분</th>} />
           <tbody>
             {(['temperature', 'humidity'] as const).map((field) => (
               <tr key={field}>
-                <th className="border-r border-b border-border bg-muted p-1.5 text-left text-xs font-medium">{field === 'temperature' ? '온도(℃)' : '습도(%)'}</th>
+                <th className={headCell}>{field === 'temperature' ? '온도 (℃)' : '습도 (%)'}</th>
                 {days.map((day) => {
                   const entry = optimisticEntries.get(day)
                   const dayOff = isDayOff(day)
@@ -348,7 +336,7 @@ export function TempHumidityTable({
                         defaultValue={entry?.[field] ?? ''}
                         key={`${field}-${day}-${entry?.[field] ?? ''}`}
                         onBlur={(e) => handleBlur(day, field, e.target.value)}
-                        className={cn(numberInputClassName, !canManage && 'cursor-default')}
+                        className={cn(numberInputClassName, !canManage && 'cursor-default', outOfLimit(field, entry?.[field]) && 'font-bold text-red-700 dark:text-red-300')}
                       />
                     </td>
                   )
@@ -356,7 +344,7 @@ export function TempHumidityTable({
               </tr>
             ))}
             <tr>
-              <th className="border-r border-b border-border bg-muted p-1.5 text-left text-xs font-medium">점검자</th>
+              <th className={headCell}>점검자</th>
               {days.map((day) => {
                 const dayOff = isDayOff(day)
                 const missing = isCurrentMonth && day === todayDay && !dayOff && !filledValue(optimisticEntries.get(day)?.checker)
@@ -370,79 +358,6 @@ export function TempHumidityTable({
                       onBlur={(e) => handleBlur(day, 'checker', e.target.value)}
                       className={cn(numberInputClassName, !canManage && 'cursor-default')}
                     />
-                  </td>
-                )
-              })}
-            </tr>
-          </tbody>
-        </table>
-        <table className="print-only w-full border-collapse text-[7px]">
-          <thead>
-            <tr>
-              <th className="border border-border bg-muted px-1 py-0.5 text-left">
-                구분
-              </th>
-
-              {days.map((day) => {
-                const dayOff = isDayOff(day)
-
-                return (
-                  <th
-                    key={day}
-                    className={cn(
-                      'border border-border px-0.5 py-0.5 text-center',
-                      dayOff ? 'weekend-cell' : 'bg-muted',
-                    )}
-                  >
-                    {day}
-                  </th>
-                )
-              })}
-            </tr>
-          </thead>
-
-          <tbody>
-            {(['temperature', 'humidity'] as const).map((field) => (
-              <tr key={field}>
-                <th className="border border-border bg-muted px-1 py-0.5 text-left font-medium">
-                  {field === 'temperature' ? '온도(℃)' : '습도(%)'}
-                </th>
-
-                {days.map((day) => {
-                  const dayOff = isDayOff(day)
-
-                  return (
-                    <td
-                      key={day}
-                      className={cn(
-                        'border border-border px-0.5 py-0.5 text-center',
-                        dayOff && 'weekend-cell',
-                      )}
-                    >
-                      {optimisticEntries.get(day)?.[field] ?? ''}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-
-            <tr>
-              <th className="border border-border bg-muted px-1 py-0.5 text-left font-medium">
-                점검자
-              </th>
-
-              {days.map((day) => {
-                const dayOff = isDayOff(day)
-
-                return (
-                  <td
-                    key={day}
-                    className={cn(
-                      'border border-border px-0.5 py-0.5 text-center',
-                      dayOff && 'weekend-cell',
-                    )}
-                  >
-                    {getCheckerInitial(optimisticEntries.get(day)?.checker ?? '')}
                   </td>
                 )
               })}

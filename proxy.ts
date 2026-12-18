@@ -9,9 +9,10 @@ const ADMIN_API_PREFIXES = ['/api/customer', '/api/quality', '/api/risk-assessme
 // 게스트 권한은 아래 화면과 API 를 읽기만 한다. 나머지는 모두 막는다.
 // 설비관리·공정 레이아웃은 담당자 이상. lib/nav.ts 의 minRole: 'editor' 와 맞춘다.
 const EDITOR_PREFIXES = ['/equipment', '/api/equipment', '/api/gauges', '/process-check/layout', '/api/process-layout']
-// 담당자는 품질관리 중 자격인증 관리에서 시험만 본다. 아래 화면·요청만 관리자 전용에서 풀어 준다.
-const EXAM_PAGE = '/quality/qualifications'
-const EXAM_APIS = ['/api/quality/inspector-exams', '/api/quality/internal-auditor-exams']
+// 담당자는 품질관리 중 시험만 본다. 아래 화면·요청만 관리자 전용에서 풀어 준다.
+// 검사원 시험은 배정받은 것만 '내 시험'(my-exams)으로 내므로 inspector-exams 는 관리자 전용이다.
+const EXAM_PAGES = ['/quality/qualifications', '/quality/my-exams']
+const EXAM_APIS = ['/api/quality/my-exams', '/api/quality/internal-auditor-exams']
 const GUEST_PAGES = GUEST_NAV.map((section) => section.href!)
 const GUEST_APIS = ['/api/organization']
 
@@ -49,7 +50,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const exam = user.role === 'editor' && (
-    pathname === EXAM_PAGE
+    EXAM_PAGES.includes(pathname)
     || EXAM_APIS.includes(pathname)
     || (pathname === '/api/quality/qualifications' && request.method === 'GET')
   )

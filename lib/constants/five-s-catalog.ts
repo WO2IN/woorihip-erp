@@ -10,6 +10,12 @@ export interface FiveSItem {
 
 export const FIVE_S_CATEGORIES = ["정리", "정돈", "청소청결", "표준화"] as const
 
+/** 기본 구분 뒤에, 항목에 직접 만든 구분이 있으면 그것까지 */
+export function categoriesOf(items: { category: string }[]): string[] {
+  const extra = Array.from(new Set(items.map((item) => item.category))).filter((category) => !(FIVE_S_CATEGORIES as readonly string[]).includes(category))
+  return [...FIVE_S_CATEGORIES, ...extra]
+}
+
 export const FIVE_S_CATALOG: FiveSItem[] = [
   { code: "jr-1", category: "정리", no: 1, content: "불필요한 재료, 각종 비품 등은 없는가?", cycle: "일" },
   { code: "jr-2", category: "정리", no: 2, content: "불필요한 치 공구, 설비 재료 등은 없는가?", cycle: "일" },

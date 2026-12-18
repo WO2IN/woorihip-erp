@@ -513,7 +513,10 @@
    "reads": [
     "approvals",
     "development-change-requests",
+    "gauges",
+    "inspectorExamAssignments",
     "inspectorExams",
+    "inspectorSkillExams",
     "internalAuditorExams",
     "liquidAnalysisSigns",
     "organization",
@@ -524,10 +527,20 @@
    "writes": [
     "approvals",
     "auditLogs",
+    "inspectorSkillExams",
     "qualification-ledger",
     "suitability-sheet",
     "suitability-stamps"
    ]
+  },
+  {
+   "id": "/quality/my-exams",
+   "label": "내 시험",
+   "group": "quality",
+   "reads": [
+    "inspectorExamAssignments"
+   ],
+   "writes": []
   },
   {
    "id": "/quality/iatf",
@@ -575,7 +588,6 @@
    "id": "/development/drawings",
    "label": "도면 이력관리",
    "group": "development",
-   "status": "testing",
    "reads": [
     "config:companies",
     "config:specifications",
@@ -585,6 +597,7 @@
     "incomingNonconformities",
     "inventory",
     "metadata",
+    "organization",
     "outgoingNonconformities",
     "platingInfoCsv",
     "processNonconformities"
@@ -1099,6 +1112,13 @@
    ]
   },
   {
+   "from": "/equipment/gauges",
+   "to": "/quality/qualifications",
+   "data": [
+    "gauges"
+   ]
+  },
+  {
    "from": "/explorer",
    "to": "/",
    "data": [
@@ -1366,6 +1386,13 @@
   {
    "from": "/organization",
    "to": "/customer/audit-status",
+   "data": [
+    "organization"
+   ]
+  },
+  {
+   "from": "/organization",
+   "to": "/development/drawings",
    "data": [
     "organization"
    ]

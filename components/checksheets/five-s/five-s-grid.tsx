@@ -1,24 +1,30 @@
 'use client'
 
+import { PencilIcon, PlusIcon } from 'lucide-react'
 import { useMemo, useOptimistic, useState, useTransition } from 'react'
 import { useSecretToggle } from '@/hooks/use-secret-toggle'
 import { cn } from '@/lib/utils'
 import { getDayRange, isDayOffDate, isWeekend, scheduledDaysForCycle, toggleDay } from '@/lib/date-utils'
 import { isDueOnDay } from '@/lib/today-check'
-import { FIVE_S_CATEGORIES, FIVE_S_SYMBOLS } from '@/lib/constants/five-s-catalog'
+import { categoriesOf, FIVE_S_SYMBOLS } from '@/lib/constants/five-s-catalog'
 import {
   upsertFiveSEntry,
   bulkFillFiveSEntries,
   clearFiveSSheetEntries,
+  createFiveSCheckItem,
+  deleteFiveSCheckItem,
   updateFiveSCheckItem,
 } from '@/app/actions/five-s'
 import { formatCheckStamp } from '@/lib/check-stamp'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useAuth } from '@/components/auth/auth-context'
+import { ItemDeleteButton } from '@/components/shared/item-delete-button'
 import { CellSelect } from '@/components/shared/cell-select'
 import { HolidayPickerPopover } from '@/components/shared/holiday-picker-popover'
 import { RangeFillPopover } from '@/components/shared/range-fill-popover'
 import { ClearSheetDialog } from '@/components/shared/clear-sheet-dialog'
+import { CheckSymbol, DayHead, WrapInput, headCell } from '@/components/checksheets/sheet-parts'
 import { scrollToTodayColumn } from '@/components/checksheets/scroll-to-today'
 
 export interface FiveSCheckItem {
@@ -33,6 +39,7 @@ export interface FiveSCheckItem {
 
 interface FiveSGridProps {
   sheetId: number
+  targetId: number
   year: number
   month: number
   items: FiveSCheckItem[]
@@ -52,11 +59,15 @@ const SYMBOL_LABELS: Record<string, string> = {
   'N/A': '해당없음',
 }
 
-export function FiveSGrid({ sheetId, year, month, items, entries, holidays = [], workdays = [], onToggleHoliday, canManage = false }: FiveSGridProps) {
+export function FiveSGrid({ sheetId, targetId, year, month, items, entries, holidays = [], workdays = [], onToggleHoliday, canManage = false }: FiveSGridProps) {
   const days = getDayRange(year, month)
   const [, startTransition] = useTransition()
   const [selectedSymbol, setSelectedSymbol] = useState<string>('○')
   const [adminOpen] = useSecretToggle()
+  const isAdmin = useAuth().user?.role === 'admin'
+  const [editing, setEditing] = useState(false)
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [newCategory, setNewCategory] = useState({ name: '', content: '' })
   const [optimisticHolidays, toggleOptimisticHoliday] = useOptimistic(
     holidays,
     toggleDay,
@@ -90,6 +101,50 @@ export function FiveSGrid({ sheetId, year, month, items, entries, holidays = [],
     startTransition(() => {
       updateFiveSCheckItem(item.id, item.targetId, { [field]: value })
     })
+  }
+
+  /** 편집 중 구분별 '새 항목' 줄에서 추가 */
+  function addItem(category: string) {
+    const content = (drafts[category] ?? '').trim()
+    if (!content) return
+    setDrafts((current) => ({ ...current, [category]: '' }))
+    startTransition(async () => { await createFiveSCheckItem(targetId, { category, content, cycle: '일' }) })
+  }
+
+  /** 새 구분은 첫 항목과 함께 만든다 (항목이 없는 구분은 저장되지 않으므로) */
+  function addCategory() {
+    const name = newCategory.name.trim()
+    const content = newCategory.content.trim()
+    if (!name || !content) return
+    setNewCategory({ name: '', content: '' })
+    startTransition(async () => { await createFiveSCheckItem(targetId, { category: name, content, cycle: '일' }) })
+  }
+
+  function addRow(category: string, first: boolean, rowSpan: number) {
+    return (
+      <tr key={`add-${category}`} className={cn('bg-primary/10', first && 'border-t-2 border-t-foreground/30')}>
+        {first && (
+          <td rowSpan={rowSpan} className="border-r border-b border-border bg-muted/60 p-1 text-center align-middle text-sm font-bold">
+            {category === '청소청결' ? <>청소<br />청결</> : category}
+          </td>
+        )}
+        <td colSpan={3} className="border-r border-b border-primary/40 px-2 py-1.5">
+          <div className="flex items-center gap-2">
+            <PlusIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <Input
+              value={drafts[category] ?? ''}
+              onChange={(e) => setDrafts((current) => ({ ...current, [category]: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) addItem(category) }}
+              placeholder={`새 ${category} 항목 내용`}
+              aria-label={`새 ${category} 항목`}
+              className="h-9 min-w-0 flex-1 border-primary/50 bg-background text-sm"
+            />
+            <Button type="button" className="h-9 shrink-0 px-3" onClick={() => addItem(category)} disabled={!(drafts[category] ?? '').trim()}>추가</Button>
+          </div>
+        </td>
+        <td colSpan={days.length} className="border-b border-border" />
+      </tr>
+    )
   }
 
   function handleCellClick(item: FiveSCheckItem, day: number) {
@@ -184,8 +239,8 @@ export function FiveSGrid({ sheetId, year, month, items, entries, holidays = [],
   }
 
   return (
-    <div className="print-grid flex min-h-0 flex-col gap-2">
-      <div className="no-print flex flex-wrap items-center gap-2 border border-border bg-card p-2">
+    <div className="flex min-h-0 flex-col gap-2">
+      <div className="no-print flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-sm">
         <span className="px-1 text-xs font-medium text-muted-foreground">입력할 표시 선택:</span>
         {FIVE_S_SYMBOLS.filter((s) => s !== '').map((symbol) => (
           <Button
@@ -212,6 +267,11 @@ export function FiveSGrid({ sheetId, year, month, items, entries, holidays = [],
               onFillUpToToday={isCurrentMonth ? () => handleBulkFill(1, todayDay) : undefined}
             />
           )}
+          {canManage && (
+            <Button type="button" size="sm" variant={editing ? 'default' : 'outline'} className="h-8 gap-1.5 px-2.5" onClick={() => setEditing(!editing)}>
+              <PencilIcon className="size-3.5" />{editing ? '편집 완료' : '편집'}
+            </Button>
+          )}
           {canManage && onToggleHoliday && (
             <HolidayPickerPopover
               year={year}
@@ -236,82 +296,49 @@ export function FiveSGrid({ sheetId, year, month, items, entries, holidays = [],
         {isCurrentMonth ? ' 오늘 채워야 하는데 비어 있는 칸은 노란색으로 표시됩니다.' : ''}
       </p>
 
-      <div ref={scrollToTodayColumn} className="print-sheet overflow-x-auto border border-border">
+      <div ref={scrollToTodayColumn} className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
         <table className="checksheet-table w-full border-collapse text-xs">
-          <thead>
-            <tr>
-              <th
-                rowSpan={2}
-                className="print-category-cell w-12 print:w-14 border-r border-b border-border bg-muted p-1 text-sm font-medium"
-              >
-                구분
-              </th>
-              <th
-                rowSpan={2}
-                className="print-content-cell min-w-48 print:min-w-56 border-r border-b border-border bg-muted p-1 text-left text-sm font-medium"
-              >
-                점검 내용
-              </th>
-              <th
-                rowSpan={2}
-                className="print-cycle-cell w-10 print:w-14 border-r border-b border-border bg-muted p-1 text-sm font-medium"
-              >
-                주기
-              </th>
-              <th colSpan={days.length} className="border-b border-border bg-muted p-1 text-sm font-medium">
-                점검현황
-              </th>
-            </tr>
-            <tr>
-              {days.map((day) => {
-                const dayOff = isDayOff(day)
-                return (
-                  <th
-                    key={day}
-                    className={cn(
-                      'print-day-cell h-7 print:h-5 w-8 border-r border-b border-border p-0 text-xs print:text-[10px] font-medium last:border-r-0',
-                      dayOff && 'weekend-cell bg-muted-foreground/10',
-                      isCurrentMonth && day === todayDay && 'today-col',
-                    )}
-                  >
-                    {day}
-                  </th>
-                )
-              })}
-            </tr>
-          </thead>
+          <DayHead year={year} month={month} days={days} isDayOff={isDayOff} todayDay={isCurrentMonth ? todayDay : null} leading={
+            <>
+              <th rowSpan={2} className={cn(headCell, 'w-16')}>구분</th>
+              <th rowSpan={2} className={cn(headCell, 'w-9')}>No</th>
+              <th rowSpan={2} className={cn(headCell, 'min-w-72')}>점검 내용</th>
+              <th rowSpan={2} className={cn(headCell, 'w-12')}>주기</th>
+            </>
+          } />
           <tbody>
-            {FIVE_S_CATEGORIES.map((category) => {
+            {categoriesOf(items).map((category) => {
               const rows = items.filter((item) => item.category === category)
-              return rows.map((item, rowIdx) => (
-                <tr key={item.code}>
+              const span = rows.length + (editing ? 1 : 0)
+              if (rows.length === 0) return editing ? addRow(category, true, 1) : null
+              return [...rows.map((item, rowIdx) => (
+                <tr key={item.code} className={cn(rowIdx === 0 && 'border-t-2 border-t-foreground/30')}>
                   {rowIdx === 0 && (
                     <td
-                      rowSpan={rows.length}
-                      className="print-category-cell whitespace-nowrap border-r border-b border-border bg-muted/60 p-1 text-center align-middle text-sm font-medium"
+                      rowSpan={span}
+                      className="border-r border-b border-border bg-muted/60 p-1 text-center align-middle text-sm font-bold"
                     >
-                      {category}
+                      {category === '청소청결' ? <>청소<br />청결</> : category}
                     </td>
                   )}
-                  <td className="print-content-cell whitespace-nowrap border-r border-b border-border p-1.5 print:p-0 text-left">
-                    <Input
-                      defaultValue={item.content}
-                      readOnly={!canManage}
-                      aria-label={`${category} ${item.no}번 점검 내용`}
-                      onBlur={(event) => handleItemFieldBlur(item, 'content', event.currentTarget.value)}
-                      className="h-8 print:h-5 rounded-none border-0 bg-transparent px-1 text-xs print:text-[10px] shadow-none focus-visible:ring-1"
-                    />
+                  <td className="border-r border-b border-border p-1 text-center text-muted-foreground">{item.no}</td>
+                  <td className="border-r border-b border-border p-0">
+                    <div className="flex items-center gap-1 pr-1">
+                      <WrapInput aria-label={`${category} ${item.no}번 점검 내용`} value={item.content} readOnly={!editing} onCommit={(value) => handleItemFieldBlur(item, 'content', value)} />
+                      {editing && isAdmin && <ItemDeleteButton compact onConfirm={() => startTransition(async () => { await deleteFiveSCheckItem(item.id, targetId) })} />}
+                    </div>
                   </td>
-                  <td className="print-cycle-cell w-10 print:w-14 border-r border-b border-border p-0 text-center">
-                    <CellSelect
-                      aria-label={`${category} ${item.no}번 주기`}
-                      value={item.cycle || '일'}
-                      disabled={!canManage}
-                      options={['일', '주', '월']}
-                      onChange={(value) => {
-                        handleItemFieldBlur(item, 'cycle', value)
-                      }}
-                    />
+                  <td className="border-r border-b border-border p-0 text-center">
+                    {editing ? (
+                      <CellSelect
+                        aria-label={`${category} ${item.no}번 주기`}
+                        value={item.cycle || '일'}
+                        options={['일', '주', '월']}
+                        onChange={(value) => {
+                          handleItemFieldBlur(item, 'cycle', value)
+                        }}
+                      />
+                    ) : <span className="font-semibold">{item.cycle || '일'}</span>}
                   </td>
                   {days.map((day) => {
                     const key = `${item.code}-${day}`
@@ -323,7 +350,6 @@ export function FiveSGrid({ sheetId, year, month, items, entries, holidays = [],
                     )
 
                     const isNACell = value === 'N/A'
-                    const monthlyHighlight = item.cycle === '월'
                     const missing =
                       isCurrentMonth &&
                       day === todayDay &&
@@ -340,33 +366,35 @@ export function FiveSGrid({ sheetId, year, month, items, entries, holidays = [],
                           handleCellClick(item, day)
                         }}
                         className={cn(
-                          'print-day-cell relative h-8 print:h-5 w-8 border-r border-b border-border p-0 text-center text-xs print:text-[10px] font-medium last:border-r-0',
-                        
+                          'relative h-9 w-8 border-r border-b border-border p-0 text-center last:border-r-0',
                           dayOff && 'weekend-cell bg-muted-foreground/10',
-                        
-                          hasNA &&
-                            !isNACell &&
-                            'cursor-not-allowed bg-red-50',
-                        
                           canManage && !(hasNA && !isNACell) && 'cursor-pointer hover:bg-accent/30',
-                        
-                          monthlyHighlight &&
-                            !hasNA &&
-                            'monthly-cell bg-accent/70',
-
                           missing && 'missing-today',
-                        
-                          hasNA &&
-                            'after:pointer-events-none after:absolute after:left-0 after:right-0 after:top-1/2 after:h-[2px] after:bg-red-500',
+                          // 해당 없음 항목: 줄을 긋고 다른 칸은 못 누르게 한다
+                          hasNA && 'bg-muted after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:h-px after:bg-muted-foreground/50',
+                          hasNA && !isNACell && 'cursor-not-allowed',
                         )}
                       >
-                        {value}
+                        {value && <span className={cn(isNACell && 'relative z-10 bg-muted px-0.5')}><CheckSymbol value={value} /></span>}
                       </td>
                     )
                   })}
                 </tr>
-              ))
+              )), ...(editing ? [addRow(category, false, 0)] : [])]
             })}
+            {editing && (
+              <tr className="border-t-2 border-t-foreground/30 bg-primary/10">
+                <td colSpan={4 + days.length} className="px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PlusIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="text-sm font-bold">새 구분</span>
+                    <Input value={newCategory.name} onChange={(e) => setNewCategory((c) => ({ ...c, name: e.target.value }))} placeholder="구분 이름 (예: 안전)" aria-label="새 구분 이름" className="h-9 w-40 border-primary/50 bg-background text-sm" />
+                    <Input value={newCategory.content} onChange={(e) => setNewCategory((c) => ({ ...c, content: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) addCategory() }} placeholder="첫 점검 항목 내용" aria-label="새 구분의 첫 항목" className="h-9 min-w-0 flex-1 border-primary/50 bg-background text-sm sm:max-w-md" />
+                    <Button type="button" className="h-9 shrink-0 px-3" onClick={addCategory} disabled={!newCategory.name.trim() || !newCategory.content.trim()}>구분 추가</Button>
+                  </div>
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

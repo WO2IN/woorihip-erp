@@ -12,11 +12,11 @@ import { PageHeader } from '@/components/shared/page-header'
 import { NextCheckLink } from '@/components/checksheets/next-check-link'
 import { YearMonthPicker } from '@/components/shared/year-month-picker'
 import { FloatingHeaderBar } from '@/components/shared/floating-header-bar'
-import { ApprovalBox } from '@/components/shared/approval-box'
+import { SheetHead } from '@/components/checksheets/sheet-parts'
+import { FiveSPrintSheet } from '@/components/checksheets/five-s/five-s-print-sheet'
 import { RemarksField } from '@/components/shared/remarks-field'
 import { PrintButton } from '@/components/shared/print-button'
 import { FiveSGrid } from '@/components/checksheets/five-s/five-s-grid'
-import { FiveSSheetEditor } from '@/components/checksheets/five-s/five-s-sheet-editor'
 import { currentYearMonth } from '@/lib/date-utils'
 import { notFound } from 'next/navigation'
 import { canManageChecksheets, canUseFloor, currentActor } from '@/lib/check-access'
@@ -74,7 +74,6 @@ export default async function FiveSPage({
           actions={
             <>
               <YearMonthPicker year={year} month={month} />
-              {canManage && <FiveSSheetEditor targetId={tId} targetName={target.name} items={items} />}
               <PrintButton />
               <NextCheckLink kind="fiveS" id={tId} floor={target.floor} name={target.name} />
             </>
@@ -90,45 +89,28 @@ export default async function FiveSPage({
           </p>
         )}
 
-        <div className="print-compact-box flex flex-wrap items-start justify-between gap-4 border border-border bg-card p-4">
-          <div className="flex flex-1 items-start gap-3">
-            <img src="/logo.png" alt="WOORI 로고" className="print-logo h-12 w-auto object-contain" />
-            <div className="flex flex-col gap-1">
-              <h1 className="text-balance text-xl font-semibold flex items-center">
-                {year}년 {month}월 3정 5S Check Sheet
-                {canManage && (
-                <SheetHeaderEditor
-                  id={tId}
-                  name={target.name}
-                  floor={target.floor || ''}
-                  department={target.department || ''}
-                  manager={target.manager || ''}
-                  standard={target.standard || '표시: ◎(매우잘함) / ○(잘함) / △(보통수준) / V(미흡함) / ×(대단히 미흡함) / N/A(해당사항 없음)'}
-                  updateAction={updateFiveSTarget}
-                  showStandard={true}
-                  standardLabel="표시 기준"
-                />
-                )}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                점검부서: {target.department || '-'} · 담당자: {target.manager || '-'} · 항목명: {target.name}
-              </p>
-              <p className="text-sm text-muted-foreground print:hidden">
-                {target.standard || '표시: ◎(매우잘함) / ○(잘함) / △(보통수준) / V(미흡함) / ×(대단히 미흡함) / N/A(해당사항 없음)'}
-              </p>
-            </div>
-          </div>
-          <ApprovalBox
-            writer={sheet.writer}
-            reviewer={sheet.reviewer}
-            approver={sheet.approver}
-            onSave={saveApproval}
-            readOnly={!canManage}
-          />
-        </div>
+        <SheetHead
+          title={`${year}년 ${month}월 3정 5S 체크시트`}
+          editor={canManage && (
+            <SheetHeaderEditor
+              id={tId}
+              name={target.name}
+              floor={target.floor || ''}
+              department={target.department || ''}
+              manager={target.manager || ''}
+              updateAction={updateFiveSTarget}
+            />
+          )}
+          sub={`${target.name} · ${target.department || '부서 미지정'} · 담당 ${target.manager || '미지정'}`}
+          approval={sheet}
+          onSaveApproval={saveApproval}
+          readOnly={!canManage}
+        />
 
+        <div className="no-print contents">
         <FiveSGrid
           sheetId={sheet.id}
+          targetId={tId}
           year={year}
           month={month}
           items={items}
@@ -139,9 +121,23 @@ export default async function FiveSPage({
           canManage={canManage}
         />
 
-        <div className="print-compact-box border border-border bg-card p-4">
+        <div className="rounded-xl border bg-card p-4 shadow-sm">
           <RemarksField defaultValue={sheet.remarks ?? ''} onSave={saveRemarks} readOnly={!canManage} />
         </div>
+        </div>
+
+        {/* 인쇄할 때만 나오는 양식 */}
+        <FiveSPrintSheet
+          year={year}
+          month={month}
+          target={{ name: target.name, department: target.department ?? '', manager: target.manager ?? '' }}
+          approval={sheet}
+          items={items}
+          entries={entries}
+          holidays={holidays}
+          workdays={sheet.workdays ?? []}
+          remarks={sheet.remarks ?? ''}
+        />
       </main>
     </div>
   )

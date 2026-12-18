@@ -24,13 +24,13 @@ export interface EmergencyHistory {
 interface EmergencyFlowTableProps {
   guides: EmergencyGuide[]
   histories: EmergencyHistory[]
-  onAddGuide: () => Promise<void> | void
+  onAddGuide: (fields?: Record<string, string>) => Promise<void> | void
   onUpdateGuide: (
     id: number,
     fields: Record<string, string>,
   ) => Promise<void> | void
   onDeleteGuide: (id: number) => Promise<void> | void
-  onAddHistory: () => Promise<void> | void
+  onAddHistory: (fields?: Record<string, string>) => Promise<void> | void
   onUpdateHistory: (
     id: number,
     fields: Record<string, string>,
@@ -43,7 +43,7 @@ interface EmergencyFlowTableProps {
 }
 
 const cellInputClass =
-  'print-compact-input h-9 rounded-none border-0 text-center shadow-none focus-visible:ring-0'
+  'print-compact-input h-9 rounded-none border-0 text-center shadow-none focus-visible:ring-0 disabled:bg-transparent disabled:opacity-100'
 
 function CellInput({
   value,
@@ -91,6 +91,18 @@ export function EmergencyFlowTable({
   const [, startTransition] = useTransition()
   const isAdmin = useAuth().user?.role === 'admin'
 
+  const showDelete = editable && isAdmin
+
+  /** 있는 줄이면 고치고, 빈 줄이면 값을 적었을 때 새로 만든다 */
+  const saveGuide = (guide: EmergencyGuide | null, fields: Record<string, string>) => {
+    if (guide) startTransition(() => onUpdateGuide(guide.id, fields))
+    else if (Object.values(fields).some((value) => value.trim())) startTransition(() => onAddGuide(fields))
+  }
+  const saveHistory = (history: EmergencyHistory | null, fields: Record<string, string>) => {
+    if (history) startTransition(() => onUpdateHistory(history.id, fields))
+    else if (Object.values(fields).some((value) => value.trim())) startTransition(() => onAddHistory(fields))
+  }
+
   const rowCount = Math.max(
     guides.length,
     histories.length,
@@ -108,7 +120,7 @@ export function EmergencyFlowTable({
     <div className="print-issue-table no-break flex flex-col gap-2">
       {/* 항목 / 버튼 */}
       <div className="flex items-center justify-between">
-        <h2 className="print-compact-label text-sm font-semibold">
+        <h2 className="print-compact-label text-base font-bold">
           이상발생시 조치사항
         </h2>
 
@@ -138,7 +150,7 @@ export function EmergencyFlowTable({
       </div>
 
       {/*이상발생시*/}
-      <div className="overflow-x-auto border-2 border-foreground/50">
+      <div className="overflow-x-auto rounded-xl border bg-card shadow-sm print:rounded-none print:border-2 print:border-foreground/50 print:shadow-none">
         <table className="w-full table-fixed border-collapse text-sm">
           <tbody>
             {/* =====================================================이상발생시===================================================== */}
@@ -146,7 +158,7 @@ export function EmergencyFlowTable({
               {/* 이상발생시*/}
               <th
                 rowSpan={rowCount + 3}
-                className="w-9 border-r border-b border-border bg-muted/60 p-1 text-center font-medium"
+                className="w-9 border-r border-b border-border bg-muted/30 p-1 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 <span className="[writing-mode:vertical-rl] leading-tight">
                 이상발생시
@@ -156,7 +168,7 @@ export function EmergencyFlowTable({
               {/* 응급조치사항 */}
               <th
                 rowSpan={rowCount + 3}
-                className="w-9 border-r border-b border-border bg-muted/60 p-1 text-center font-medium"
+                className="w-9 border-r border-b border-border bg-muted/30 p-1 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 <span className="[writing-mode:vertical-rl] leading-tight">
                  응급조치사항
@@ -166,7 +178,7 @@ export function EmergencyFlowTable({
               {/* 이상발생 */}
               <th
                 rowSpan={2}
-                className="border-r border-b border-border bg-muted p-2 text-center font-medium tracking-widest"
+                className="border-r border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 이상발생
               </th>
@@ -174,7 +186,7 @@ export function EmergencyFlowTable({
               {/* 조치사항 */}
               <th
                 rowSpan={2}
-                className="border-r border-b border-border bg-muted p-2 text-center font-medium tracking-widest"
+                className="border-r border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 조치사항
               </th>
@@ -182,7 +194,7 @@ export function EmergencyFlowTable({
               {/* FLOW */}
               <th
                 rowSpan={2}
-                className="w-12 border-r border-b border-border bg-muted p-2 text-center font-medium"
+                className="w-12 border-r border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 FLOW
               </th>
@@ -190,52 +202,52 @@ export function EmergencyFlowTable({
               {/* 점검담당자 --> 생산팀장*/}
               <th
                 colSpan={5}
-                className="border-b border-border bg-muted p-2 text-center font-medium"
+                className="border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 점검담당자 &nbsp;--&gt;&nbsp; 생산팀장
                 </th>
 
-              <th className="no-print w-10 border-b border-border bg-muted p-2" />
+              {showDelete && <th className="no-print w-10 border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground" />}
             </tr>
 
             {/* =====================================================발생일자===================================================== */}
             <tr>
               {/* 발생 일자 */}
               <th
-                className="w-24 border-r border-b border-border bg-muted/70 p-2 text-center font-medium"
+                className="w-24 border-r border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 발생 일자
               </th>
 
               {/* 고장 원인 */}
               <th
-                className="border-r border-b border-border bg-muted/70 p-2 text-center font-medium"
+                className="border-r border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 고 장 원 인
               </th>
 
               {/* 조치 내용 */}
               <th
-                className="border-r border-b border-border bg-muted/70 p-2 text-center font-medium"
+                className="border-r border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 조 치 내 용
               </th>
 
               {/* 처리 일자 */}
               <th
-                className="w-24 border-r border-b border-border bg-muted/70 p-2 text-center font-medium"
+                className="w-24 border-r border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 처 리 일 자
               </th>
 
               {/* 비고 */}
               <th
-                className="w-14 border-b border-border bg-muted/70 p-2 text-center font-medium"
+                className="w-14 border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground text-center font-semibold"
               >
                 비 고
               </th>
 
-              <th className="no-print w-10 border-b border-border bg-muted/70 p-2" />
+              {showDelete && <th className="no-print w-10 border-b border-border bg-muted/30 p-2 text-xs text-muted-foreground print:bg-muted print:text-sm print:text-foreground" />}
             </tr>
           
             {/* =====================================================이상 발생시 (작업자 → 과장 → 부장) 즉시 전달===================================================== */}
@@ -249,13 +261,8 @@ export function EmergencyFlowTable({
                     <CellInput
                       key={`guide-type-${row.guide?.id ?? `empty-${index}`}`}
                       value={row.guide?.emergencyType ?? ''}
-                      disabled={!editable || !row.guide}
-                      onCommit={(value) => {
-                        if (!row.guide) return
-                        startTransition(() =>
-                          onUpdateGuide(row.guide!.id, { emergencyType: value }),
-                        )
-                      }}
+                      disabled={!editable}
+                      onCommit={(value) => saveGuide(row.guide, { emergencyType: value })}
                     />
 
                     {/* 이상발생 */}
@@ -286,13 +293,8 @@ export function EmergencyFlowTable({
                   <CellInput
                     key={`guide-action-${row.guide?.id ?? `empty-${index}`}`}
                     value={row.guide?.emergencyAction ?? ''}
-                    disabled={!editable || !row.guide}
-                    onCommit={(value) => {
-                      if (!row.guide) return
-                      startTransition(() =>
-                        onUpdateGuide(row.guide!.id, { emergencyAction: value }),
-                      )
-                    }}
+                    disabled={!editable}
+                    onCommit={(value) => saveGuide(row.guide, { emergencyAction: value })}
                   />
                 </td>
 
@@ -306,7 +308,7 @@ export function EmergencyFlowTable({
                     className="w-12 border-r border-b border-border bg-muted/20 p-1 text-center align-middle"
                   >
                     <span className="[writing-mode:vertical-rl] text-xs leading-tight text-muted-foreground">
-                      조 치 이 력<br></br>문 제 발 생
+                      문제 발생 → 조치 이력
                     </span>
                   </td>
                 )}
@@ -318,13 +320,8 @@ export function EmergencyFlowTable({
                   <CellInput
                     key={`history-occurred-${row.history?.id ?? `empty-${index}`}`}
                     value={row.history?.occurredDate ?? ''}
-                    disabled={!editable || !row.history}
-                    onCommit={(value) => {
-                      if (!row.history) return
-                      startTransition(() =>
-                        onUpdateHistory(row.history!.id, { occurredDate: value }),
-                      )
-                    }}
+                    disabled={!editable}
+                    onCommit={(value) => saveHistory(row.history, { occurredDate: value })}
                   />
                 </td>
 
@@ -335,13 +332,8 @@ export function EmergencyFlowTable({
                   <CellInput
                     key={`history-cause-${row.history?.id ?? `empty-${index}`}`}
                     value={row.history?.cause ?? ''}
-                    disabled={!editable || !row.history}
-                    onCommit={(value) => {
-                      if (!row.history) return
-                      startTransition(() =>
-                        onUpdateHistory(row.history!.id, { cause: value }),
-                      )
-                    }}
+                    disabled={!editable}
+                    onCommit={(value) => saveHistory(row.history, { cause: value })}
                   />
                 </td>
 
@@ -352,13 +344,8 @@ export function EmergencyFlowTable({
                   <CellInput
                     key={`history-action-${row.history?.id ?? `empty-${index}`}`}
                     value={row.history?.action ?? ''}
-                    disabled={!editable || !row.history}
-                    onCommit={(value) => {
-                      if (!row.history) return
-                      startTransition(() =>
-                        onUpdateHistory(row.history!.id, { action: value }),
-                      )
-                    }}
+                    disabled={!editable}
+                    onCommit={(value) => saveHistory(row.history, { action: value })}
                   />
                 </td>
 
@@ -369,13 +356,8 @@ export function EmergencyFlowTable({
                   <CellInput
                     key={`history-processed-${row.history?.id ?? `empty-${index}`}`}
                     value={row.history?.processedDate ?? ''}
-                    disabled={!editable || !row.history}
-                    onCommit={(value) => {
-                      if (!row.history) return
-                      startTransition(() =>
-                        onUpdateHistory(row.history!.id, { processedDate: value }),
-                      )
-                    }}
+                    disabled={!editable}
+                    onCommit={(value) => saveHistory(row.history, { processedDate: value })}
                   />
                 </td>
 
@@ -386,21 +368,16 @@ export function EmergencyFlowTable({
                   <CellInput
                     key={`history-note-${row.history?.id ?? `empty-${index}`}`}
                     value={row.history?.note ?? ''}
-                    disabled={!editable || !row.history}
-                    onCommit={(value) => {
-                      if (!row.history) return
-                      startTransition(() =>
-                        onUpdateHistory(row.history!.id, { note: value }),
-                      )
-                    }}
+                    disabled={!editable}
+                    onCommit={(value) => saveHistory(row.history, { note: value })}
                   />
                 </td>
 
                 {/* =================================================
                     이상발생 추가 버튼
                    ================================================= */}
-                <td className="no-print border-b border-border p-1 text-center">
-                  {editable && isAdmin && row.history && (
+                {showDelete && <td className="no-print border-b border-border p-1 text-center">
+                  {row.history && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -415,7 +392,7 @@ export function EmergencyFlowTable({
                       <Trash2Icon />
                     </Button>
                   )}
-                </td>
+                </td>}
               </tr>
             ))}
 
@@ -425,7 +402,7 @@ export function EmergencyFlowTable({
             <tr>
               <td
                 colSpan={8}
-                className="border-r border-border p-0"
+                className="p-0"
               >
                 <Input
                   value={escalationNote}
@@ -440,7 +417,7 @@ export function EmergencyFlowTable({
                   className="print-compact-input h-9 rounded-none border-0 px-3 text-left shadow-none focus-visible:ring-0"
                 />
               </td>
-              <td className="no-print border-border p-0" />
+              {showDelete && <td className="no-print border-border p-0" />}
             </tr>
           </tbody>
         </table>

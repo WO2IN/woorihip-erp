@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { DraftingCompass, FileUp, Pencil, Upload, X } from 'lucide-react'
 import { current, platingOf, nextRev, FileBadge, Field, type Target, type PlatingRow } from '@/components/development/drawing/shared'
 import { toast } from 'sonner'
+import { useAuth } from '@/components/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -12,9 +13,11 @@ import { loadOptions, loadProductsByCompany, normName, productsOf } from '@/lib/
 import { localIsoDate } from '@/lib/date-nav'
 import { DRAWING_ACCEPT, DRAWING_MAX_BYTES } from '@/lib/drawings'
 import { fileExtension } from '@/lib/file-types'
+import { personNames } from '@/lib/organization'
 import { cn } from '@/lib/utils'
 
 export function DrawingDialog({ target, saving, onClose, onSave }: { target: Target | null; saving: boolean; onClose: () => void; onSave: (form: FormData) => void }) {
+  const { user } = useAuth()
   const fileRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -27,6 +30,9 @@ export function DrawingDialog({ target, saving, onClose, onSave }: { target: Tar
   const [material, setMaterial] = useState('')
   const [materials, setMaterials] = useState<string[]>([])
   const [platingSpec, setPlatingSpec] = useState('')
+  // 담당자는 조직도에서 고른다. 새로 등록할 때는 로그인한 사람이 먼저 들어간다.
+  const [owner, setOwner] = useState('')
+  const [owners, setOwners] = useState<string[]>([])
   const [specs, setSpecs] = useState<string[]>([])
   const [platingRows, setPlatingRows] = useState<PlatingRow[]>([])
   // 창이 닫히는 동안에도 마지막 내용을 유지한다 (입력칸 기본값이 바뀌지 않게).
@@ -53,6 +59,13 @@ export function DrawingDialog({ target, saving, onClose, onSave }: { target: Tar
     // 개정 등록은 현재 도면의 재질을, 수정은 그 개정의 재질을 채워 둔다.
     setMaterial((target?.mode === 'fix' ? target.revision.material : target && target.mode !== 'new' ? current(target.drawing).material : '') ?? '')
     setPlatingSpec((target?.mode === 'fix' ? target.revision.platingSpec : target && target.mode !== 'new' ? current(target.drawing).platingSpec : '') ?? '')
+    setOwner((target?.mode === 'fix' ? target.revision.owner : target?.mode === 'info' ? current(target.drawing).owner : '') || user?.displayName || '')
+    if (target) {
+      void fetch('/api/organization', { cache: 'no-store' })
+        .then((response) => response.json())
+        .then((body) => setOwners(personNames(body?.data)))
+        .catch(() => undefined)
+    }
     if (target) void loadOptions('materials').then(setMaterials)
     if (target) void loadOptions('specifications').then(setSpecs)
     if (target) {
@@ -65,7 +78,7 @@ export function DrawingDialog({ target, saving, onClose, onSave }: { target: Tar
     void loadOptions('companies').then(setCompanies)
     void loadOptions('products').then(setProducts)
     void loadProductsByCompany().then(setProductsByCompany)
-  }, [target])
+  }, [target, user?.displayName])
   const companyProducts = productsOf(productsByCompany, company)
 
   // 이미 있는 도면을 열었을 때 비어 있는 재질·도금스펙은 도금 정보로 채운다.
@@ -163,7 +176,7 @@ export function DrawingDialog({ target, saving, onClose, onSave }: { target: Tar
                 <Input key={fixing?.id ?? base?.id ?? 'new'} name="rev" required defaultValue={fixing ? fixing.rev : isNew ? '0' : now ? nextRev(now.rev) : ''} className="pl-12 font-mono font-bold" />
               </div>
             </Field>
-            <Field label={isNew ? '접수일' : '변경일'}><Input name="changeDate" type="date" defaultValue={fixing ? fixing.changeDate : localIsoDate()} /></Field>
+            <Field label="개정일자"><Input name="changeDate" type="date" defaultValue={fixing ? fixing.changeDate : localIsoDate()} /></Field>
           </div>
           <input type="hidden" name="material" value={material} />
           <input type="hidden" name="platingSpec" value={platingSpec} />
@@ -175,13 +188,27 @@ export function DrawingDialog({ target, saving, onClose, onSave }: { target: Tar
               <SearchableCombobox configName="specifications" options={specs} listAll value={platingSpec} onChange={setPlatingSpec} onOptionsChange={setSpecs} placeholder="도금스펙 검색 또는 입력..." className="h-9" />
             </Field>
           </div>
-          <Field label={isNew ? '비고' : '변경 내용'} required={mode === 'revise'}>
+          <input type="hidden" name="owner" value={owner} />
+          <Field label="담당자">
+            <SearchableCombobox configName="owners" options={owners} listAll creatable={false} value={owner} onChange={setOwner} onOptionsChange={setOwners} placeholder={owners.length ? '담당자 선택' : '조직도에 담당자가 없습니다'} listCaption={`담당자 ${owners.length}명`} className="h-9" />
+          </Field>
+          <Field label="개정사항" required={mode === 'revise'}>
             <textarea
               name="note"
               required={mode === 'revise'}
               defaultValue={fixing?.note ?? ''}
               rows={2}
-              placeholder={isNew ? '참고할 내용 (선택)' : '예) 도금폭 12.0 → 12.5, 간격 공차 변경'}
+              placeholder={isNew ? '최초 등록 내용 등 (선택)' : '예) 도금폭 12.0 → 12.5, 간격 공차 변경'}
+              className="w-full resize-none rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            />
+          </Field>
+          <Field label="특이사항">
+            <textarea
+              name="remark"
+              defaultValue={fixing?.remark ?? ''}
+              key={fixing?.id ?? base?.id ?? 'new'}
+              rows={2}
+              placeholder="주의할 점, 고객 요청 등 (선택)"
               className="w-full resize-none rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
           </Field>

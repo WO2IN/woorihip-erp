@@ -73,6 +73,8 @@ export type DailyCheckItemRow = {
   area?: string
   method: string | null
   cycle: string | null
+  /** true 면 점검표 칸에 양호·주의·불량 대신 값을 직접 적는다 */
+  valueInput?: boolean
   sortOrder: number
 }
 

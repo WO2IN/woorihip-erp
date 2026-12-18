@@ -87,6 +87,8 @@ export async function POST(request: NextRequest) {
     rev,
     changeDate: text('changeDate'),
     note: text('note'),
+    owner: text('owner'),
+    remark: text('remark'),
     material: text('material'),
     platingSpec: text('platingSpec'),
     fileId: stored.id,
@@ -132,7 +134,7 @@ export async function PATCH(request: NextRequest) {
   }
   const saved = await patchRecord<Drawing>(COLLECTION, drawing.id, (current) => ({
     ...info,
-    ...(before ? { revisions: current.revisions.map((item) => (item.id === revisionId ? { ...item, rev, changeDate: text('changeDate'), note: text('note'), material: text('material'), platingSpec: text('platingSpec'), ...replaced } : item)) } : {}),
+    ...(before ? { revisions: current.revisions.map((item) => (item.id === revisionId ? { ...item, rev, changeDate: text('changeDate'), note: text('note'), owner: text('owner'), remark: text('remark'), material: text('material'), platingSpec: text('platingSpec'), ...replaced } : item)) } : {}),
     ...(before && replaced ? { removedRevisions: [...(current.removedRevisions ?? []), before] } : {}),
   }))
   const changes = [

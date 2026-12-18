@@ -18,10 +18,11 @@ import { PageHeader } from '@/components/shared/page-header'
 import { NextCheckLink } from '@/components/checksheets/next-check-link'
 import { YearMonthPicker } from '@/components/shared/year-month-picker'
 import { FloatingHeaderBar } from '@/components/shared/floating-header-bar'
-import { ApprovalBox } from '@/components/shared/approval-box'
+import { SheetHead } from '@/components/checksheets/sheet-parts'
 import { PrintButton } from '@/components/shared/print-button'
 import { DailyCheckGrid } from '@/components/checksheets/daily/daily-check-grid'
-import { DailySheetEditor } from '@/components/checksheets/daily/daily-sheet-editor'
+import { DailyPrintSheet } from '@/components/checksheets/daily/daily-print-sheet'
+import { DailyPhotoEditPanel } from '@/components/checksheets/daily/daily-sheet-editor'
 import { EmergencyActionCard } from '@/components/equipment/emergency-action-card'
 import { currentYearMonth } from '@/lib/date-utils'
 import { SheetHeaderEditor } from '@/components/shared/sheet-header-editor'
@@ -80,9 +81,6 @@ export default async function DailyCheckDetailPage({
           actions={
             <>
               <YearMonthPicker year={year} month={month} />
-              {canManage && (
-                <DailySheetEditor equipmentId={equipId} equipmentName={equip.name} photos={photos} items={items} />
-              )}
               <PrintButton />
               <NextCheckLink kind="daily" id={equipId} floor={equip.floor} name={equip.name} />
             </>
@@ -98,73 +96,25 @@ export default async function DailyCheckDetailPage({
           </p>
         )}
 
-        <div className="print-compact-box flex flex-wrap items-start justify-between gap-4 border border-border bg-card p-4">
-          <div className="flex flex-1 items-start gap-3">
-            <img src="/logo.png" alt="WOORI 로고" className="print-logo h-12 w-auto object-contain" />
-            <div className="flex flex-col gap-1">
-              <h1 className="text-balance text-xl font-semibold flex items-center">
-                {year}년 {month}월 설비 일상점검 체크시트
-                {canManage && (
-                  <SheetHeaderEditor
-                    id={equipId}
-                    name={equip.name}
-                    floor={equip.floor || ''}
-                    department={equip.department || ''}
-                    manager={equip.manager || ''}
-                    updateAction={updateEquipment}
-                  />
-                )}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                점검부서: {equip.department || '-'} · 담당자: {equip.manager || '-'} · 설비명:{' '}
-                {equip.name}
-              </p>
-            </div>
-          </div>
-          <ApprovalBox
-            writer={sheet.writer}
-            reviewer={sheet.reviewer}
-            approver={sheet.approver}
-            onSave={saveApproval}
-            readOnly={!canManage}
-          />
-        </div>
+        <SheetHead
+          title={`${year}년 ${month}월 설비 일상점검 체크시트`}
+          editor={canManage && (
+            <SheetHeaderEditor
+              id={equipId}
+              name={equip.name}
+              floor={equip.floor || ''}
+              department={equip.department || ''}
+              manager={equip.manager || ''}
+              updateAction={updateEquipment}
+            />
+          )}
+          sub={`${equip.name} · ${equip.department || '부서 미지정'} · 담당 ${equip.manager || '미지정'}`}
+          approval={sheet}
+          onSaveApproval={saveApproval}
+          readOnly={!canManage}
+        />
 
-        {photos.length > 0 && (
-          <div className="print-photo-box flex items-start gap-3 border border-border bg-card p-4">
-            {photos
-              .filter((photo) => photo.label === '전체 전경')
-              .map((photo) => (
-                <figure key={photo.id} className="print-photo-overview flex w-72 shrink-0 flex-col gap-1">
-                  <img
-                    src={photo.url || '/placeholder.svg'}
-                    alt={photo.label || equip.name}
-                    className="aspect-[16/10] w-full rounded-md border border-border object-cover"
-                  />
-                  <figcaption className="text-center text-xs text-muted-foreground">{photo.label}</figcaption>
-                </figure>
-              ))}
-            {photos.some((photo) => photo.label !== '전체 전경') && (
-              <div className="print-photo-parts flex min-w-0 flex-1 items-start gap-2">
-                {photos
-                  .filter((photo) => photo.label !== '전체 전경')
-                  .map((photo) => (
-                    <figure key={photo.id} className="flex w-32 max-w-32 min-w-0 shrink flex-col gap-1">
-                      <img
-                        src={photo.url || '/placeholder.svg'}
-                        alt={photo.label || equip.name}
-                        className="aspect-square w-full rounded-md border border-border object-cover"
-                      />
-                      <figcaption className="truncate text-center text-xs text-muted-foreground">
-                        {photo.label}
-                      </figcaption>
-                    </figure>
-                  ))}
-              </div>
-            )}
-          </div>
-        )}
-
+        <div className="no-print contents">
         <DailyCheckGrid
           sheetId={sheet.id}
           equipmentId={equipId}
@@ -176,6 +126,20 @@ export default async function DailyCheckDetailPage({
           workdays={sheet.workdays ?? []}
           onToggleHoliday={canManage ? toggleHoliday : undefined}
           canManage={canManage}
+          photoView={photos.length > 0 && (
+          <div className="no-print flex gap-2 overflow-x-auto rounded-xl border bg-card p-3 shadow-sm">
+            {[...photos].sort((a, b) => Number(b.label === '전체 전경') - Number(a.label === '전체 전경')).map((photo) => {
+              const overview = photo.label === '전체 전경'
+              return (
+                <figure key={photo.id} className={`relative h-36 overflow-hidden rounded-lg border ${overview ? 'w-60 shrink-0' : 'min-w-28 max-w-56 flex-1'}`}>
+                  <img src={photo.url || '/placeholder.svg'} alt={photo.label || equip.name} className="h-full w-full object-cover" />
+                  {photo.label && <figcaption className="absolute left-0 top-0 min-w-6 rounded-br-lg bg-black/75 px-2 py-0.5 text-center text-xs font-bold text-white">{overview ? '전경' : photo.label}</figcaption>}
+                </figure>
+              )
+            })}
+          </div>
+        )}
+          photoEdit={<DailyPhotoEditPanel equipmentId={equipId} photos={photos} />}
           markLog={sheet.markLog ?? []}
           inspector={{
             name: equip.inspectorName ?? '',
@@ -192,6 +156,26 @@ export default async function DailyCheckDetailPage({
         />
 
         <EmergencyActionCard equipmentId={equipId} equipment={equip} guides={guides} histories={histories} canManage={canManage} />
+        </div>
+
+        {/* 인쇄할 때만 나오는 양식 */}
+        <DailyPrintSheet
+          year={year}
+          month={month}
+          equipment={{ name: equip.name, department: equip.department ?? '', manager: equip.manager ?? '' }}
+          approval={sheet}
+          photos={photos}
+          items={items}
+          entries={entries}
+          holidays={holidays}
+          workdays={sheet.workdays ?? []}
+          inspector={{ name: equip.inspectorName ?? '', cycle: equip.inspectorCycle || '1회/일', marks: sheet.inspectorMarks ?? [] }}
+          manager={{ name: equip.managerName ?? '', cycle: equip.managerCycle || '1회/주', marks: sheet.managerMarks ?? [] }}
+          markLog={sheet.markLog ?? []}
+          guides={guides}
+          histories={histories}
+          escalationNote={equip.escalationNote ?? ''}
+        />
       </main>
     </div>
   )

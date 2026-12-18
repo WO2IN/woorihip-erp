@@ -32,7 +32,7 @@ export function MobileApp() {
       </div>
       {processOpened && (
         <iframe
-          src="/checksheets?tabmode=1"
+          src="/checksheets?tabmode=1&m=1"
           // 공정관리 화면 안에서 누른 것도 알림 소리 장치를 깨우게 한다 (iframe 안 터치는 바깥에 안 전해짐).
           onLoad={(event) => {
             const frameWindow = event.currentTarget.contentWindow

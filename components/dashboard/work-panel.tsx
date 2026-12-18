@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { JSON_HEADERS } from '@/lib/auth-client'
 import { lineName, linesOf } from '@/lib/production-lines'
+import { suggestLines, type LineHistory } from '@/lib/line-suggest'
 import { type BarcodeStatus, type TracePendingRoll } from '@/lib/trace'
 import { BarcodePrintButton } from '@/components/shared/barcode-print-button'
 import { WORK_DEFECT_TYPES } from '@/lib/work-defect'
@@ -32,6 +33,10 @@ type WorkCard = {
   workDoneAt?: string
   workDoneBy?: string
   floor?: string
+  /** 업체·품명 (같은 품목이 전에 작업된 라인을 제안하는 데 쓴다) */
+  partner?: string
+  product?: string
+  spec?: string
   /** 작업한 생산 라인 번호 (0·없음 = 안 고름) */
   workLine?: number
   /** 현장에서 체크한 불량 표시 */
@@ -132,6 +137,18 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, pending
   const [doneAsk, setDoneAsk] = useState<WorkCard | null>(null)
   const [platedNum, setPlatedNum] = useState('')
   const [platedUnit, setPlatedUnit] = useState<string>('Kg')
+
+  // 같은 업체·품명이 전에 작업된 라인: 라인을 아직 안 고른 롤에 미리 골라 둔다 (작업 시작 때 저장).
+  const [history, setHistory] = useState<LineHistory[]>([])
+  useEffect(() => {
+    if (!canWrite) return
+    void fetch('/api/lot-cards?lines=1', { cache: 'no-store' })
+      .then((response) => response.json())
+      .then((body) => setHistory(Array.isArray(body?.data) ? body.data : []))
+      .catch(() => undefined)
+  }, [canWrite])
+  const suggestFor = suggestLines(history)
+  const suggestedLine = (card: WorkCard) => (card.workLine || card.pendingLot ? 0 : suggestFor(card.floor ?? 1, card.partner ?? inventory?.company, card.product || card.spec || inventory?.product))
 
   const inventoryId = inventory?.id ?? ''
   const lotKey = inventory?.lots.join('|') ?? ''
@@ -251,6 +268,9 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, pending
     }
     setBusyId(card.id)
     try {
+      // 라인을 안 골랐으면 같은 품목의 전 라인을 같이 저장한다.
+      const guess = action === 'start' ? suggestedLine(card) : 0
+      if (guess) await chooseLine(card, guess)
       const body = await post({ id: card.id, action, ...extra })
       if (!body) return
       setCards((current) => current?.map((item) => (item.id === card.id ? { ...item, ...body.data } : item)) ?? null)
@@ -359,6 +379,7 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, pending
             const floor = Number(card.floor ?? 1)
             const lines = linesOf(floor)
             const current = card.workLine ?? 0
+            const guess = suggestedLine(card)
             return (
               <div key={card.id} ref={scannedNos.includes(index + 1) ? showScanned : undefined} aria-current={scannedNos.includes(index + 1) || undefined} className={cn('relative flex flex-col gap-3 overflow-hidden rounded-2xl border py-3 pl-4 pr-3 md:flex-row md:flex-wrap md:items-center', tone.row, card.workDefect && 'border-red-300 dark:border-red-500/40', scannedNos.includes(index + 1) && 'my-4 border-[3px] border-blue-600 bg-blue-100 shadow-xl shadow-blue-600/30 ring-4 ring-blue-300 dark:border-blue-400 dark:bg-blue-950/60 dark:ring-blue-800', scannedNos.length > 0 && !scannedNos.includes(index + 1) && 'opacity-55 hover:opacity-100')}>
                 {scannedNos.includes(index + 1) && (
@@ -411,14 +432,14 @@ export function WorkPanel({ barcode, inventory, status, inboundQuantity, pending
                 </div>
                 <div className="flex w-full flex-wrap items-center justify-end gap-2 md:w-auto md:shrink-0 md:flex-nowrap">
                   {!card.pendingLot && lines.length > 0 && (canWrite ? (
-                    <div className="w-32 shrink-0">
+                    <div className={cn('shrink-0', guess > 0 && !current ? 'w-44' : 'w-32')}>
                       <FilterSelect
                         compact
                         label="라인"
-                        className={cn('h-10 w-full bg-white px-3 dark:bg-background', !current && 'border-dashed')}
-                        value={current ? String(current) : ''}
+                        className={cn('h-10 w-full bg-white px-3 dark:bg-background', !current && 'border-dashed', guess > 0 && 'border-sky-300 text-sky-700 dark:text-sky-300')}
+                        value={current || guess ? String(current || guess) : ''}
                         options={['', ...lines.map((item) => String(item.no))]}
-                        format={(no) => (no ? lineName(floor, Number(no)) : '라인 선택')}
+                        format={(no) => (no ? `${lineName(floor, Number(no))}${!current && Number(no) === guess ? ' (예상)' : ''}` : '라인 선택')}
                         onChange={(value) => void chooseLine(card, value ? Number(value) : 0)}
                       />
                     </div>

@@ -1,14 +1,16 @@
 'use client'
 
 import { DrawingDialog } from '@/components/development/drawing/drawing-dialog'
+import { downloadListExcel, printList } from '@/components/development/drawing/history-export'
+import { HistoryDialog } from '@/components/development/drawing/history-dialog'
 import { PreviewDialog } from '@/components/development/drawing/preview-dialog'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Building2, ChevronDown, DraftingCompass, FileStack, History, Pencil, Plus, Search, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react'
-import { day, current, NO_FILTERS, changedOn, FileBadge, SpecChips, IconAction, FileLinks, type Target, type Removal, type Preview } from '@/components/development/drawing/shared'
+import { Building2, ChevronDown, DraftingCompass, FileSpreadsheet, FileStack, History, Pencil, Plus, Printer, Search, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react'
+import { day, current, NO_FILTERS, changedOn, FileBadge, IconAction, FileLinks, type Target, type Removal, type Preview } from '@/components/development/drawing/shared'
 import { toast } from 'sonner'
 import { FilterChip, FilterSelect } from '@/components/shared/list-filters'
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog'
-import { BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
+import { BAND_BUTTON, BAND_BUTTON_PRIMARY, PAGE_SHELL, PageHeader } from '@/components/shared/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { localIsoDate } from '@/lib/date-nav'
@@ -51,7 +53,6 @@ export function DrawingHistoryView() {
       const body = await response.json().catch(() => null)
       if (!response.ok) throw new Error(body?.error ?? '저장하지 못했습니다.')
       toast.success(editing ? '수정했습니다.' : target.mode === 'new' ? '도면을 등록했습니다.' : '개정 도면을 등록했습니다.')
-      setOpenId(body.data.id)
       setTarget(null)
       await load()
     } catch (error) {
@@ -78,6 +79,7 @@ export function DrawingHistoryView() {
     }
   }
 
+  const openRow = rows.find((row) => row.id === openId) ?? null
   const needle = query.trim().toUpperCase()
   const matches = (row: Drawing, skip?: 'company' | 'product' | 'material' | 'spec') =>
     (skip === 'company' || filters.company === 'all' || row.company === filters.company)
@@ -98,7 +100,7 @@ export function DrawingHistoryView() {
   }
   const chips = [
     ...(['company', 'product', 'material', 'spec'] as const).filter((key) => filters[key] !== 'all').map((key) => ({ key, label: filters[key], clear: { [key]: 'all' } })),
-    ...(filters.from || filters.to ? [{ key: 'date', label: `변경일 ${filters.from || '처음'} ~ ${filters.to || '오늘'}`, clear: { from: '', to: '' } }] : []),
+    ...(filters.from || filters.to ? [{ key: 'date', label: `개정일자 ${filters.from || '처음'} ~ ${filters.to || '오늘'}`, clear: { from: '', to: '' } }] : []),
   ]
   const shown = rows
     .filter((row) => matches(row))
@@ -117,7 +119,13 @@ export function DrawingHistoryView() {
         icon={DraftingCompass}
         eyebrow="개발관리"
         title="도면 이력관리"
-        actions={<Button className={BAND_BUTTON_PRIMARY} onClick={() => setTarget({ mode: 'new' })}><Plus className="h-4 w-4" />도면 등록</Button>}
+        actions={(
+          <>
+            <Button variant="outline" className={cn('h-10 px-4', BAND_BUTTON)} disabled={shown.length === 0} onClick={() => void downloadListExcel(shown).catch(() => toast.error('엑셀을 만들지 못했습니다.'))}><FileSpreadsheet className="h-4 w-4" />엑셀</Button>
+            <Button variant="outline" className={cn('h-10 px-4', BAND_BUTTON)} disabled={shown.length === 0} onClick={() => { if (!printList(shown)) toast.error('인쇄 창이 막혔습니다. 팝업을 허용해 주세요.') }}><Printer className="h-4 w-4" />인쇄</Button>
+            <Button className={BAND_BUTTON_PRIMARY} onClick={() => setTarget({ mode: 'new' })}><Plus className="h-4 w-4" />도면 등록</Button>
+          </>
+        )}
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -156,11 +164,11 @@ export function DrawingHistoryView() {
             <FilterSelect label="재질" value={filters.material} onChange={(material) => setFilter({ material })} allLabel="전체 재질" {...choices('material', (row) => current(row).material)} />
             <FilterSelect label="도금스펙" value={filters.spec} onChange={(spec) => setFilter({ spec })} allLabel="전체 도금스펙" {...choices('spec', (row) => current(row).platingSpec)} />
             <label className="space-y-1.5 text-sm font-medium sm:col-span-2">
-              <span>변경일 범위</span>
+              <span>개정일자 범위</span>
               <div className="flex items-center gap-2">
-                <input type="date" aria-label="변경일 시작" value={filters.from} onChange={(event) => setFilter({ from: event.target.value })} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm" />
+                <input type="date" aria-label="개정일자 시작" value={filters.from} onChange={(event) => setFilter({ from: event.target.value })} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm" />
                 <span className="text-muted-foreground">~</span>
-                <input type="date" aria-label="변경일 끝" value={filters.to} onChange={(event) => setFilter({ to: event.target.value })} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm" />
+                <input type="date" aria-label="개정일자 끝" value={filters.to} onChange={(event) => setFilter({ to: event.target.value })} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm" />
               </div>
             </label>
           </div>
@@ -187,26 +195,28 @@ export function DrawingHistoryView() {
         <ul className="flex flex-col gap-3">
           {shown.map((row) => {
             const now = current(row)
-            const open = openId === row.id
             return (
-              <li key={row.id} className={cn('overflow-hidden rounded-2xl border bg-card shadow-sm transition-shadow', open ? 'border-teal-300 shadow-md ring-1 ring-teal-300 dark:border-teal-700 dark:ring-teal-700' : 'hover:shadow-md')}>
+              <li key={row.id} className="overflow-hidden rounded-2xl border bg-card shadow-sm transition-shadow hover:shadow-md">
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4">
-                  <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? '' : row.id)} className="flex min-w-0 flex-1 items-center gap-4 text-left">
+                  <button type="button" onClick={() => setOpenId(row.id)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-teal-400">
                     <span className="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-white/5">
                       <DraftingCompass className="size-5" />
                       <FileBadge name={now.fileName} className="absolute -bottom-1.5 -right-1.5 h-4 bg-card" />
                     </span>
-                    <span className="min-w-0">
+                    <span className="min-w-0 basis-64 xl:w-64 xl:flex-none">
                       <span className="flex items-baseline gap-2">
-                        <span className="truncate text-base font-extrabold">{row.product}</span>
-                        <span className="truncate text-sm font-medium text-muted-foreground">{row.company}</span>
+                        <span className="shrink-0 truncate text-base font-bold text-foreground">{row.company}</span>
+                        <span className="truncate rounded-md bg-slate-900 px-2 py-0.5 text-[13px] font-bold text-white dark:bg-white dark:text-slate-900">{row.product}</span>
                       </span>
-                      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                        {row.drawingNo && <span className="font-mono font-semibold text-foreground/80">{row.drawingNo}</span>}
-                        <span>최초 {day(row.revisions[0].registeredAt)}</span>
-                        <span>최근 변경 {now.changeDate || day(now.registeredAt)}</span>
-                      </span>
-                      <SpecChips revision={now} />
+                      {now.note && <span className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><span className="shrink-0 rounded bg-teal-50 px-1.5 py-px text-[10px] font-bold text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">개정사항</span><span className="truncate">{now.note}</span></span>}
+                      {now.remark && <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[10px] font-bold text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">특이사항</span><span className="truncate">{now.remark}</span></span>}
+                    </span>
+                    <span className="grid min-w-0 flex-[2_1_36rem] grid-cols-2 items-start gap-x-5 gap-y-3 sm:grid-cols-3 xl:grid-cols-[minmax(4rem,1fr)_minmax(6.5rem,1fr)_minmax(6.5rem,1.4fr)_minmax(8rem,1.6fr)_minmax(6rem,1fr)]">
+                      <Fact label="도면번호" value={row.drawingNo} mono />
+                      <Fact label="개정일자" value={now.changeDate || day(now.registeredAt)} mono />
+                      <Fact label="재질" value={now.material} />
+                      <Fact label="도금스펙" value={now.platingSpec} />
+                      <Fact label="담당자" value={now.owner} person />
                     </span>
                   </button>
                   <span className="flex flex-col items-center">
@@ -218,52 +228,21 @@ export function DrawingHistoryView() {
                     <Button type="button" size="sm" className="h-8 bg-teal-600 text-white hover:bg-teal-700" onClick={() => setTarget({ mode: 'revise', drawing: row })}><Upload className="h-3.5 w-3.5" />개정 등록</Button>
                     <IconAction label="도면 수정" icon={Pencil} onClick={() => setTarget({ mode: 'info', drawing: row })} />
                     <IconAction label="도면 삭제" icon={Trash2} danger onClick={() => setRemoval({ drawing: row })} />
-                    <button type="button" aria-label={open ? '이력 닫기' : '이력 보기'} onClick={() => setOpenId(open ? '' : row.id)} className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted">
-                      <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
-                    </button>
                   </span>
                 </div>
-                {open && (
-                  <div className="border-t bg-muted/30 px-5 py-4">
-                    <p className="mb-3 flex items-center gap-1.5 text-xs font-bold text-muted-foreground"><History className="size-3.5" />개정 이력 {row.revisions.length}건</p>
-                    <ol className="relative ml-2 border-l-2 border-slate-200 dark:border-white/10">
-                      {[...row.revisions].reverse().map((revision, index) => {
-                        const latest = index === 0
-                        return (
-                          <li key={revision.id} className="relative pb-4 pl-6 last:pb-0">
-                            <span className={cn('absolute -left-[9px] top-3 size-4 rounded-full border-2', latest ? 'border-teal-600 bg-teal-500' : 'border-slate-300 bg-card dark:border-white/20')} />
-                            <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card px-4 py-3', latest && 'border-teal-200 dark:border-teal-800')}>
-                              <span className={cn('rounded-md px-2 py-0.5 font-mono text-sm font-bold', latest ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200')}>Rev.{revision.rev}</span>
-                              <span className="min-w-48 flex-1">
-                                <span className="flex items-center gap-2 text-sm font-semibold">
-                                  {revision.note || <span className="font-normal text-muted-foreground">{index === row.revisions.length - 1 ? '최초 등록' : '변경 내용 없음'}</span>}
-                                  {latest && <span className="rounded bg-teal-100 px-1.5 py-px text-[10px] font-bold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">현재 도면</span>}
-                                </span>
-                                <SpecChips revision={revision} />
-                                <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                                  <span>변경일 <b className="font-semibold text-foreground/80">{revision.changeDate || '-'}</b></span>
-                                  <span>{day(revision.registeredAt)} {revision.registeredBy} 등록</span>
-                                  <span className="inline-flex items-center gap-1"><FileBadge name={revision.fileName} className="h-4" />{revision.fileName}</span>
-                                </span>
-                              </span>
-                              <FileLinks fileId={revision.fileId} onView={() => setPreview({ title: `${row.company} · ${row.product}`, revision })} />
-                              <span className="flex">
-                                <IconAction label={`Rev.${revision.rev} 수정`} icon={Pencil} onClick={() => setTarget({ mode: 'fix', drawing: row, revision })} />
-                                {row.revisions.length > 1 && <IconAction label={`Rev.${revision.rev} 삭제`} icon={Trash2} danger onClick={() => setRemoval({ drawing: row, revision })} />}
-                              </span>
-                            </div>
-                          </li>
-                        )
-                      })}
-                    </ol>
-                  </div>
-                )}
               </li>
             )
           })}
         </ul>
       )}
 
+      <HistoryDialog
+        drawing={openRow}
+        onClose={() => setOpenId('')}
+        onView={(revision) => openRow && setPreview({ title: `${openRow.company} · ${openRow.product}`, revision, outdated: revision.id !== current(openRow).id })}
+        onEdit={(revision) => openRow && setTarget({ mode: 'fix', drawing: openRow, revision })}
+        onRemove={(revision) => openRow && setRemoval({ drawing: openRow, revision })}
+      />
       <PreviewDialog preview={preview} onClose={() => setPreview(null)} />
       <DrawingDialog target={target} saving={saving} onClose={() => setTarget(null)} onSave={save} />
       <ConfirmDeleteDialog
@@ -290,5 +269,22 @@ function Stat({ icon: Icon, label, value, unit }: { icon: typeof History; label:
         {unit && <span className="ml-0.5 text-sm font-semibold text-muted-foreground">{unit}</span>}
       </span>
     </div>
+  )
+}
+
+/** 항목 한 칸: 작은 이름 위에 값 (값이 길면 줄을 바꾼다) */
+function Fact({ label, value, mono = false, person = false }: { label: string; value?: string; mono?: boolean; person?: boolean }) {
+  return (
+    <span className="min-w-0 max-w-56">
+      <span className="block text-[11px] font-medium tracking-wide text-muted-foreground">{label}</span>
+      {value ? (
+        <span className={cn('mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] font-semibold leading-snug', mono && 'tabular-nums')}>
+          {person && <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-teal-600 text-[10px] font-bold text-white">{value.slice(0, 1)}</span>}
+          <span className="break-words">{value}</span>
+        </span>
+      ) : (
+        <span className="mt-0.5 block text-[13px] text-muted-foreground/50">-</span>
+      )}
+    </span>
   )
 }

@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils'
 import { seoulIsoDate } from '@/lib/date-nav'
 
 export const day = (iso: string) => (iso ? seoulIsoDate(new Date(iso)) : '-')
+/** 등록한 날짜와 시각 (서울 시간): 2026-12-18 14:05 */
+export const dayTime = (iso: string) => (iso ? `${seoulIsoDate(new Date(iso))} ${new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' })}` : '-')
 export const current = (row: Drawing) => row.revisions[row.revisions.length - 1]
 
 /** 등록·개정 창이 하는 일 */
@@ -18,7 +20,7 @@ export type Target =
   | { mode: 'info'; drawing: Drawing }
   | { mode: 'fix'; drawing: Drawing; revision: DrawingRevision }
 export type Removal = { drawing: Drawing; revision?: DrawingRevision }
-export type Preview = { title: string; revision: DrawingRevision }
+export type Preview = { title: string; revision: DrawingRevision; /** 현재 도면이 아닌 구본 */ outdated?: boolean }
 export const NO_FILTERS = { company: 'all', product: 'all', material: 'all', spec: 'all', from: '', to: '' }
 /** 현재 도면이 바뀐 날 */
 export const changedOn = (row: Drawing) => current(row).changeDate || day(current(row).registeredAt)
@@ -41,6 +43,11 @@ export function nextRev(rev: string) {
   return ''
 }
 
+/** 구본 도면 위에 띄우는 붉은 알림 띠 */
+export function OutdatedBanner({ rev }: { rev: string }) {
+  return <div className="pointer-events-none absolute inset-x-0 top-0 z-20 bg-red-600/95 py-1.5 text-center text-sm font-bold text-white shadow">구본 (R{rev}) – 현재 유효한 도면이 아닙니다</div>
+}
+
 /** 파일 종류 표시 (PDF 빨강, CAD 파랑, 이미지 초록) */
 export function FileBadge({ name, className }: { name: string; className?: string }) {
   const ext = fileExtension(name).toUpperCase() || 'FILE'
@@ -50,21 +57,6 @@ export function FileBadge({ name, className }: { name: string; className?: strin
       ? 'bg-sky-50 text-sky-600 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30'
       : 'bg-emerald-50 text-emerald-600 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30'
   return <span className={cn('inline-flex items-center justify-center rounded-md px-1.5 text-[10px] font-extrabold tracking-wide ring-1', tone, className)}>{ext}</span>
-}
-
-export function SpecChips({ revision }: { revision: DrawingRevision }) {
-  const items = [['재질', revision.material], ['도금스펙', revision.platingSpec]].filter(([, value]) => value)
-  if (!items.length) return null
-  return (
-    <span className="mt-1 flex flex-wrap gap-1.5">
-      {items.map(([label, value]) => (
-        <span key={label} className="inline-flex items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-0.5 text-xs">
-          <span className="font-semibold text-muted-foreground">{label}</span>
-          <b className="font-bold text-foreground">{value}</b>
-        </span>
-      ))}
-    </span>
-  )
 }
 
 export function IconAction({ label, icon: Icon, danger = false, onClick }: { label: string; icon: typeof History; danger?: boolean; onClick: () => void }) {

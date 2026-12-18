@@ -50,6 +50,22 @@ function samePerson(label: string, displayName: string) {
   return label.trim() === name || personName(label) === name
 }
 
+/** 조직도의 사람 이름 목록 (임원 먼저, 부서 순서대로, 중복 없이) */
+export function personNames(organization: unknown) {
+  const names: string[] = []
+  const add = (person: unknown) => {
+    if (!person || typeof person !== 'object') return
+    const { kind, label } = person as { kind?: unknown; label?: unknown }
+    if (kind !== 'person' || typeof label !== 'string' || !label.trim()) return
+    const name = personName(label)
+    if (!names.includes(name)) names.push(name)
+  }
+  const record = organization as { executive?: { people?: unknown }; departments?: { people?: unknown }[] } | null
+  if (Array.isArray(record?.executive?.people)) record.executive.people.forEach(add)
+  if (Array.isArray(record?.departments)) for (const department of record.departments) if (Array.isArray(department?.people)) department.people.forEach(add)
+  return names
+}
+
 /** 조직도에서 같은 부서·같은 팀 칸에 있는 사람인지. 팀 칸이 없으면 그 부서 전체를 한 팀으로 본다. */
 export function sharesTeam(organization: unknown, a: string, b: string) {
   const left = seatFor(organization, a)
@@ -75,4 +91,18 @@ export function departmentForPerson(organization: unknown, displayName: string) 
     if (samePerson((person as { label: string }).label, name)) return '임원'
   }
   return ''
+}
+
+/** 조직도의 부서 이름 목록 (조직도 순서) */
+export function departmentNames(organization: unknown) {
+  return Array.from(new Set(seatsFrom(organization).map((seat) => seat.department)))
+}
+
+/** 조직도 사람을 "한광열 차장"(이름 직급) 모양으로. 소속 부서와 함께 돌려준다. */
+export function orgPeople(organization: unknown) {
+  const display = (label: string) => {
+    const parts = label.trim().split(/\s+/)
+    return parts.length > 1 && TITLES.includes(parts[0]) ? `${parts.slice(1).join(' ')} ${parts[0]}` : label.trim()
+  }
+  return seatsFrom(organization).map((seat) => ({ display: display(seat.label), department: seat.department }))
 }

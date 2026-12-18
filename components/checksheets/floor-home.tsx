@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowRightIcon,
@@ -104,6 +104,7 @@ export function FloorHome({
   month,
   todayLabel,
   initialTabTitle,
+  phone: phoneParam = false,
 }: {
   selectedFloor: string
   floorStats: FloorStat[]
@@ -112,8 +113,11 @@ export function FloorHome({
   month: number
   todayLabel: string
   initialTabTitle?: string
+  /** 폰 앱(/m)의 공정관리 탭에서 열었을 때: 폰에 맞춘 간단한 화면 */
+  phone?: boolean
 }) {
   const router = useRouter()
+  const phone = useInPhoneApp(phoneParam)
   const active = floorStats.find((stat) => stat.floor === selectedFloor)
   // 열어 둔 점검 종류(카드). 머리글 제목에도 쓰려고 여기서 들고 있는다. 층이나 ?tab= 이 바뀌면 page.tsx 의 key 로 새로 시작한다.
   const [activeTitle, setActiveTitle] = useState(() => (initialTabTitle && (initialTabTitle === LIQUID_TITLE || cards.some((item) => item.title === initialTabTitle)) ? initialTabTitle : cards[0]?.title))
@@ -169,6 +173,52 @@ export function FloorHome({
             </button>
           ))}
         </div>
+      </main>
+    )
+  }
+
+  if (phone) {
+    const missing = active?.missing ?? 0
+    return (
+      <main className="min-h-dvh bg-slate-50 pb-8 dark:bg-background">
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-4 pb-2.5 pt-[max(env(safe-area-inset-top),0.625rem)] backdrop-blur dark:border-white/10 dark:bg-card/95">
+          <h1 className="text-xl font-extrabold leading-tight text-slate-900 dark:text-white">공정관리</h1>
+          <p className="text-xs tabular-nums text-slate-400">
+            {todayLabel} 기준 · 점검표 {totalCount}개{missing > 0 && <> · <span className="font-semibold text-rose-500">오늘 미점검 {missing}건</span></>}
+          </p>
+        </header>
+        <div className="space-y-2.5 px-4 pt-3">
+          {floorStats.length > 1 && (
+            <div className="grid rounded-xl bg-slate-200/70 p-1 dark:bg-white/5" style={{ gridTemplateColumns: `repeat(${floorStats.length}, minmax(0, 1fr))` }} role="tablist" aria-label="층 선택">
+              {floorStats.map((stat) => {
+                const selected = selectedFloor === stat.floor
+                return (
+                  <button
+                    key={stat.floor}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => router.push(`/checksheets?floor=${encodeURIComponent(stat.floor)}&m=1`)}
+                    className={cn('flex h-9 items-center justify-center gap-1.5 rounded-lg text-sm font-bold transition-colors', selected ? 'bg-white text-slate-900 shadow-sm dark:bg-card dark:text-white' : 'text-slate-500 dark:text-slate-400')}
+                  >
+                    {stat.label}
+                    {stat.missing > 0 && <span className="tabular-nums text-rose-500">{stat.missing}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+        <FloorSheets
+          cards={cards}
+          activeTitle={activeTitle}
+          onActiveChange={setActiveTitle}
+          todayLabel={todayLabel}
+          floorLabel={active?.label ?? `${selectedFloor}층`}
+          totalCount={totalCount}
+          selectedFloor={selectedFloor}
+          phone
+        />
       </main>
     )
   }
@@ -240,6 +290,22 @@ export function FloorHome({
       />
     </main>
   )
+}
+
+/**
+ * 폰 앱(/m) 안의 공정관리 탭인지. 처음엔 주소의 m=1 로 알고, 화면 안에서 주소가 바뀐 뒤에는
+ * 바깥 창이 /m 인지로 다시 확인한다 (같은 사이트라 바깥 주소를 읽을 수 있다).
+ */
+function useInPhoneApp(initial: boolean) {
+  const [phone, setPhone] = useState(initial)
+  useEffect(() => {
+    try {
+      if (window.self !== window.top && window.parent.location.pathname.startsWith('/m')) setPhone(true)
+    } catch {
+      // 다른 사이트 안에 열린 경우: 그대로 둔다
+    }
+  }, [])
+  return phone
 }
 
 /** 카드 제목 → 주소의 ?tab= 값 (app/checksheets/page.tsx 의 TAB_TO_CARD_TITLE 과 반대 방향) */
@@ -378,6 +444,7 @@ function FloorSheets({
   selectedFloor,
   activeTitle,
   onActiveChange,
+  phone = false,
 }: {
   cards: readonly SummaryCard[]
   activeTitle?: string
@@ -386,6 +453,7 @@ function FloorSheets({
   floorLabel: string
   totalCount: number
   selectedFloor: string
+  phone?: boolean
 }) {
   const { user } = useAuth()
   const canAdd = canOperateFloor(user, selectedFloor)
@@ -397,6 +465,81 @@ function FloorSheets({
   const liquidActive = activeTitle === LIQUID_TITLE && /^[123]$/.test(selectedFloor)
   const Icon = ICONS[card.icon]
   const items = [...card.items].sort((a, b) => Number(b.status === 'missing') - Number(a.status === 'missing'))
+  const choose = (title: string) => {
+    onActiveChange(title)
+    // 주소에 점검 종류를 남겨서, 새로고침·즐겨찾기로 열어도 이 카드가 열리게 한다 (서버를 다시 부르지 않는다)
+    const key = TAB_KEY_OF_CARD[title]
+    if (!key) return
+    const params = new URLSearchParams(window.location.search)
+    params.set('tab', key)
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`)
+  }
+  const list = items.length > 0 ? (
+    items.map((item, index) => (
+      <Fragment key={item.id}>
+        {item.group && item.group !== items[index - 1]?.group && (
+          <p className="border-b border-border/70 bg-muted/20 px-4 py-1.5 text-xs font-bold text-muted-foreground">{item.group}</p>
+        )}
+        <TargetRow
+          href={item.href}
+          name={item.name}
+          department={item.meta}
+          person={item.inspector}
+          status={item.status}
+          statusLabel={item.statusLabel}
+          gap={item.gap}
+          todayLabel={todayLabel}
+          kind={KIND_OF[card.icon]}
+          plain={phone}
+          trailing={!phone && canAdd && user?.role === 'admin' ? <RowDelete icon={card.icon} id={item.id} name={item.name} /> : null}
+        />
+      </Fragment>
+    ))
+  ) : (
+    <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
+      <p className="text-sm text-muted-foreground">이 층에 등록된 항목이 없습니다.</p>
+      {canAdd ? <AddTarget icon={card.icon} selectedFloor={selectedFloor} defaultFloor={defaultFloor} lockedFloor={lockedFloor} /> : null}
+    </div>
+  )
+
+  if (phone) {
+    const chip = (selected: boolean) => cn(
+      'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold transition-colors',
+      selected ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-white text-slate-600 ring-1 ring-slate-200 active:bg-slate-50 dark:bg-card dark:text-slate-300 dark:ring-white/10',
+    )
+    return (
+      <section aria-label={`${floorLabel} 체크시트`} className="flex flex-col gap-3 pt-2.5">
+        <div role="tablist" aria-label="점검 종류" className="flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]">
+          {cards.map((item) => {
+            const missing = missingOf(item)
+            const selected = !liquidActive && item.title === card.title
+            return (
+              <button key={item.title} type="button" role="tab" aria-selected={selected} onClick={() => choose(item.title)} className={chip(selected)}>
+                {item.title}
+                <span className={cn('tabular-nums', missing > 0 ? 'text-rose-500' : selected ? 'opacity-70' : 'text-slate-400')}>{missing > 0 ? missing : item.count}</span>
+              </button>
+            )
+          })}
+          {/^[123]$/.test(selectedFloor) && (
+            <button type="button" role="tab" aria-selected={liquidActive} onClick={() => choose(LIQUID_TITLE)} className={chip(liquidActive)}>{LIQUID_TITLE}</button>
+          )}
+        </div>
+        <div className="px-4">
+          {liquidActive ? (
+            <LiquidLineList floor={Number(selectedFloor) as 1 | 2 | 3} />
+          ) : (
+            <>
+              <div className="mb-2 flex items-center justify-between gap-3 px-1">
+                <p className="min-w-0 truncate text-sm text-slate-500">{card.description}</p>
+                {canAdd && items.length > 0 ? <AddTarget icon={card.icon} selectedFloor={selectedFloor} defaultFloor={defaultFloor} lockedFloor={lockedFloor} /> : null}
+              </div>
+              <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-card dark:ring-white/10">{list}</div>
+            </>
+          )}
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section aria-labelledby="floor-checksheets-heading" className="flex flex-col gap-3">
@@ -418,15 +561,7 @@ function FloorSheets({
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => {
-                onActiveChange(item.title)
-                // 주소에 점검 종류를 남겨서, 새로고침·즐겨찾기로 열어도 이 카드가 열리게 한다 (서버를 다시 부르지 않는다)
-                const key = TAB_KEY_OF_CARD[item.title]
-                if (!key) return
-                const params = new URLSearchParams(window.location.search)
-                params.set('tab', key)
-                window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`)
-              }}
+              onClick={() => choose(item.title)}
               className={cn(
                 'flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all active:scale-[0.99]',
                 isActive
@@ -461,12 +596,7 @@ function FloorSheets({
             type="button"
             role="tab"
             aria-selected={liquidActive}
-            onClick={() => {
-              onActiveChange(LIQUID_TITLE)
-              const params = new URLSearchParams(window.location.search)
-              params.set('tab', TAB_KEY_OF_CARD[LIQUID_TITLE])
-              window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`)
-            }}
+            onClick={() => choose(LIQUID_TITLE)}
             className={cn(
               'flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all active:scale-[0.99]',
               liquidActive ? 'border-primary/40 bg-card shadow-sm ring-2 ring-primary/15' : 'border-border bg-card/60 hover:bg-card',
@@ -506,39 +636,7 @@ function FloorSheets({
           </div>
         </div>
 
-        {items.length > 0 ? (
-          items.map((item, index) => (
-            <Fragment key={item.id}>
-              {item.group && item.group !== items[index - 1]?.group && (
-                <p className="border-b border-border/70 bg-muted/20 px-4 py-1.5 text-xs font-bold text-muted-foreground">{item.group}</p>
-              )}
-              <TargetRow
-                href={item.href}
-                name={item.name}
-                department={item.meta}
-                person={item.inspector}
-                status={item.status}
-                statusLabel={item.statusLabel}
-                gap={item.gap}
-                todayLabel={todayLabel}
-                kind={KIND_OF[card.icon]}
-                trailing={canAdd && user?.role === 'admin' ? <RowDelete icon={card.icon} id={item.id} name={item.name} /> : null}
-              />
-            </Fragment>
-          ))
-        ) : (
-          <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
-            <p className="text-sm text-muted-foreground">이 층에 등록된 항목이 없습니다.</p>
-            {canAdd ? (
-              <AddTarget
-                icon={card.icon}
-                selectedFloor={selectedFloor}
-                defaultFloor={defaultFloor}
-                lockedFloor={lockedFloor}
-              />
-            ) : null}
-          </div>
-        )}
+        {list}
       </div>
       )}
     </section>

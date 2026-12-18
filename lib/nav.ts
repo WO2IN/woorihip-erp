@@ -44,6 +44,7 @@ export const NAV: NavSection[] = [
       { label: '폐기품 관리', href: '/quality/scrap', testing: true, minRole: 'admin' },
       { label: '변경점관리 (4M)', href: '/quality/change-points', minRole: 'admin' },
       { label: '자격인증 관리', href: '/quality/qualifications', minRole: 'editor' },
+      { label: '내 시험', href: '/quality/my-exams', minRole: 'editor' },
       { label: 'IATF 16949', href: '/quality/iatf', minRole: 'admin' },
       { label: '협력업체 평가', href: '/quality/supplier-evaluation', testing: true, minRole: 'admin' },
       { label: '교육관리', href: '/quality/education', testing: true, minRole: 'admin' },
@@ -51,7 +52,7 @@ export const NAV: NavSection[] = [
   },
   {
     id: 'development', label: '개발관리', icon: FlaskConical, minRole: 'admin', children: [
-      { label: '도면 이력관리', href: '/development/drawings', testing: true },
+      { label: '도면 이력관리', href: '/development/drawings' },
     ],
   },
   { id: 'risk', label: '위험성평가', icon: ShieldAlert, href: '/risk-assessment', minRole: 'admin' },

@@ -2,7 +2,7 @@
  * 도금사양 표기를 한 가지로 맞춘다.
  *   ni 1 ~ 3            → Ni: 1.0~3.0㎛
  *   NI 5↑ / Ni 5 min    → Ni: 5.0㎛~
- *   sn4-10 ni1-5        → Sn: 4.0~10.0㎛ / Ni: 1.0~5.0㎛  (적은 순서 그대로)
+ *   sn4-10 ni1-5        → Ni: 1.0~5.0㎛ / Sn: 4.0~10.0㎛  (니켈 · 주석 · 은 · 금 순서로 맞춘다)
  * 알아볼 수 없으면 null. (추측해서 바꾸지 않는다)
  */
 const ELEMENTS: Record<string, string> = { nip: 'Nip', ni: 'Ni', sn: 'Sn', cu: 'Cu', au: 'Au', ag: 'Ag' }
@@ -13,6 +13,9 @@ const LAYER = new RegExp(
   String.raw`(nip|ni|sn|cu|au|ag):?${NUMBER}(?:(?:~|-)(?:${NUMBER})?|±${NUMBER}|(↑|min|이상))?`,
   'y',
 )
+
+/** 도금사양은 니켈(무전해니켈 포함) → 주석 → 은 → 금 순서로 쓴다. 구리 등 그 밖의 금속은 맨 뒤. */
+const ORDER: Record<string, number> = { ni: 0, nip: 0, sn: 1, ag: 2, au: 3, cu: 4 }
 
 function format(value: string) {
   const decimals = (value.split('.')[1] ?? '').replace(/0+$/, '').length
@@ -31,7 +34,7 @@ export function normalizeSpecification(raw: string): string | null {
     .replace(/\s+/g, '')
   if (!text) return null
 
-  const layers: string[] = []
+  const layers: { rank: number; text: string }[] = []
   let at = 0
   while (at < text.length) {
     LAYER.lastIndex = at
@@ -44,12 +47,13 @@ export function normalizeSpecification(raw: string): string | null {
       : tolerance
         ? `${format(from)}±${format(tolerance)}㎛`
         : `${format(from)}㎛${open ? '~' : ''}`
-    layers.push(`${ELEMENTS[element]}: ${amount}`)
+    layers.push({ rank: ORDER[element] ?? 9, text: `${ELEMENTS[element]}: ${amount}` })
     at += whole.length
     // 층 사이 구분 기호는 있어도 되고 없어도 된다
     while ('/,+'.includes(text[at] ?? ' ')) at += 1
   }
-  return layers.join(' / ')
+  // 같은 순위끼리는 적은 순서 그대로 (정렬은 안정적이다)
+  return layers.sort((a, b) => a.rank - b.rank).map((layer) => layer.text).join(' / ')
 }
 
 export const SPECIFICATION_GROUPS = ['니켈 (Ni)', '니켈 + 주석 (Ni·Sn)', '무전해 니켈 (Nip)', '주석 (Sn)', '금 계열 (Au)', '기타 조합', '분류 불가']

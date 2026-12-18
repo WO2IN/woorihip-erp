@@ -6,6 +6,10 @@ export interface DrawingRevision {
   changeDate: string
   /** 변경 내용 */
   note: string
+  /** 담당자 (조직도의 사람) */
+  owner?: string
+  /** 특이사항 (주의할 점·참고 메모) */
+  remark?: string
   /** 재질·도금스펙은 개정 때 바뀔 수 있어 개정마다 남긴다 */
   material?: string
   platingSpec?: string

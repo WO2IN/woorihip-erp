@@ -11,15 +11,21 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { APPROVAL_STEPS, PAPERS, SET_OPERATION, type ApprovalStep, type ExamPaper, type InternalAuditorExamRecord } from '@/lib/internal-auditor-exam'
-import { INSPECTOR_PAPERS, INSPECTOR_PASS_SCORE, INSPECTOR_SET_OPERATION } from '@/lib/inspector-exam'
 import { ExamPrintSheet, waitForExamImages, type ExamPrintInput } from '@/components/quality/exam-print-sheet'
 import { QualificationStatCard } from '@/components/quality/qualification-stat-card'
 import { cn } from '@/lib/utils'
 import { localIsoDate } from '@/lib/date-nav'
 import { FilterSelect } from '@/components/shared/list-filters'
+import { InspectorRRSheet } from '@/components/quality/inspector-rr-sheet'
+import { InspectorVisualSheet } from '@/components/quality/inspector-visual-sheet'
+import { SupervisorSelect } from '@/components/quality/inspector-skill-parts'
 
-type ExamDraftConfig = {
+/** 4지선다가 아닌 시험(안): 서식 자체가 시험지다 (R&R 게이지 · 외관검사). 시험 설정 목록에서 1·2안과 함께 고른다. */
+type SheetExam = { id: 'rr' | 'visual'; step: string; title: string; standards: string }
+
+export type ExamDraftConfig = {
   papers: ExamPaper[]
+  sheets: SheetExam[]
   kind: 'auditor' | 'inspector'
   setOperation: readonly string[]
   apiPath: string
@@ -125,6 +131,7 @@ function scrollingParent(node: HTMLElement | null) {
 
 const AUDITOR_EXAM: ExamDraftConfig = {
   papers: PAPERS,
+  sheets: [],
   kind: 'auditor',
   setOperation: SET_OPERATION,
   apiPath: '/api/quality/internal-auditor-exams',
@@ -135,31 +142,16 @@ const AUDITOR_EXAM: ExamDraftConfig = {
   defaultSupervisor: '',
 }
 
-const INSPECTOR_EXAM: ExamDraftConfig = {
-  papers: INSPECTOR_PAPERS,
-  kind: 'inspector',
-  setOperation: INSPECTOR_SET_OPERATION,
-  apiPath: '/api/quality/inspector-exams',
-  examTitle: '검사원 시험',
-  setSummary: '1안 기본 시험지 · 2안 실기 확인',
-  passScore: INSPECTOR_PASS_SCORE,
-  passBasis: 'WR-MP-1002 [부표3] (확정 필요)',
-  defaultSupervisor: '',
-}
-
 export function InternalAuditorEvalDraft() {
   return <QualificationExamDraft config={AUDITOR_EXAM} />
 }
 
-export function InspectorEvalDraft() {
-  return <QualificationExamDraft config={INSPECTOR_EXAM} />
-}
-
-function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
+/** initial: 처음에 펼칠 시험과 응시자 (배정 현황에서 열 때) */
+export function QualificationExamDraft({ config, initial }: { config: ExamDraftConfig; initial?: { paperId: string; examineeId: string } }) {
   const { user } = useAuth()
-  const [paperId, setPaperId] = useState(config.papers[0].id)
+  const [paperId, setPaperId] = useState(initial?.paperId ?? config.papers[0].id)
   const [roster, setRoster] = useState<RosterPerson[]>([])
-  const [examineeId, setExamineeId] = useState('')
+  const [examineeId, setExamineeId] = useState(initial?.examineeId ?? '')
   const [examDate, setExamDate] = useState(() => localIsoDate())
   const [supervisor, setSupervisor] = useState(config.defaultSupervisor)
   const [showKey, setShowKey] = useState(false)
@@ -292,6 +284,34 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
   }, [gradeNotice])
 
   const paper = config.papers.find((item) => item.id === paperId) ?? config.papers[0]
+  // 3안·4안(서식으로 보는 시험)을 골랐는지
+  const sheet = config.sheets.find((item) => item.id === paperId) ?? null
+  const allPapers = [...config.papers, ...config.sheets]
+  const activePaper = sheet ?? paper
+  const paperList = (
+    <>
+      <div className="grid grid-cols-2 gap-1.5">
+        {allPapers.map((item) => {
+          const active = item.id === activePaper.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setPaperId(item.id)}
+              className={cn(
+                'rounded-lg border px-2 py-1.5 text-left text-[13px] font-bold leading-tight',
+                active ? 'border-sky-400 bg-sky-50 text-sky-800 dark:bg-sky-500/10 dark:text-sky-200' : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-border dark:text-slate-300 dark:hover:bg-muted/40',
+              )}
+            >
+              {item.step}
+              <span className="block truncate text-xs font-semibold">{item.title}</span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="whitespace-pre-line px-0.5 text-xs leading-snug text-slate-600 dark:text-slate-400">{activePaper.standards}</p>
+    </>
+  )
   const savedForSheet = savedRecords
     .filter((record) => record.paperId === paper.id && (record.examineeId ? record.examineeId === examineeId : record.examinee === examinee))
     .sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''))[0] ?? null
@@ -492,7 +512,7 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
       <div className="grid grid-cols-6 gap-2">
         {(
           [
-            { icon: Layers, tone: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', label: '시험 세트', value: String(config.papers.length), unit: '건', sub: config.setSummary },
+            { icon: Layers, tone: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', label: '시험 세트', value: String(config.papers.length + config.sheets.length), unit: '건', sub: config.setSummary },
             { icon: Users, tone: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', label: '평가 대상', value: String(roster.length), unit: '명', sub: roster.length ? '자격인증대장 인원' : '대장에 해당 자격이 없습니다' },
             { icon: ClipboardCheck, tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300', label: '시험 점수 기록', value: String(savedRecords.length), unit: '건', sub: '저장된 채점 결과' },
             { icon: ListChecks, tone: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', label: '배점', value: String(paper.questions.length), unit: `문항 × ${pointEach}점`, sub: '4지선다 · 100점 만점' },
@@ -504,6 +524,9 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
         ))}
       </div>
 
+      {sheet ? (
+        sheet.id === 'rr' ? <InspectorRRSheet initialExamineeId={initial?.examineeId} selector={<div className="mt-3 space-y-2">{paperList}</div>} /> : <InspectorVisualSheet initialExamineeId={initial?.examineeId} selector={<div className="mt-3 space-y-2">{paperList}</div>} />
+      ) : (
       <div className="grid items-start gap-3 xl:grid-cols-[17.5rem_minmax(0,1fr)_17.5rem]">
         <aside ref={settingsRef} className="sticky top-3 z-10 max-h-[calc(100dvh-5.5rem)] self-start overflow-y-auto rounded-2xl border bg-card p-3 shadow-sm will-change-transform">
           <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -511,26 +534,7 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
             시험 설정
           </h2>
           <div className="mt-3 space-y-2">
-            {config.papers.map((item) => {
-              const active = item.id === paper.id
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setPaperId(item.id)}
-                  className={cn(
-                    'flex w-full gap-2 rounded-xl border px-2.5 py-2 text-left',
-                    active ? 'border-sky-300 bg-sky-50 dark:bg-sky-500/10' : 'border-transparent hover:bg-slate-50 dark:hover:bg-muted/40',
-                  )}
-                >
-                  <span className={cn('mt-0.5 size-3.5 shrink-0 rounded-full border', active ? 'border-sky-600 bg-sky-600 shadow-[inset_0_0_0_2px_white]' : 'border-slate-300')} />
-                  <span>
-                    <span className="block text-sm font-bold text-slate-900 dark:text-slate-100">{item.step} · {item.title}</span>
-                    <span className="mt-0.5 block text-xs leading-snug text-slate-700 dark:text-slate-300">{item.standards}</span>
-                  </span>
-                </button>
-              )
-            })}
+            {paperList}
           </div>
           <label className="mt-3 block text-[13px] font-semibold text-slate-900 dark:text-slate-100">
             응시자
@@ -555,7 +559,7 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
           </label>
           <label className="mt-2 block text-[13px] font-semibold text-slate-900 dark:text-slate-100">
             감독자
-            <Input className="mt-1 h-9 w-full bg-background text-[15px] font-semibold text-slate-900 md:text-[15px] dark:text-slate-100" value={supervisor} onChange={(event) => setSupervisor(event.target.value)} placeholder="감독자 이름" />
+            <SupervisorSelect className="mt-1 h-9 w-full bg-background px-2.5 text-[15px] font-semibold" value={supervisor} onChange={setSupervisor} />
           </label>
           {isAdmin && (
             <div className="mt-2">
@@ -808,6 +812,7 @@ function QualificationExamDraft({ config }: { config: ExamDraftConfig }) {
           </Button>
         </aside>
       </div>
+      )}
       <div ref={printRootRef} className="exam-print-root" aria-hidden>
         <ExamPrintSheet exam={printModel} />
       </div>
